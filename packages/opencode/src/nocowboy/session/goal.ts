@@ -189,6 +189,8 @@ export function auditPending(
   summary: {
     inReview: readonly string[]
     merged: readonly string[]
+    /** Merged rows whose latest audit failed: rework, not an audit to re-run. */
+    rework?: readonly string[]
     ready: readonly string[]
     inProgress: readonly string[]
   },
@@ -200,8 +202,13 @@ export function auditPending(
   // produced by this run's own merges waits until nothing is startable
   // (ready === 0): the end of the run.
   const preflight = goal.preflight === true
+  // A merged row whose latest verdict FAILED is rework: re-running the same
+  // audit at the same HEAD would replay the failure instead of fixing it. Only
+  // rows awaiting a verdict keep the audit pending.
+  const rework = new Set(summary.rework ?? [])
+  const awaitingVerdict = summary.merged.filter((id) => !rework.has(id))
   return (
-    summary.merged.length > 0 &&
+    awaitingVerdict.length > 0 &&
     // A ticket still with the reviewer is not in the trunk yet: completion-audit must
     // wait until every review has either merged or been sent back.
     summary.inReview.length === 0 &&

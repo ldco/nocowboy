@@ -9,7 +9,13 @@ import { Database } from "bun:sqlite"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { TaskLinkSender } from "@/nocowboy/roadmap/task-link"
+import {
+  closeLinkedTask,
+  closeTasksForFinishedFeatures,
+  ensureLinkedTask,
+  reopenLinkedTask,
+  type TaskLinkSender,
+} from "@/nocowboy/roadmap/task-link"
 import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { start } from "@/nocowboy/roadmap/task-worktree"
 import { detectTaskDrift, type TaskLinkFact } from "@/nocowboy/audit/contract/task-drift"
@@ -124,6 +130,65 @@ describe("auto-link on roadmap worktree start", () => {
     if (!result.ok) return
     expect(result.task).toBeUndefined()
     expect(result.warnings).toBeUndefined()
+  })
+})
+
+describe("promotion closes the linked task", () => {
+  test("closeLinkedTask moves the feature's active task to done", async () => {
+    const root = tmpRepo([FEATURE])
+    const send = inProcessLink(root)
+    const linked = await ensureLinkedTask({ root, featureId: "item-1", start: true, send })
+    expect(linked.ok && !linked.skipped).toBe(true)
+    if (!linked.ok || linked.skipped) return
+    expect(linked.task.status).toBe("active")
+
+    const closed = await closeLinkedTask({ root, featureId: "item-1", send })
+    expect(closed.ok).toBe(true)
+    expect(closed.closed).toEqual([linked.task.slug])
+    expect(linkedRows(root, "item-1").map((row) => row.status)).toEqual(["done"])
+
+    // Idempotent: nothing left active, nothing to close twice.
+    const again = await closeLinkedTask({ root, featureId: "item-1", send })
+    expect(again.ok).toBe(true)
+    expect(again.closed).toEqual([])
+  })
+
+  test("reopenLinkedTask returns a done task to active when the feature regresses", async () => {
+    const root = tmpRepo([FEATURE])
+    const send = inProcessLink(root)
+    const linked = await ensureLinkedTask({ root, featureId: "item-1", start: true, send })
+    if (!linked.ok || linked.skipped) return
+    await closeLinkedTask({ root, featureId: "item-1", send })
+
+    const reopened = await reopenLinkedTask({ root, featureId: "item-1", send })
+    expect(reopened.ok).toBe(true)
+    expect(linkedRows(root, "item-1").map((row) => row.status)).toEqual(["active"])
+  })
+
+  test("closeTasksForFinishedFeatures closes only tasks whose feature is done", async () => {
+    const root = tmpRepo([
+      FEATURE,
+      {
+        id: "item-2",
+        title: "Still worked",
+        status: "in_progress",
+        acceptance_criteria: [{ check: "still works", verify: "bun test y", critical: true }],
+      },
+    ])
+    const send = inProcessLink(root)
+    await ensureLinkedTask({ root, featureId: "item-1", start: true, send })
+    await ensureLinkedTask({ root, featureId: "item-2", start: true, send })
+
+    const result = await closeTasksForFinishedFeatures({
+      root,
+      doneFeatures: new Set(["item-1"]),
+      send,
+    })
+    expect(result.ok).toBe(true)
+    expect(result.closed).toEqual(["roadmap-item-1"])
+    expect(result.kept).toEqual(["roadmap-item-2"])
+    expect(linkedRows(root, "item-1").map((row) => row.status)).toEqual(["done"])
+    expect(linkedRows(root, "item-2").map((row) => row.status)).toEqual(["active"])
   })
 })
 

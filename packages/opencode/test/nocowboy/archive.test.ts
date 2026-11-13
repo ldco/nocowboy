@@ -14,6 +14,10 @@ import {
   reopenFeatures,
   attachRemediation,
   settleReviews,
+  batchEvidenceGate,
+  batchEvidencePassed,
+  recordBatchVerdict,
+  requeueFeature,
 } from "@/nocowboy/roadmap/archive"
 import { MERGE_ARTIFACT_VERSION, writeMergeArtifact, type MergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
 import { currentBootId } from "@/nocowboy/workspace/file-lock"
@@ -253,7 +257,9 @@ describe("review lifecycle", () => {
     expect(settled.promoted).toEqual([])
     expect(settled.returned).toEqual(["a"])
     const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
-    expect(feature.status).toBe("in_progress")
+    // A false merge (the commit is not in the trunk) is real work again: it
+    // re-enters the queue as `planned`, never as a worktree-less in_progress.
+    expect(feature.status).toBe("planned")
     expect(feature.notes).toContain("Merge proof failed")
   })
 
@@ -272,7 +278,9 @@ describe("review lifecycle", () => {
     })
     expect(failed.returned).toEqual(["a"])
     const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
-    expect(feature.status).toBe("in_progress")
+    // Rework, not a fresh start: the code is in the trunk, so the row stays
+    // merged and the pool (not the audit) decides when a worktree opens.
+    expect(feature.status).toBe("merged")
     expect(feature.review.failed_at).toBe("2026-11-04T01:00:00.000Z")
     expect(feature.review.audit).toMatchObject({ ok: false, head: "dead", error: "boom" })
     expect(feature.notes).toContain("Completion audit FAILED")
@@ -530,7 +538,11 @@ describe("backlog file lifecycle on re-open", () => {
     expect(feature.source).toBe("docs/backlog/finished/1.24.0/ghost.md")
   })
 
-  it("returns a failed merged item's ticket to working/ through settleReviews", () => {
+  it("keeps a failed merged item merged and never fabricates an in_progress row", () => {
+    // The PM4 incident: 30 merged items failed the audit and were written back
+    // as `in_progress`. The pool adopted those rows as in-flight, the width
+    // filled to zero free slots and the refill died. A failed merged item is
+    // rework (its code is in the trunk), not a new start.
     const root = tmpProject()
     writeJSON(path.join(root, "docs", "roadmap.json"), {
       versions: [{ tag: "v1.24.0" }],
@@ -541,7 +553,7 @@ describe("backlog file lifecycle on re-open", () => {
           status: "merged",
           version: "v1.24.0",
           source: "docs/backlog/finished/1.24.0/a.md",
-          review: { started_at: "2026-11-04T00:00:00.000Z" },
+          review: { started_at: "2026-11-04T00:00:00.000Z", merged_sha: "abc123" },
         },
       ],
     })
@@ -551,12 +563,115 @@ describe("backlog file lifecycle on re-open", () => {
     expect(failed.returned).toEqual(["a"])
     expect(failed.warnings).toEqual([])
     const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
-    expect(feature.status).toBe("in_progress")
-    expect(feature.source).toBe("docs/backlog/working/1.24.0/a.md")
-    expect(existsSync(path.join(root, "docs/backlog/working/1.24.0/a.md"))).toBe(true)
+    expect(feature.status).toBe("merged")
+    expect(feature.review.merged_sha).toBe("abc123")
+    expect(feature.review.failed_at).toBe("2026-11-04T01:00:00.000Z")
+    expect(feature.review.audit.ok).toBe(false)
+    // The ticket never leaves finished/: the code is already in the trunk.
+    expect(feature.source).toBe("docs/backlog/finished/1.24.0/a.md")
+    expect(existsSync(path.join(root, "docs/backlog/finished/1.24.0/a.md"))).toBe(true)
   })
 
-  it("returns the ticket to working/ when attachRemediation re-opens a merged item", () => {
+  it("records the batch-review verdict on the row and proves promotion from it", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [
+        {
+          id: "a",
+          title: "A",
+          status: "merged",
+          review: { started_at: "2026-11-04T00:00:00.000Z", merged_sha: "abc123" },
+        },
+      ],
+    })
+
+    const before = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(batchEvidencePassed(before)).toBe(false)
+    expect(batchEvidenceGate([before])).toMatchObject({ ok: false, unproven: ["a"] })
+
+    const written = recordBatchVerdict(root, "a", {
+      status: "pass",
+      reason: "single item, nothing cross-item to review",
+      batchId: "a",
+      at: "2026-11-04T00:30:00.000Z",
+    })
+    expect(written.ok).toBe(true)
+    expect(written.changed).toBe(true)
+
+    const after = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(after.status).toBe("merged")
+    expect(after.review.batch).toMatchObject({ status: "pass", batchId: "a" })
+    expect(batchEvidencePassed(after)).toBe(true)
+
+    // Idempotent: re-recording the same verdict rewrites nothing.
+    const again = recordBatchVerdict(root, "a", {
+      status: "pass",
+      reason: "single item, nothing cross-item to review",
+      batchId: "a",
+      at: "2026-11-05T00:30:00.000Z",
+    })
+    expect(again.changed).toBe(false)
+  })
+
+  it("treats an explicit waiver as proof and never needs the gitignored ledger", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [
+        {
+          id: "a",
+          title: "A",
+          status: "merged",
+          notes: "Completion audit FAILED: no batch-review verdict",
+          review: {
+            started_at: "2026-11-04T00:00:00.000Z",
+            merged_sha: "abc123",
+            failed_at: "2026-11-04T01:00:00.000Z",
+            audit: { ok: false, at: "2026-11-04T01:00:00.000Z", error: "no batch-review verdict" },
+          },
+        },
+      ],
+    })
+    recordBatchVerdict(
+      root,
+      "a",
+      {
+        status: "waived",
+        reason: "merged before the batch-review gate existed",
+        at: "2026-11-04T00:30:00.000Z",
+      },
+      { clearFailedAudit: true },
+    )
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(batchEvidencePassed(feature)).toBe(true)
+    expect(batchEvidenceGate([feature]).ok).toBe(true)
+    // The failed verdict is gone (the next audit re-runs the directives), but the
+    // failure stays visible in the row's notes.
+    expect(feature.review.audit).toBeUndefined()
+    expect(feature.review.failed_at).toBeUndefined()
+    expect(feature.notes).toContain("Completion audit FAILED")
+    expect(existsSync(path.join(root, ".nocowboy", "audit", "batch-review.json"))).toBe(false)
+  })
+
+  it("requeues an in_progress row with no worktree back to planned", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "in_progress", review: { started_at: "2026-11-04T00:00:00.000Z" } }],
+    })
+    const requeued = requeueFeature(root, "a", "no worktree and no merge proof")
+    expect(requeued.ok).toBe(true)
+    expect(requeued.changed).toBe(true)
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("planned")
+    expect(feature.notes).toContain("requeued")
+    // A row with no status transition is a no-op, not a rewrite.
+    const again = requeueFeature(root, "a", "again")
+    expect(again.changed).toBe(false)
+  })
+
+  it("attaches a repair plan without changing the status or moving the ticket", () => {
     const plan: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
       reason: "FAIL a",
       why: "test-failure",
@@ -583,9 +698,12 @@ describe("backlog file lifecycle on re-open", () => {
     expect(attached.updated).toEqual(["a"])
     expect(attached.warnings).toEqual([])
     const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
-    expect(feature.status).toBe("in_progress")
-    expect(feature.source).toBe("docs/backlog/working/1.24.0/a.md")
-    expect(readFileSync(path.join(root, "docs/backlog/working/1.24.0/a.md"), "utf8")).toBe(ticket)
+    // Attaching a plan is bookkeeping, not a lifecycle transition: the row is
+    // still a merged item (rework goes through the slot pool) and its ticket
+    // stays finished/ — moving it would make the audit's demotion leak back in.
+    expect(feature.status).toBe("merged")
+    expect(feature.source).toBe("docs/backlog/finished/1.24.0/a.md")
+    expect(feature.remediation).toMatchObject({ reason: "FAIL a", attempts: 1 })
   })
 
   it("still finishes the ticket again when the re-opened item becomes done", () => {

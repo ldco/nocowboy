@@ -67,6 +67,9 @@ import {
   markFeatureMerged,
   readFeatureStatus,
   readRoadmapMerged,
+  recordBatchVerdict,
+  requeueFeature,
+  type FeatureReviewBatch,
 } from "./archive"
 import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from "./status"
 import {
@@ -929,6 +932,15 @@ async function startInternal(input: StartInput & WorktreeRunOptions): Promise<St
   const root = located.root
   const ctx = makeContext(root, input, id)
 
+  // Rework: a merged row whose completion-audit failed is being started again.
+  // It must leave `merged` before the lifecycle can run (review refuses to
+  // downgrade a merged row), so it re-enters the queue as `planned`. A merged
+  // row that passed the audit is not in any batch, so it is never touched here.
+  if (readFeatureStatus(root, id) === MERGED_STATUS) {
+    const requeued = requeueFeature(root, id, "rework: a failed completion-audit reopened the item")
+    if (!requeued.ok) return { ok: false, error: requeued.error ?? `could not requeue "${id}"`, logPath: ctx.log.path }
+  }
+
   const warnings: string[] = []
   const sandbox = resolveSandbox({
     root,
@@ -1361,6 +1373,12 @@ export type FinishInput = {
   root: string
   id: string
   message?: string
+  /**
+   * The batch-review verdict that governed this merge. The queue hands its own
+   * down; a direct `finish` has no gate and records an explicit `waived`. Either
+   * way the roadmap row carries durable promotion evidence instead of a hole.
+   */
+  batch?: FeatureReviewBatch
   /** Current sandbox configuration, used to record a fallback profile honestly. */
   sandbox?: SandboxConfig
   /** Test seam: the environment the worker inherited (defaults to process.env). */
@@ -2319,6 +2337,20 @@ async function finishInternal(input: FinishInput): Promise<FinishResult> {
   // trunk. The branch may have written its own `done`; the fast-forward merge
   // makes the branch tree authoritative, so this write is the truth.
   const reviewed = existsSync(roadmapPath) ? markFeatureMerged(root, id, undefined, tip) : undefined
+  if (reviewed?.ok) {
+    // Durable promotion evidence on the row. `markFeatureMerged` rebuilds the
+    // review trail, so this must run AFTER it. A failed write is reported by the
+    // audit as missing evidence; it must never fail a merge that already landed.
+    recordBatchVerdict(
+      root,
+      id,
+      input.batch ?? {
+        status: "waived",
+        reason: "merged without a batch-review gate configured for this merge",
+        at: new Date().toISOString(),
+      },
+    )
+  }
   if (reviewed && !reviewed.ok && !/not in docs\/roadmap\.json/.test(reviewed.error ?? "")) {
     return {
       ok: false,
@@ -2943,6 +2975,24 @@ export async function finish(input: FinishInput): Promise<FinishResult> {
  * branch, the green branches merge in queue order, and the failing one is
  * reported as `FAIL <id>` with the verifier's output.
  */
+/** The roadmap evidence for a gate verdict (or an explicit no-gate waiver). */
+function batchEvidenceFrom(verdict: BatchReviewVerdict | undefined): FeatureReviewBatch {
+  const at = new Date().toISOString()
+  return verdict
+    ? {
+        status: verdict.status,
+        reason: verdict.reason,
+        ...(verdict.batchId ? { batchId: verdict.batchId } : {}),
+        ...(verdict.ruleVersion ? { ruleVersion: verdict.ruleVersion } : {}),
+        at,
+      }
+    : {
+        status: "waived",
+        reason: "merged without a batch-review gate configured for this merge",
+        at,
+      }
+}
+
 export async function finishQueue(input: FinishQueueInput): Promise<FinishQueueResult> {
   // The stack and the single-branch delegation share one trunk section: a
   // second runner must not merge into the middle of this stack.
@@ -3009,7 +3059,13 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
         }
       }
     }
-    const result = await finish({ root: inputRoot, id: ids[0], message, ...options })
+    const result = await finish({
+      root: inputRoot,
+      id: ids[0],
+      message,
+      batch: batchEvidenceFrom(soloReview),
+      ...options,
+    })
     if (result.ok) {
       return {
         ok: true,
@@ -3238,7 +3294,13 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
         return { ok: true }
       },
       merge: async (id): Promise<QueueStepOutcome> => {
-        const result = await finish({ root, id, message, ...options })
+        const result = await finish({
+          root,
+          id,
+          message,
+          ...(batchReviewVerdict ? { batch: batchEvidenceFrom(batchReviewVerdict) } : {}),
+          ...options,
+        })
         if (result.ok) return { ok: true }
         return {
           ok: false,
@@ -3402,7 +3464,7 @@ export interface ReconcileResult {
   unrecorded: string[]
   /** Items repaired to merged during this call. */
   repaired: string[]
-  /** Falsely merged items returned to in_progress during this call. */
+  /** Falsely merged items re-entered the queue as planned during this call. */
   reverted: string[]
   /** Merged items whose merge proof (commit SHA) was recorded this call. */
   proven: string[]

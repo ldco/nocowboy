@@ -518,7 +518,7 @@ describe("roadmap checklist source", () => {
     expect(after.checklist?.stage).toBeUndefined()
   })
 
-  it("returns a reviewed item to in_progress when the audit fails, with the trail", () => {
+  it("keeps a merged item merged when the audit fails, with the trail", () => {
     const root = tmpGitProject([{ id: "A", title: "A", status: "planned" }])
     recordProof(root, "A")
     expect(markRoadmapItemDone(root, "A").deferred).toBe(true)
@@ -534,7 +534,7 @@ describe("roadmap checklist source", () => {
 
     const active = readJSON(path.join(root, "docs", "roadmap.json"))
     const feature = active.features.find((item: any) => item.id === "A")
-    expect(feature.status).toBe("in_progress")
+    expect(feature.status).toBe("merged")
     expect(feature.review.failed_at).toBe("2026-11-04T00:00:00.000Z")
     expect(feature.review.audit.ok).toBe(false)
     expect(feature.notes).toContain("Completion audit FAILED")

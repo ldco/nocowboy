@@ -6,7 +6,18 @@ import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync, copyFileS
 import { execSync, spawnSync } from "child_process"
 import { runShellCommand } from "@/nocowboy/roadmap/shell"
 import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
-import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
+import {
+  archiveTerminalFeatures,
+  batchEvidencePassed,
+  readRoadmapMerged,
+  restoreMerged,
+  readRoadmapPair,
+  recordBatchVerdict,
+  requeueFeature,
+} from "@/nocowboy/roadmap/archive"
+import { normalizeStatus } from "@/nocowboy/roadmap/status"
+import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
+import { closeTasksForFinishedFeatures } from "@/nocowboy/roadmap/task-link"
 import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { runMetricsCli } from "@/nocowboy/roadmap/metrics"
 import { runWidthBenchmarkCli } from "@/nocowboy/roadmap/width-benchmark"
@@ -462,6 +473,139 @@ function verifyRoadmap(opts: { all?: boolean; changed?: string } = {}): number {
   return 0
 }
 
+// ── Evidence / in-flight repair ───────────────────────────────────────────
+
+/** True when `sha` is already in the trunk (`git merge-base --is-ancestor`). */
+function isAncestor(root: string, sha: string): boolean {
+  const result = spawnSync("git", ["merge-base", "--is-ancestor", sha, "HEAD"], { cwd: root, stdio: "ignore" })
+  return result.status === 0
+}
+
+/**
+ * Record an explicit pre-gate waiver for merged rows that have no batch-review
+ * verdict but ARE proven in the trunk. Never invents evidence for a merge that
+ * cannot be proven; prints the proof it used.
+ */
+function waiveBatch(options: { apply: boolean; reason: string }): number {
+  const merged = readRoadmapMerged(PROJECT_ROOT)
+  if (!merged.data) {
+    process.stderr.write(`❌ could not read docs/roadmap.json${EOL}`)
+    return 1
+  }
+  const pending = (merged.data.features ?? []).filter(
+    (feature) => normalizeStatus(feature?.status) === "merged" && !batchEvidencePassed(feature),
+  )
+  if (pending.length === 0) {
+    process.stdout.write(`Nothing to waive: every merged row carries batch-review evidence.${EOL}`)
+    return 0
+  }
+  let waived = 0
+  let unproven = 0
+  for (const feature of pending) {
+    const id = String(feature.id)
+    const sha = typeof feature.review?.merged_sha === "string" ? feature.review.merged_sha : ""
+    if (!sha || !isAncestor(PROJECT_ROOT, sha)) {
+      unproven += 1
+      process.stdout.write(`skip ${id}: no merged_sha proves its merge in HEAD${EOL}`)
+      continue
+    }
+    if (options.apply) {
+      const written = recordBatchVerdict(
+        PROJECT_ROOT,
+        id,
+        { status: "waived", reason: options.reason, at: new Date().toISOString() },
+        { clearFailedAudit: true },
+      )
+      if (!written.ok) {
+        process.stderr.write(`❌ ${id}: ${written.error ?? "could not record the waiver"}${EOL}`)
+        return 1
+      }
+    }
+    waived += 1
+    process.stdout.write(`${options.apply ? "waived" : "would waive"} ${id} (${sha.slice(0, 12)})${EOL}`)
+  }
+  process.stdout.write(
+    `${options.apply ? "Recorded" : "Would record"} ${waived} waiver(s); ${unproven} row(s) unproven.${EOL}`,
+  )
+  return unproven > 0 && waived === 0 ? 1 : 0
+}
+
+/**
+ * Repair phantom in-flight rows: a status row without a worktree is not work.
+ *
+ * This is the recovery half of the demotion fix. Run it with the roadmap run
+ * STOPPED. Proof is `git merge-base --is-ancestor <merged_sha> HEAD`: a row whose
+ * merge is in the trunk goes back to `merged` (the audit can then promote it); a
+ * row with no proof goes back to `planned` (the pool will provision real work).
+ */
+async function repairInflight(options: { apply: boolean }): Promise<number> {
+  const listed = await TaskWorktree.status({ root: PROJECT_ROOT })
+  if (!listed.ok) {
+    process.stderr.write(`❌ cannot list task worktrees (refusing to guess): ${listed.error}${EOL}`)
+    return 1
+  }
+  const worktrees = new Set(listed.items.map((item) => item.id))
+  const roadmap = readRoadmapMerged(PROJECT_ROOT)
+  if (!roadmap.data) {
+    process.stderr.write(`❌ could not read docs/roadmap.json${EOL}`)
+    return 1
+  }
+  const rows = (roadmap.data.features ?? []).filter((feature: any) => {
+    const status = normalizeStatus(feature?.status)
+    return status === "in_progress" || status === "in_review"
+  })
+  if (rows.length === 0) {
+    process.stdout.write(`Nothing to repair: no in_progress/in_review rows.${EOL}`)
+    return 0
+  }
+
+  let repaired = 0
+  for (const feature of rows) {
+    const id = String(feature.id)
+    const sha = typeof feature.review?.merged_sha === "string" ? feature.review.merged_sha : ""
+    const proven = sha.length > 0 && isAncestor(PROJECT_ROOT, sha)
+    const hasWorktree = worktrees.has(id)
+    const action = proven ? "merged" : hasWorktree ? "leave" : "planned"
+    process.stdout.write(
+      `${options.apply ? "" : "[dry-run] "}${id}: ${action} (worktree: ${hasWorktree ? "yes" : "no"}, ` +
+        `merge in trunk: ${proven ? `yes ${sha.slice(0, 12)}` : "no"})${EOL}`,
+    )
+    if (action === "leave" || !options.apply) {
+      if (action !== "leave") repaired += 1
+      continue
+    }
+    if (action === "merged") {
+      // Repair path: the commit is already proven in HEAD (printed above), so a
+      // legacy row without the v2 artifact can still return to `merged`.
+      const restored = restoreMerged(
+        PROJECT_ROOT,
+        id,
+        sha,
+        "repair: a completion-audit demotion or a crashed run took the row out of merged",
+      )
+      if (!restored.ok) {
+        process.stderr.write(`❌ ${id}: ${restored.error ?? "could not restore merged"}${EOL}`)
+        continue
+      }
+      if (hasWorktree) {
+        const aborted = await TaskWorktree.abort({
+          root: PROJECT_ROOT,
+          id,
+          reason: "repair: its merge is already in the trunk",
+        })
+        if (!aborted.ok) process.stderr.write(`⚠️  ${id}: worktree not removed (${aborted.error ?? "unknown"})${EOL}`)
+      }
+      repaired += 1
+      continue
+    }
+    const requeued = requeueFeature(PROJECT_ROOT, id, "no worktree and no merge proof: requeued as planned")
+    if (!requeued.ok) process.stderr.write(`❌ ${id}: ${requeued.error ?? "could not requeue"}${EOL}`)
+    else repaired += 1
+  }
+  process.stdout.write(`${options.apply ? "Repaired" : "Would repair"} ${repaired} of ${rows.length} row(s).${EOL}`)
+  return 0
+}
+
 // ── Command registrations ──────────────────────────────────────────────────
 
 export const RoadmapCommand = cmd({
@@ -571,6 +715,53 @@ export const RoadmapCommand = cmd({
           process.exit(
             runWidthBenchmarkCli({ widths: args.widths, base: args.base, max: args.max, json: args.json, markdown: args.markdown }),
           )
+        },
+      })
+      .command({
+        command: "waive-batch",
+        describe: "record an explicit pre-gate batch-review waiver for merged rows proven in the trunk (default: dry-run)",
+        builder: (y: any) =>
+          y
+            .option("apply", { type: "boolean", default: false, describe: "write the waivers (default: dry-run)" })
+            .option("reason", {
+              type: "string",
+              default: "merged before the batch-review gate existed; the merge is proven in the trunk",
+              describe: "recorded reason on every waived row",
+            }),
+        handler: (args: any) => process.exit(waiveBatch({ apply: args.apply === true, reason: String(args.reason) })),
+      })
+      .command({
+        command: "repair-inflight",
+        describe: "repair phantom in_progress/in_review rows (no worktree) using trunk proof; run with the roadmap run STOPPED (default: dry-run)",
+        builder: (y: any) =>
+          y.option("apply", { type: "boolean", default: false, describe: "write the repairs (default: dry-run)" }),
+        handler: async (args: any) => process.exit(await repairInflight({ apply: args.apply === true })),
+      })
+      .command({
+        command: "close-tasks",
+        describe: "close NUTAUSIK tasks whose roadmap feature is already done (one-time board repair)",
+        builder: (y: any) =>
+          y.option("apply", { type: "boolean", default: false, describe: "close the tasks (default: dry-run)" }),
+        handler: async (args: any) => {
+          const roadmap = readRoadmapPair(PROJECT_ROOT)
+          const done = new Set<string>(
+            [...(roadmap.active?.features ?? []), ...(roadmap.finished?.features ?? [])]
+              .filter((feature: any) => normalizeStatus(feature?.status) === "done")
+              .map((feature: any) => String(feature.id)),
+          )
+          if (!args.apply) {
+            process.stdout.write(`Would scan active tasks against ${done.size} done feature(s). Re-run with --apply.${EOL}`)
+            process.exit(0)
+          }
+          const result = await closeTasksForFinishedFeatures({ root: PROJECT_ROOT, doneFeatures: done })
+          if (!result.ok) {
+            process.stderr.write(`❌ ${result.error ?? "close-tasks failed"}${EOL}`)
+            process.exit(1)
+          }
+          for (const slug of result.closed) process.stdout.write(`closed ${slug}${EOL}`)
+          for (const warning of result.warnings) process.stderr.write(`⚠️  ${warning}${EOL}`)
+          process.stdout.write(`Closed ${result.closed.length} stale task(s); kept ${result.kept.length} active.${EOL}`)
+          process.exit(0)
         },
       })
       .command({

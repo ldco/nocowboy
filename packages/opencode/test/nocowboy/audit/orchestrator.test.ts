@@ -722,7 +722,7 @@ describe("the roadmap section", () => {
     const section = renderRoadmapSection(auditRun({ promoted: ["a", "b"], returned: ["c"] }))
     expect(section.heading).toBe("Roadmap verification and promotion")
     expect(section.lines).toContain("- Promoted to done: a, b")
-    expect(section.lines).toContain("- Returned to in_progress: c")
+    expect(section.lines).toContain("- Failed the audit (rework, stays merged): c")
   })
 })
 

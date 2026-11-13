@@ -245,7 +245,9 @@ describe("scoped audit run", () => {
       expect(result.reopened).toEqual(["dep"])
       const features = roadmap(root).features
       expect(features.find((item: any) => item.id === "a").status).toBe("merged")
-      expect(features.find((item: any) => item.id === "bad").status).toBe("in_progress")
+      // Rework stays merged (a scoped audit never promotes); the done dependent
+      // is re-opened as planned.
+      expect(features.find((item: any) => item.id === "bad").status).toBe("merged")
       expect(features.find((item: any) => item.id === "dep").status).toBe("in_progress")
       const text = formatResult(result, { root })
       expect(text).toContain("Scoped completion audit")
@@ -407,7 +409,9 @@ describe("dependency boundary routing", () => {
       expect(completion.promoted).toEqual([])
       expect(completion.returned).toContain("a")
       expect(completion.warnings.join("\n")).toContain("no commit in the audited trunk")
-      expect(roadmap(root).features.find((item: any) => item.id === "a").status).toBe("in_progress")
+      // The recorded commit is not in the trunk: the work is genuinely undone,
+      // so it re-enters the queue as planned (never a worktree-less in_progress).
+      expect(roadmap(root).features.find((item: any) => item.id === "a").status).toBe("planned")
     }),
   )
 

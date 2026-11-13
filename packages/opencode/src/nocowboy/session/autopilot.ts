@@ -163,6 +163,16 @@ export namespace Autopilot {
     /** Features merged into the trunk and waiting for completion-audit. */
     merged: string[]
     /**
+     * Merged features whose latest completion-audit verdict FAILED: the code is
+     * in the trunk, so this is rework, not a new start. The pool schedules these
+     * before fresh planned work; only a claim may provision a worktree, so a
+     * failed audit can never create free-floating `in_progress` rows.
+     *
+     * Optional: a hand-built summary (tests, a caller without the field) simply
+     * has no rework, and every consumer falls back to `[]`.
+     */
+    rework?: string[]
+    /**
      * Features with a non-terminal status (not done/in_review/blocked/
      * abandoned/removed/cancelled) — the work a run may START now.
      */
@@ -275,7 +285,15 @@ export namespace Autopilot {
    * prerequisite for *scheduling* without being promoted to `done` — `done`
    * still requires the full completion sweep.
    */
-  type RoadmapRow = { id: string; status?: unknown; deps: string[]; audited: boolean; note?: string }
+  type RoadmapRow = {
+    id: string
+    status?: unknown
+    deps: string[]
+    audited: boolean
+    /** A recorded audit verdict that did NOT pass: merged work awaiting rework. */
+    auditFailed: boolean
+    note?: string
+  }
 
   /**
    * The prerequisites a feature declares. Both spellings are accepted because
@@ -309,6 +327,11 @@ export namespace Autopilot {
         status: normalizeStatus((f as { status?: unknown }).status),
         deps: depsOf(f),
         audited: (f as { review?: { audit?: { ok?: unknown } } }).review?.audit?.ok === true,
+        auditFailed: (() => {
+          const audit = (f as { review?: { audit?: unknown } }).review?.audit
+          if (!audit || typeof audit !== "object") return false
+          return (audit as { ok?: unknown }).ok !== true
+        })(),
         ...(typeof (f as { notes?: unknown }).notes === "string" && (f as { notes: string }).notes.trim().length > 0
           ? { note: (f as { notes: string }).notes }
           : {}),
@@ -346,6 +369,9 @@ export namespace Autopilot {
     const blocked = byStatus("blocked")
     const blockedSet = new Set(blocked)
     const byId = new Map(rows.map((row) => [row.id, row]))
+    // A failed verdict on a merged row is rework, not a fresh item: the code is
+    // already in the trunk and only a claim (≤ width) may touch it again.
+    const rework = merged.filter((id) => byId.get(id)?.auditFailed === true)
     const blockedUnmet: Record<string, string[]> = {}
     for (const id of blocked) {
       blockedUnmet[id] = (byId.get(id)?.deps ?? []).filter((dep) => !doneIDs.has(dep))
@@ -408,6 +434,7 @@ export namespace Autopilot {
       hasFeatures: true,
       inProgress: byStatus("in_progress"),
       inReview,
+      ...(rework.length > 0 ? { rework } : {}),
       merged,
       remaining,
       actionable,
@@ -443,7 +470,12 @@ export namespace Autopilot {
     // unblock it, never unrelated planned work. A blocked item with no
     // unfinished dependency needs a decision, not a worker.
     if (summary.blocked.length > 0) return firstTouchWindow(summary.unblock, summary, w)
-    if (summary.ready.length > 0) return firstTouchWindow(summary.ready, summary, w)
+    // Rework leads: a failed completion-audit is a regression in the trunk, and
+    // it must not wait behind fresh planned items. `ready` follows; an item in
+    // both sets appears once.
+    const rework = summary.rework ?? []
+    const candidates = rework.length > 0 ? [...rework, ...summary.ready.filter((id) => !rework.includes(id))] : summary.ready
+    if (candidates.length > 0) return firstTouchWindow(candidates, summary, w)
     return summary.actionable.slice(0, 1)
   }
 
@@ -575,9 +607,17 @@ export namespace Autopilot {
     const inProgress = input.inProgress ?? input.summary.inProgress
     // in_review is in flight: its claim must survive a lost pool file and it
     // must never be replaced by a fresh planned item while the review is open.
-    const inFlight = [
-      ...new Set([...inProgress, ...input.summary.inReview, ...(input.existingWorktrees ?? [])]),
-    ]
+    //
+    // With the COMPLETE worktree set known, the worktree is the only honest
+    // evidence of work in flight. An `in_progress`/`in_review` row with no
+    // worktree is a ghost (a demotion, a dead start, an aborted run): adopting it
+    // would spend a slot on work nobody is doing and, past the width, freeze the
+    // refill for the whole pool — the PM4 incident where 28 ghost rows left zero
+    // free slots.
+    const inFlight =
+      input.worktreeEvidence === true
+        ? [...new Set(input.existingWorktrees ?? [])]
+        : [...new Set([...inProgress, ...input.summary.inReview, ...(input.existingWorktrees ?? [])])]
     const stuck = input.stuckReviews ?? []
     const admission = batch(input.summary, width)
     // The order fallback keeps a hand-built summary (tests, a caller without
@@ -1433,7 +1473,7 @@ export namespace Autopilot {
       ...(input.promoted.length > 0 && skipped.length > 0
         ? [`not promoted (no verifiable proof): ${skipped.join(", ")}`]
         : []),
-      ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
+      ...(input.returned.length > 0 ? [`failed the audit (rework, stays merged): ${input.returned.join(", ")}`] : []),
       "The post-merge gate is clear; you may start the next roadmap item. The finished archive was not re-swept.",
     ].join("\n")
   }
@@ -1450,7 +1490,7 @@ export namespace Autopilot {
     return [
       `COMPLETION AUDIT FAILED — the completion audit found a regression in the merged work in flight${input.timedOut ? " (timeout)" : ""}.`,
       `scope: ${input.scope.reason}`,
-      ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
+      ...(input.returned.length > 0 ? [`failed the audit (rework, stays merged): ${input.returned.join(", ")}`] : []),
       ...(input.reopened.length > 0 ? [`re-opened done feature(s) for a fix: ${input.reopened.join(", ")}`] : []),
       "Do NOT start new work and do not start a new batch. Fix the trunk, then let the harness re-run the audit.",
       ...(tail ? ["", "--- last audit output ---", tail] : []),
@@ -1469,7 +1509,7 @@ export namespace Autopilot {
     return [
       `SCOPED AUDIT FAILED — the boundary check found a regression${input.timedOut ? " (timeout)" : ""}.`,
       `scope: ${input.scope.reason}`,
-      ...(input.returned.length > 0 ? [`returned to in_progress: ${input.returned.join(", ")}`] : []),
+      ...(input.returned.length > 0 ? [`failed the audit (rework, stays merged): ${input.returned.join(", ")}`] : []),
       ...(input.reopened.length > 0 ? [`re-opened done feature(s) for a fix: ${input.reopened.join(", ")}`] : []),
       "Do NOT start new work. Fix the trunk, then let the harness re-run the audit.",
       ...(tail ? ["", "--- last scoped audit output ---", tail] : []),

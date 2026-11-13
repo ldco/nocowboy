@@ -575,7 +575,10 @@ export function renderRoadmapSection(result: AuditRun): MarkdownSection {
     ...(result.command ? [`- Verifier command: \`${result.command}\``] : []),
     `- Roadmap: ${result.done}/${result.total} done`,
     `- Promoted to done: ${result.promoted.length === 0 ? "none" : result.promoted.join(", ")}`,
-    `- Returned to in_progress: ${result.returned.length === 0 ? "none" : result.returned.join(", ")}`,
+    `- Failed the audit (rework, stays merged): ${result.returned.length === 0 ? "none" : result.returned.join(", ")}`,
+    ...(result.held && result.held.length > 0
+      ? [`- Held merged (no batch-review evidence): ${result.held.join(", ")}`]
+      : []),
     ...(result.reopened && result.reopened.length > 0 ? [`- Re-opened for a fix: ${result.reopened.join(", ")}`] : []),
     ...(result.skipped && result.skipped.length > 0
       ? [
@@ -713,7 +716,7 @@ export function createCompletionAuditDomain(deps: AuditOrchestratorDeps = {}): A
         summary: [
           `completion: ${roadmap.ok ? "PASS" : "FAIL"}`,
           `scan: exit ${scan.exitCode} (${scan.findings} finding(s), ${scan.confirmed} confirmed)`,
-          `roadmap: promoted ${roadmap.promoted.length} item(s), returned ${roadmap.returned.length}`,
+          `roadmap: promoted ${roadmap.promoted.length} item(s), ${roadmap.returned.length} failed the audit (rework)`,
           `batch-review: ${batch.runs} run(s), ${batch.verdicts} verdict(s), ${batch.confirmed} confirmed defect(s)`,
         ],
       }

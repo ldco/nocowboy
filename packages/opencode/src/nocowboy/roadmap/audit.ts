@@ -27,11 +27,13 @@ import {
 import {
   archiveTerminalFeatures,
   attachRemediation,
+  batchEvidenceGate,
   normalizeUnreviewedDone,
   readRoadmapMerged,
   reopenFeatures,
   settleReviews,
   type ReviewAudit,
+  type RoadmapFeature,
 } from "@/nocowboy/roadmap/archive"
 import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
 import { compileVerify, hasRunnableVerify } from "@/nocowboy/roadmap/verify"
@@ -73,7 +75,7 @@ import { callTool } from "@/nocowboy/nutausik-client"
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - full audit report after the run
-import { batchReviewPromotionGate } from "@/nocowboy/audit/batch-review/production"
+import { closeLinkedTask, reopenLinkedTask } from "@/nocowboy/roadmap/task-link"
 
 const log = Log.create({ service: "roadmap.audit" })
 
@@ -139,8 +141,10 @@ export interface AuditRun {
   durationMs: number
   /** In-review items the passing audit promoted to done. */
   promoted: string[]
-  /** In-review items the failing audit returned to in_progress. */
+  /** Merged items the failing audit returned to rework (they stay `merged`). */
   returned: string[]
+  /** Merged items the audit accepted but could not promote (no batch evidence). */
+  held?: string[]
   /** Done features the failing audit re-opened for a fix (self-heal). */
   reopened?: string[]
   /** Non-fatal problems while persisting the review result. */
@@ -990,8 +994,6 @@ async function verifyFeature(input: {
   timeoutMs: number
   signal?: AbortSignal
   onProgress?: (line: string) => void
-  /** Merged items without a passing `batch-review` record, with the reason. */
-  batchReviewBlocked?: ReadonlyMap<string, string>
   /**
    * Identical commands run once per `run()`. A wave verifies many features in
    * one call, and a shared directive (e.g. the project typecheck) must not be
@@ -1034,24 +1036,10 @@ async function verifyFeature(input: {
     })
     return result
   }
-  // Completion-audit is 0 LLM: the semantic verdict was recorded by
-  // `batch-review` at merge time. A merged item with no passing verdict (or
-  // with a recorded skip) has no cross-item evidence and cannot become done.
-  if (realMerge) {
-    const blocked = input.batchReviewBlocked?.get(id)
-    if (blocked) {
-      result.directives += 1
-      result.failures.push({
-        id,
-        text: [
-          `FAIL ${id}`,
-          `merged feature "${id}" has no passing batch-review record (${blocked}) — ` +
-            "re-run its review so the combined-diff verdict is recorded (or delete .nocowboy/audit/batch-review.json to reset the ledger)",
-        ].join("\n"),
-      })
-      return result
-    }
-  }
+  // Batch-review evidence is NOT a verify directive: a merge that lacks it is a
+  // promotion-evidence gap, not a code failure. It is evaluated by
+  // `batchEvidenceGate` and settled as `held` — the row stays `merged` until an
+  // explicit waiver, so a metadata gap can never blame the code or start rework.
   const verify = Array.isArray((input.feature as { verify?: unknown })?.verify)
     ? ((input.feature as { verify: unknown[] }).verify)
     : []
@@ -1130,8 +1118,6 @@ async function verifyFeatureDirectives(input: {
   timeoutMs: number
   signal?: AbortSignal
   onProgress?: (line: string) => void
-  /** Merged items without a passing `batch-review` record, with the reason. */
-  batchReviewBlocked?: ReadonlyMap<string, string>
 }): Promise<{
   failures: InReviewFailure[]
   timedOut: boolean
@@ -1161,7 +1147,6 @@ async function verifyFeatureDirectives(input: {
       timeoutMs: input.timeoutMs,
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
-      ...(input.batchReviewBlocked ? { batchReviewBlocked: input.batchReviewBlocked } : {}),
     })
     failures.push(...one.failures)
     skipped.push(...one.skipped)
@@ -1488,6 +1473,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   // wherever the kill landed and it never reached a verdict.
   const verifierInterrupted = !result.ok && (result.timedOut || result.cancelled || (result.code > 128 && result.code <= 192))
   const shouldVerifyReviewed = reviewed.length > 0 && (result.ok || (!verifierInterrupted && failedIds.length === 0))
+  let heldForEvidence: string[] = []
   let directiveFailures: InReviewFailure[] = []
   let directivesCancelled = false
   let directivesCancelReason: string | undefined
@@ -1497,13 +1483,17 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     // The batch-review ledger is read once, not per feature. A project that
     // never ran the gate has no file and is not blocked by it; once the ledger
     // exists, every merged item must carry its own proven verdict.
-    const batchReviewEvidence = batchReviewPromotionGate(input.root, expected)
-    const batchReviewBlocked = batchReviewEvidence.ok
-      ? undefined
-      : new Map(batchReviewEvidence.unproven.map((item) => [item.id, item.reason]))
+    // Promotion evidence is the row's own `review.batch` — durable, committed
+    // with the roadmap — not the gitignored ledger a trunk clean can wipe. A
+    // merge without a gate records an explicit `waived` entry instead of leaving
+    // a hole, and legacy rows get one through `roadmap waive-batch` after the
+    // merge is proven in the trunk.
+    const batchReviewEvidence = batchEvidenceGate(reviewed as RoadmapFeature[])
+    heldForEvidence = batchReviewEvidence.unproven
     if (!batchReviewEvidence.ok) {
       warnings.push(
-        `merged item(s) have no passing batch-review record: ${batchReviewEvidence.reason}; they cannot be promoted to done`,
+        `merged item(s) have no recorded batch-review verdict: ${batchReviewEvidence.unproven.join(", ")}; ` +
+          `they cannot be promoted to done. ${batchReviewEvidence.reason}`,
       )
     }
     const verified = await verifyFeatureDirectives({
@@ -1512,7 +1502,6 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
       timeoutMs,
       signal: input.signal,
       onProgress: input.onProgress,
-      ...(batchReviewBlocked ? { batchReviewBlocked } : {}),
     })
     directiveFailures = verified.failures
     directivesCancelled = verified.cancelled
@@ -1687,9 +1676,16 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   const settled = settleReviews(input.root, verdict, {
     returnOnly,
     ...(unproven.length > 0 ? { reject: unproven } : {}),
+    ...(heldForEvidence.length > 0 ? { hold: heldForEvidence } : {}),
   })
   if (!settled.ok) warnings.push(`could not settle reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
+  await syncLinkedTasks({
+    root: input.root,
+    closed: settled.promoted,
+    reopened: reopen.reopened,
+    warnings,
+  })
   // A merged row with no directive was never audited: the sweep had nothing to
   // run for it. Report it next to the directives that could not be executed, so
   // "322 features verified" can never hide rows that were only counted.
@@ -1699,8 +1695,8 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   if (settled.skipped.length > 0) {
     warnings.push(`${settled.skipped.length} merged feature(s) not audited (no verify directive): ${settled.skipped.join(", ")}`)
   }
-  // Merged items the audit returned to in_progress (their own directive failed,
-  // or their merge proof is not in the trunk) get the same repair plan.
+  // Merged items the audit failed (their own directive failed, or their merge
+  // proof is not in the trunk) get the same repair plan.
   const needsRemediation = [...settled.returned, ...unproven].filter((id) => remediationPlans.has(id))
   if (needsRemediation.length > 0) {
     const attached = attachRemediation(input.root, needsRemediation, remediationPlans)
@@ -1769,7 +1765,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   if (settled.promoted.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0) {
     const message = result.ok
       ? `docs(roadmap): audit passed — promote ${settled.promoted.length} reviewed feature(s) to done`
-      : `docs(roadmap): audit failed — return ${settled.returned.length} to in_progress` +
+      : `docs(roadmap): audit failed — ${settled.returned.length} failed (kept merged; only a false merge is requeued)` +
         (reopen.reopened.length > 0 ? `, re-open ${reopen.reopened.length} done feature(s) for a fix` : "")
     const committed = commitReviewMetadata(input.root, message)
     if (!committed.ok) warnings.push(`could not commit the audit result: ${committed.error ?? "unknown error"}`)
@@ -1837,6 +1833,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     ...(qualityTicket ? { qualityTicket } : {}),
     promoted: settled.promoted,
     returned: settled.returned,
+    ...(settled.held.length > 0 ? { held: settled.held } : {}),
     reopened: reopen.reopened,
     warnings,
   }
@@ -1905,6 +1902,38 @@ function waveVerdict(input: {
 }
 
 /**
+ * Keep the NUTAUSIK board in step with the roadmap.
+ *
+ * Promotion means the work no longer exists; leaving its task `active` turns the
+ * sidebar into a wall of stale "in progress" rows. Re-opening a finished feature
+ * (an audit regression) is the same boundary in reverse. Best-effort: a memory
+ * outage is a warning, never a failed promotion.
+ */
+async function syncLinkedTasks(input: {
+  root: string
+  closed?: readonly string[]
+  reopened?: readonly string[]
+  warnings: string[]
+}): Promise<void> {
+  for (const id of input.closed ?? []) {
+    const result = await closeLinkedTask({
+      root: input.root,
+      featureId: id,
+      reason: "feature promoted to done by completion-audit",
+    })
+    input.warnings.push(...result.warnings)
+  }
+  for (const id of input.reopened ?? []) {
+    const result = await reopenLinkedTask({
+      root: input.root,
+      featureId: id,
+      reason: "completion-audit found a regression in a finished feature",
+    })
+    input.warnings.push(...result.warnings)
+  }
+}
+
+/**
  * Completion audit as a wave: verify one feature, settle it (promote/return) to
  * disk immediately, then move on.
  *
@@ -1964,13 +1993,13 @@ async function runCompletionWave(args: {
     )
   }
   const rejected = new Set([...proof.unproven, ...proof.missingArtifact])
-  const batchReviewEvidence = batchReviewPromotionGate(input.root, mergedInScope)
-  const batchReviewBlocked = batchReviewEvidence.ok
-    ? undefined
-    : new Map(batchReviewEvidence.unproven.map((item) => [item.id, item.reason]))
+  const batchReviewEvidence = batchEvidenceGate(
+    mergedInScope.map((id) => byId.get(id)).filter((row): row is RoadmapFeature => row !== undefined),
+  )
   if (!batchReviewEvidence.ok) {
     warnings.push(
-      `merged item(s) have no passing batch-review record: ${batchReviewEvidence.reason}; they cannot be promoted to done`,
+      `merged item(s) have no recorded batch-review verdict: ${batchReviewEvidence.unproven.join(", ")}; ` +
+        `they cannot be promoted to done. ${batchReviewEvidence.reason}`,
     )
   }
 
@@ -2012,6 +2041,7 @@ async function runCompletionWave(args: {
   const deadline = started + args.timeoutMs
   const promoted: string[] = []
   const returned: string[] = []
+  const held: string[] = []
   const reopened: string[] = []
   const failures: InReviewFailure[] = []
   const skipped: AuditSkippedDirective[] = []
@@ -2070,7 +2100,6 @@ async function runCompletionWave(args: {
       timeoutMs: args.timeoutMs,
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
-      ...(batchReviewBlocked ? { batchReviewBlocked } : {}),
       cache,
     })
     measuredMs += Date.now() - featureStarted
@@ -2096,6 +2125,7 @@ async function runCompletionWave(args: {
         archive: false,
         returnOnly: featureOk ? [] : [id],
         ...(rejected.has(id) ? { reject: [id] } : {}),
+        ...(batchReviewEvidence.unproven.includes(id) ? { hold: [id] } : {}),
       })
       if (!settled.ok) {
         settleOk = false
@@ -2103,6 +2133,7 @@ async function runCompletionWave(args: {
       }
       promoted.push(...settled.promoted)
       returned.push(...settled.returned)
+      held.push(...settled.held)
       warnings.push(...settled.warnings)
     } else if (doneInScope.has(id) && !featureOk) {
       // A done row that no longer passes is work, not history: re-open it so the
@@ -2120,6 +2151,8 @@ async function runCompletionWave(args: {
       flush(`docs(roadmap): completion audit wave — ${promoted.length} promoted, ${returned.length} returned`)
     }
   }
+
+  await syncLinkedTasks({ root: input.root, closed: promoted, reopened, warnings })
 
   const remaining = Math.max(0, ordered.length - processed)
   if (processed > 0 && processed % checkpointEvery !== 0) {
@@ -2174,6 +2207,7 @@ async function runCompletionWave(args: {
     durationMs,
     promoted,
     returned,
+    ...(held.length > 0 ? { held } : {}),
     ...(reopened.length > 0 ? { reopened } : {}),
     warnings,
   }
@@ -2277,7 +2311,14 @@ async function runScoped(args: {
           promote: false,
           returnOnly,
         })
-      : { ok: true, promoted: [] as string[], returned: [] as string[], skipped: [] as string[], warnings: [] as string[] }
+      : {
+          ok: true,
+          promoted: [] as string[],
+          returned: [] as string[],
+          held: [] as string[],
+          skipped: [] as string[],
+          warnings: [] as string[],
+        }
   if (!settled.ok) warnings.push(`could not settle scoped reviews: ${settled.error ?? "unknown error"}`)
   warnings.push(...settled.warnings)
   for (const id of settled.skipped) {
@@ -2293,6 +2334,7 @@ async function runScoped(args: {
       : { ok: true, reopened: [] as string[], warnings: [] as string[] }
   warnings.push(...reopen.warnings)
   if (!reopen.ok) warnings.push(`could not re-open failing feature(s): ${reopen.error ?? "unknown error"}`)
+  await syncLinkedTasks({ root: input.root, reopened: reopen.reopened, warnings })
 
   const needsRemediation = [...settled.returned, ...reopen.reopened].filter((id) => plans.has(id))
   if (needsRemediation.length > 0) {
@@ -2305,7 +2347,7 @@ async function runScoped(args: {
   if (mergedInScope.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0 || settled.promoted.length > 0) {
     const message = ok
       ? `docs(roadmap): scoped audit passed — record early signal for ${mergedInScope.length} merged feature(s)`
-      : `docs(roadmap): ${mode} audit failed — return ${settled.returned.length} to in_progress` +
+      : `docs(roadmap): ${mode} audit failed — ${settled.returned.length} failed (kept merged; only a false merge is requeued)` +
         (reopen.reopened.length > 0 ? `, re-open ${reopen.reopened.length} done feature(s)` : "")
     const committed = commitReviewMetadata(input.root, message)
     if (!committed.ok) warnings.push(`could not commit the ${mode} audit result: ${committed.error ?? "unknown error"}`)
@@ -2407,7 +2449,10 @@ export function formatResult(
     `roadmap: ${result.done}/${result.total} done`,
     ...(input.build ? [`build: ${input.build}`] : []),
     ...(result.promoted.length > 0 ? [`promoted to done: ${result.promoted.join(", ")}`] : []),
-    ...(result.returned.length > 0 ? [`returned to in_progress: ${result.returned.join(", ")}`] : []),
+    ...(result.returned.length > 0 ? [`failed the audit (rework, stays merged): ${result.returned.join(", ")}`] : []),
+    ...(result.held && result.held.length > 0
+      ? [`held merged (no batch-review evidence; run \`nocowboy roadmap waive-batch --apply\`): ${result.held.join(", ")}`]
+      : []),
     ...(result.reopened && result.reopened.length > 0
       ? [`re-opened a failing done feature for a fix: ${result.reopened.join(", ")}`]
       : []),
@@ -2435,7 +2480,7 @@ export function formatResult(
       "",
       result.ok
         ? "This completion audit verified the merged work in flight and its one-hop dependents; it promoted them without sweeping the finished archive."
-        : "The completion audit FAILED. Affected merged features were returned to in_progress; do not start new work until it passes.",
+        : "The completion audit FAILED. Affected merged features stay merged for rework; do not start new work until it passes.",
     )
   }
   if (!result.ok && !scoped && !completion) {

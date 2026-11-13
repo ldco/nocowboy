@@ -84,6 +84,26 @@ export interface FeatureReview {
   attempts?: number
   /** The latest audit result. */
   audit?: ReviewAudit
+  /** The batch-review verdict recorded at merge time (durable promotion evidence). */
+  batch?: FeatureReviewBatch
+}
+
+/**
+ * The batch-review verdict recorded when the item merged.
+ *
+ * This is the durable per-item evidence completion-audit reads. It lives on the
+ * roadmap row, which is committed with the plan, instead of the gitignored
+ * `.nocowboy/audit/batch-review.json` ledger that any trunk clean wipes. A
+ * `waived` row is an explicit, recorded decision (the merge ran without a gate,
+ * or a human waived pre-gate history after proving the merge is in the trunk) —
+ * never a silent pass.
+ */
+export interface FeatureReviewBatch {
+  status: "pass" | "skipped" | "blocked" | "unchecked" | "waived"
+  reason: string
+  batchId?: string
+  at: string
+  ruleVersion?: string
 }
 
 export interface RoadmapFeature {
@@ -401,6 +421,8 @@ export interface MarkReviewResult {
 }
 
 export interface SettleReviewsResult {
+  /** Merged rows the audit accepted but could not promote (missing evidence). */
+  held: string[]
   ok: boolean
   /** Ids promoted to `done` because the audit passed. */
   promoted: string[]
@@ -430,9 +452,61 @@ export function reviewPassed(feature: RoadmapFeature | undefined): boolean {
   return reviewOf(feature)?.audit?.ok === true
 }
 
+/** Batch verdicts that prove a merge was reviewed by the gate (or explicitly waived). */
+const PROVEN_BATCH_STATUSES: ReadonlySet<FeatureReviewBatch["status"]> = new Set(["pass", "skipped", "waived"])
+
+/** The batch-review evidence a row carries, if any. */
+export function batchEvidenceOf(feature: RoadmapFeature | undefined): FeatureReviewBatch | undefined {
+  const value = reviewOf(feature)?.batch
+  if (!value || typeof value !== "object") return undefined
+  const entry = value as FeatureReviewBatch
+  if (typeof entry.status !== "string" || typeof entry.at !== "string" || typeof entry.reason !== "string") return undefined
+  return entry
+}
+
+/** True when the row's merge carries proven batch-review evidence. */
+export function batchEvidencePassed(feature: RoadmapFeature | undefined): boolean {
+  const batch = batchEvidenceOf(feature)
+  return batch !== undefined && PROVEN_BATCH_STATUSES.has(batch.status)
+}
+
+/**
+ * The promotion gate over merged rows: which of them lack batch-review evidence.
+ *
+ * Only a REAL merge is held to it (`review.merged_sha` names the commit). A
+ * legacy row normalized to `merged` never had a gate to run and is verified by
+ * its own directives — holding it would reopen the whole finished archive for
+ * evidence it could not have.
+ */
+export function batchEvidenceGate(features: readonly RoadmapFeature[]): {
+  ok: boolean
+  unproven: string[]
+  reason: string
+} {
+  const realMerges = features.filter((feature) => {
+    const sha = reviewOf(feature)?.merged_sha
+    return typeof sha === "string" && sha.length > 0
+  })
+  const unproven = realMerges.filter((feature) => !batchEvidencePassed(feature)).map((feature) => feature.id)
+  if (unproven.length === 0) return { ok: true, unproven: [], reason: "" }
+  return {
+    ok: false,
+    unproven,
+    reason:
+      "no recorded batch-review verdict on the roadmap row; the merge ran without the gate. " +
+      "Run `nocowboy roadmap waive-batch --apply` to record an explicit waiver for merges already proven in the trunk",
+  }
+}
+
 function noteLine(audit: ReviewAudit): string {
   const first = audit.error?.trim().split("\n").filter(Boolean).at(-1)
   return `Completion audit FAILED at ${audit.at}${first ? `: ${first.slice(0, 300)}` : ""}`
+}
+
+/** Drop the failed verdict while keeping every other review field. */
+function withoutFailedAudit(review: FeatureReview): Omit<FeatureReview, "audit" | "failed_at"> {
+  const { audit: _audit, failed_at: _failed, ...rest } = review
+  return rest
 }
 
 function appendFailNote(feature: RoadmapFeature, audit: ReviewAudit): void {
@@ -600,6 +674,72 @@ function markFeatureMergedUnlocked(
 }
 
 /**
+ * Record the batch-review verdict on one roadmap row.
+ *
+ * Called by the merge path immediately after the row becomes `merged`, because
+ * `markFeatureMerged` rebuilds the review trail and would drop evidence written
+ * before it. Idempotent: re-recording the same verdict is a no-op. It never
+ * changes the status — evidence is not a lifecycle transition.
+ */
+export function recordBatchVerdict(
+  root: string,
+  id: string,
+  verdict: FeatureReviewBatch,
+  options: { clearFailedAudit?: boolean } = {},
+): MarkReviewResult {
+  return locked(
+    root,
+    () => recordBatchVerdictUnlocked(root, id, verdict, options),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
+}
+
+function recordBatchVerdictUnlocked(
+  root: string,
+  id: string,
+  verdict: FeatureReviewBatch,
+  options: { clearFailedAudit?: boolean },
+): MarkReviewResult {
+  const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...empty, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) return { ...empty, error: `feature "${id}" is not in ${ACTIVE_ROADMAP_PATH}` }
+  const previous = reviewOf(feature)
+  const current = previous?.batch
+  if (
+    current &&
+    current.status === verdict.status &&
+    current.reason === verdict.reason &&
+    (current.batchId ?? "") === (verdict.batchId ?? "")
+  ) {
+    return { ok: true, changed: false, warnings: [] }
+  }
+  const base = previous ?? { started_at: verdict.at }
+  // A waiver clears the failed VERDICT but not the failure note: the next audit
+  // must re-run the directives and decide honestly. Keeping `audit.ok=false`
+  // would classify the row as rework and redo code already in the trunk.
+  feature.review = {
+    ...(options.clearFailedAudit ? withoutFailedAudit(base) : base),
+    batch: verdict,
+  }
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...empty, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+  }
+  return { ok: true, changed: true, warnings: [] }
+}
+
+/**
  * Return a `merged` item to `in_progress` when the merge it claims cannot be
  * proven.
  *
@@ -660,6 +800,125 @@ function markFeatureInProgressUnlocked(
     write(activePath, active)
   } catch (error: any) {
     return { ...empty, error: "could not update " + ACTIVE_ROADMAP_PATH + ": " + (error?.message ?? error) }
+  }
+  return { ok: true, changed: true, warnings: [] }
+}
+
+/**
+ * Restore a row to `merged` when its recorded commit is PROVEN in the trunk.
+ *
+ * This is the repair path, not a general status writer: a completion-audit
+ * demotion (or a crashed run) can leave a row out of `merged` although its code
+ * is in `HEAD`. `markFeatureMerged` would demand the full v2 merge artifact
+ * again, which legacy rows never had — a catch-22 that blocked the very repair.
+ * The caller MUST have verified trunk ancestry (`git merge-base --is-ancestor
+ * <merged_sha> HEAD`) and prints that proof; the restored row carries a note so
+ * the transition is visible in the plan's own history.
+ *
+ * Refuses a missing `mergedSha`: without a commit there is nothing to prove.
+ */
+export function restoreMerged(
+  root: string,
+  id: string,
+  mergedSha: string,
+  reason: string,
+  at = new Date().toISOString(),
+): MarkReviewResult {
+  return locked(
+    root,
+    () => restoreMergedUnlocked(root, id, mergedSha, reason, at),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
+}
+
+function restoreMergedUnlocked(
+  root: string,
+  id: string,
+  mergedSha: string,
+  reason: string,
+  at: string,
+): MarkReviewResult {
+  const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
+  const sha = mergedSha.trim()
+  if (!sha) return { ...empty, error: `refusing to restore "${id}": no merged commit to prove` }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...empty, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) return { ...empty, error: `feature "${id}" is not in ${ACTIVE_ROADMAP_PATH}` }
+  if (normalizeStatus(feature.status) === MERGED_STATUS) return { ok: true, changed: false, warnings: [] }
+
+  const previous = reviewOf(feature)
+  feature.status = MERGED_STATUS
+  // The failed verdict belonged to the state before the restore: the next audit
+  // re-runs the directives. The failure text survives in `notes`.
+  const restored = previous ?? { started_at: at }
+  feature.review = {
+    ...withoutFailedAudit(restored),
+    merged_sha: sha,
+    ...(previous?.merged_at ? { merged_at: previous.merged_at } : { merged_at: at }),
+  }
+  const note = `restored merged at ${at}: ${reason} (commit ${sha.slice(0, 12)} is in HEAD)`
+  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...empty, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+  }
+  return { ok: true, changed: true, warnings: [] }
+}
+
+/**
+ * Put an `in_progress`/`in_review`/`merged` row back in the queue as `planned`.
+ *
+ * Used by the in-flight repair: a status row with no worktree is not work in
+ * flight (a demoted audit row, a dead start, an aborted worktree). Resetting it
+ * to `planned` lets the slot pool claim it again and provision a real worktree,
+ * instead of letting it consume a slot forever.
+ */
+export function requeueFeature(root: string, id: string, reason: string, at = new Date().toISOString()): MarkReviewResult {
+  return locked(
+    root,
+    () => requeueFeatureUnlocked(root, id, reason, at),
+    () => ({ ok: false, changed: false, warnings: [] }),
+  )
+}
+
+function requeueFeatureUnlocked(root: string, id: string, reason: string, at: string): MarkReviewResult {
+  const empty: MarkReviewResult = { ok: false, changed: false, warnings: [] }
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
+
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ...empty, error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+
+  const feature = (active.features ?? []).find((item) => item?.id === id)
+  if (!feature) return { ...empty, error: `feature "${id}" is not in ${ACTIVE_ROADMAP_PATH}` }
+  const status = normalizeStatus(feature.status)
+  // `merged` is included: starting rework on a failed-audit item must leave the
+  // merged state before the normal review lifecycle can run.
+  if (status !== "in_progress" && status !== REVIEW_STATUS && status !== MERGED_STATUS) {
+    return { ok: true, changed: false, warnings: [] }
+  }
+
+  feature.status = "planned"
+  const note = `requeued at ${at}: ${reason}`
+  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ...empty, error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
   }
   return { ok: true, changed: true, warnings: [] }
 }
@@ -890,7 +1149,7 @@ export function settleReviews(
   return locked(
     root,
     () => settleReviewsUnlocked(root, audit, options),
-    () => ({ ok: false, promoted: [], returned: [], skipped: [], warnings: [] }),
+    () => ({ ok: false, held: [], promoted: [], returned: [], skipped: [], warnings: [] }),
   )
 }
 
@@ -908,6 +1167,13 @@ function settleReviewsUnlocked(
     /** Settle only these merged ids; every other row is untouched. */
     only?: string[]
     /**
+     * Winners of the audit whose promotion evidence is missing (no batch-review
+     * verdict recorded at merge). They stay `merged` — the code is in the trunk
+     * and only the evidence is absent — and are reported as `held` instead of
+     * being turned into rework.
+     */
+    hold?: string[]
+    /**
      * Whether a PASS promotes merged rows to done. Scoped (boundary) audits
      * pass `false`: they record the verdict on the in-scope rows and leave the
      * status `merged` — only a full completion audit promotes.
@@ -921,7 +1187,7 @@ function settleReviewsUnlocked(
     archive?: boolean
   },
 ): SettleReviewsResult {
-  const empty: SettleReviewsResult = { ok: false, promoted: [], returned: [], skipped: [], warnings: [] }
+  const empty: SettleReviewsResult = { ok: false, held: [], promoted: [], returned: [], skipped: [], warnings: [] }
   const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
   if (!existsSync(activePath)) return { ...empty, error: `${ACTIVE_ROADMAP_PATH} not found` }
 
@@ -933,14 +1199,15 @@ function settleReviewsUnlocked(
   }
 
   const reviewed = (active.features ?? []).filter((feature) => normalizeStatus(feature?.status) === MERGED_STATUS)
-  if (reviewed.length === 0) return { ok: true, promoted: [], returned: [], skipped: [], warnings: [] }
+  if (reviewed.length === 0) return { ok: true, held: [], promoted: [], returned: [], skipped: [], warnings: [] }
   const promote = options?.promote !== false
   const only = options?.only
   const candidates = only ? reviewed.filter((feature) => only.includes(feature.id)) : reviewed
-  if (candidates.length === 0) return { ok: true, promoted: [], returned: [], skipped: [], warnings: [] }
+  if (candidates.length === 0) return { ok: true, held: [], promoted: [], returned: [], skipped: [], warnings: [] }
 
   const promoted: string[] = []
   const returned: string[] = []
+  const held: string[] = []
   const skipped: string[] = []
   const warnings: string[] = []
   for (const feature of candidates) {
@@ -958,6 +1225,15 @@ function settleReviewsUnlocked(
       if (directives === 0) {
         skipped.push(feature.id)
         warnings.push(`${feature.id}: not promoted — merged without a verify directive (nothing was audited)`)
+      } else if (options?.hold?.includes(feature.id)) {
+        // Accepted by the audit, but the merge carries no batch-review verdict.
+        // The code is already in the trunk, so this is not rework: the row waits
+        // for an explicit waiver once its merge is proven in the trunk.
+        held.push(feature.id)
+        warnings.push(
+          `${feature.id}: not promoted — no batch-review verdict recorded at merge; ` +
+            "run `nocowboy roadmap waive-batch --apply` to record an explicit waiver",
+        )
       } else {
         feature.status = "done"
         clearRemediation(feature)
@@ -969,10 +1245,20 @@ function settleReviewsUnlocked(
       // Scoped PASS: record the early signal on the in-scope rows only. The
       // status deliberately stays `merged` — `done` still requires a full sweep.
     } else if (audit.ok || !options?.returnOnly || options.returnOnly.includes(feature.id)) {
-      feature.status = "in_progress"
-      // A returned item is non-terminal again: its ticket must be back in
-      // working/ or the provenance gate rejects the whole roadmap.
-      reopenBacklogFile(root, feature, warnings)
+      // A failing merged item usually stays `merged`: its code is in the trunk,
+      // so it is rework, not a new start. Writing `in_progress` here is what let
+      // 30 audit failures become 30 free-floating in-flight rows, which the slot
+      // pool then adopted and could never refill. `Autopilot` schedules merged
+      // rows whose latest audit failed as rework; only a claim opens a worktree.
+      //
+      // The exception is a FALSE merge (`reject`): the commit is not in the
+      // trunk, so the work genuinely has to happen again. It re-enters the queue
+      // as `planned` (the pool provisions it) — never as `in_progress`, which
+      // would be a status row with no worktree.
+      if (options?.reject?.includes(feature.id)) {
+        feature.status = "planned"
+        reopenBacklogFile(root, feature, warnings)
+      }
       review.failed_at = audit.at
       returned.push(feature.id)
       if (audit.ok) {
@@ -1001,6 +1287,7 @@ function settleReviewsUnlocked(
     ok: true,
     promoted,
     returned,
+    held,
     skipped,
     ...(archived ? { archived } : {}),
     warnings,
@@ -1177,15 +1464,18 @@ function attachRemediationUnlocked(
     const previous = remediationOf(feature)?.attempts ?? remediationAttempts(feature)
     const record = remediationRecord(plan, previous, at)
     setRemediation(feature, record)
+    // Attaching a plan is bookkeeping, not a lifecycle transition. The status
+    // was already decided by `settleReviews`: a failing merged item stays
+    // `merged` (rework via the pool) and a false merge is `planned`. Writing
+    // `in_progress` here is the second half of the PM4 demotion bug — it turned
+    // every returned item into a worktree-less in-flight row.
     if (remediationExhausted(record)) {
       feature.status = "blocked"
       const blocked = `COMPLETION AUDIT failed ${record.attempts} times — blocked for a human: ${plan.reason}`
       feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
-    } else {
-      feature.status = "in_progress"
+      // A blocked item is non-terminal again: keep its ticket in working/.
+      reopenBacklogFile(root, feature, warnings)
     }
-    // The item is non-terminal again; keep its ticket in working/.
-    reopenBacklogFile(root, feature, warnings)
     updated.push(feature.id)
   }
   if (updated.length === 0) return { ok: true, updated: [], warnings: [] }

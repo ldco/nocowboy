@@ -181,6 +181,6 @@ describe("completion-audit quality report", () => {
     const roadmap = JSON.parse(readFileSync(join(root, "docs", "roadmap.json"), "utf-8")) as {
       features: Array<{ status: string }>
     }
-    expect(roadmap.features.every((feature) => feature.status === "in_progress")).toBe(true)
+    expect(roadmap.features.every((feature) => feature.status === "merged")).toBe(true)
   })
 })

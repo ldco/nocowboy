@@ -262,7 +262,7 @@ describe("audit progress and result formatting", () => {
       warnings: [],
     })
     expect(failed).toContain("FAIL")
-    expect(failed).toContain("returned to in_progress: a")
+    expect(failed).toContain("failed the audit (rework, stays merged): a")
     expect(failed).toContain("The audit FAILED")
   })
 
@@ -349,7 +349,9 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(first.ran).toBe(true)
       expect(first.pending).toBe(true)
       const failed = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(failed.features.find((feature: any) => feature.id === "a").status).toBe("in_progress")
+      // Rework, not a replay: the code is in the trunk and the next step is a
+      // fix, so the row stays merged and the audit is not pending again.
+      expect(failed.features.find((feature: any) => feature.id === "a").status).toBe("merged")
       expect(GoalService.get(session)?.audit).toMatchObject({ ok: false, done: 0 })
 
       // The returned item is WORK now: no audit runs while it is in progress.
@@ -365,6 +367,8 @@ describe("RoadmapAudit.runIfDue", () => {
       const item = active.features.find((feature: any) => feature.id === "a")
       item.status = "merged"
       item.verify = ["true"]
+      // A real re-merge rebuilds the review trail, so the failed verdict is gone.
+      if (item.review) delete item.review.audit
       writeFileSync(path.join(root, "docs", "roadmap.json"), JSON.stringify(active))
       execFileSync("git", ["commit", "--allow-empty", "-m", "fix a"], { cwd: root })
       const third = yield* Effect.promise(() =>
@@ -496,7 +500,9 @@ describe("RoadmapAudit.runIfDue", () => {
       )
       expect(result.ran).toBe(true)
       const written = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(written.features[0].status).toBe("in_progress")
+      // A false merge (its commit is not in the trunk) re-enters the queue as
+      // planned; the pool will provision real work for it.
+      expect(written.features[0].status).toBe("planned")
       expect(result.text).toContain("no runnable verify")
     }),
   )
@@ -555,7 +561,9 @@ describe("RoadmapAudit.runIfDue", () => {
       expect(failed.ok).toBe(false)
       expect(failed.returned).toEqual(["a"])
       const active = JSON.parse(readFileSync(path.join(failRoot, "docs", "roadmap.json"), "utf-8"))
-      expect(active.features[0].status).toBe("in_progress")
+      // Still merged: the row is held for an explicit waiver or a real fix, never
+      // turned into a worktree-less in_progress row.
+      expect(active.features[0].status).toBe("merged")
       expect(active.features[0].review.audit.ok).toBe(false)
       expect(active.features[0].notes).toContain("Completion audit FAILED")
     }),
@@ -667,7 +675,7 @@ describe("RoadmapAudit.runIfDue", () => {
       const good = active.features.find((feature: any) => feature.id === "good")
       const bad = active.features.find((feature: any) => feature.id === "bad")
       expect(good.status).toBe("merged")
-      expect(bad.status).toBe("in_progress")
+      expect(bad.status).toBe("merged")
     }),
   )
 
@@ -685,7 +693,7 @@ describe("RoadmapAudit.runIfDue", () => {
 
       const active = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
       expect(active.features.find((feature: any) => feature.id === "good").status).toBe("merged")
-      expect(active.features.find((feature: any) => feature.id === "bad").status).toBe("in_progress")
+      expect(active.features.find((feature: any) => feature.id === "bad").status).toBe("merged")
     }),
   )
 
@@ -931,7 +939,8 @@ describe("resume before audit", () => {
       expect(result.pending).toBe(false)
       expect(result.ran).toBe(false)
       const roadmap = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8"))
-      expect(roadmap.features[0].status).toBe("in_progress")
+      // A false merge is real work again: it re-enters the queue as planned.
+      expect(roadmap.features[0].status).toBe("planned")
     }),
   )
 })
@@ -953,8 +962,9 @@ describe("audit promotion is earned and complete", () => {
       expect(failed.promoted).toEqual([])
       expect(failed.returned).toEqual(["a"])
       expect(failed.output).toContain("failed its verify directive")
+      // Rework, not a new start: the code is in the trunk, so the row stays merged.
       expect(JSON.parse(readFileSync(path.join(failRoot, "docs", "roadmap.json"), "utf-8")).features[0].status).toBe(
-        "in_progress",
+        "merged",
       )
     }),
   )
@@ -998,7 +1008,8 @@ describe("audit promotion is earned and complete", () => {
       expect(result.returned).toEqual(["a"])
       expect(result.warnings.join("\n")).toContain("no commit in the audited trunk")
       const feature = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
-      expect(feature.status).toBe("in_progress")
+      // The recorded commit is not in the trunk: the work is genuinely undone.
+      expect(feature.status).toBe("planned")
       expect(feature.notes).toContain("Merge proof failed")
     }),
   )
@@ -1028,7 +1039,7 @@ describe("audit promotion is earned and complete", () => {
       expect(result.returned).toEqual(["a"])
       expect(result.warnings.join("\n")).toContain("no merge-audit artifact")
       const feature = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
-      expect(feature.status).toBe("in_progress")
+      expect(feature.status).toBe("planned")
     }),
   )
 

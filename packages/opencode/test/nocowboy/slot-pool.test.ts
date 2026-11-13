@@ -333,6 +333,50 @@ describe("slot pool durability", () => {
     expect(leftovers).toEqual([])
   })
 
+  it("ghost in_review rows (no worktree) never consume a slot when the worktree set is known", () => {
+    // The PM4 shape: 28 rows demoted by a failing audit, none of them with a
+    // worktree. Adopting them as in-flight filled the width 8 pool with ghosts,
+    // free slots became 0 and the refill from the queue stopped.
+    const root = tmpRoot()
+    const gate = clock()
+    const ghosts = ids(28).map((id) => ({ id, status: "in_review" }))
+    const fresh = Array.from({ length: 8 }, (_, index) => ({ id: `fresh-${String(index + 1).padStart(2, "0")}`, status: "planned" }))
+    const summary = summaryOf([...ghosts, ...fresh])
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 8,
+      existingWorktrees: [],
+      worktreeEvidence: true,
+      now: gate(),
+    })
+    expect(pooled.claimed).toEqual(fresh.map((row) => row.id))
+    expect(pooled.active).toEqual(fresh.map((row) => row.id))
+    expect(pooled.active.length).toBe(8)
+    expect(pooled.released).toEqual([])
+  })
+
+  it("keeps in_progress rows admissible but bounded by the width", () => {
+    // A status row with no worktree is still work the pool MAY claim (its code
+    // is unfinished), but never more than the width at a time.
+    const root = tmpRoot()
+    const gate = clock()
+    const ghosts = ids(28).map((id) => ({ id, status: "in_progress" }))
+    const summary = summaryOf(ghosts)
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 8,
+      inProgress: ghosts.map((row) => row.id),
+      existingWorktrees: [],
+      worktreeEvidence: true,
+      now: gate(),
+    })
+    expect(pooled.active.length).toBe(8)
+    expect(pooled.free).toBe(0)
+    expect(pooled.claimed.length).toBe(8)
+  })
+
   it("adopts open worktrees and in-progress rows on the first step of a new process", () => {
     const root = tmpRoot()
     const gate = clock()
@@ -352,6 +396,25 @@ describe("slot pool durability", () => {
     })
     expect(pooled.active).toEqual(["item-01", "item-02", "item-03", "item-04"])
     expect(pooled.claimed).toEqual(["item-03", "item-04"])
+  })
+})
+
+describe("Autopilot rework admission", () => {
+  it("a merged row whose latest audit failed is rework, and rework leads the batch", () => {
+    const summary = summaryOf([
+      { id: "fresh", status: "planned" },
+      { id: "broken", status: "merged", review: { audit: { ok: false } } },
+      { id: "waiting", status: "merged" },
+    ])
+    expect(summary.rework).toEqual(["broken"])
+    // A merged row with no verdict yet is simply awaiting the audit.
+    expect(Autopilot.batch(summary, 2)).toEqual(["broken", "fresh"])
+  })
+
+  it("a merged row whose audit passed is not rework", () => {
+    const summary = summaryOf([{ id: "ok", status: "merged", review: { audit: { ok: true } } }])
+    expect(summary.rework ?? []).toEqual([])
+    expect(Autopilot.batch(summary, 2)).toEqual([])
   })
 })
 
