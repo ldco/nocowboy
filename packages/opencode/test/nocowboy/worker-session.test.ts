@@ -11,6 +11,7 @@ import {
   exhaustedTasks,
   hasApproval,
   nextTaskRecord,
+  resetExhaustedTaskRecords,
   readTaskRecord,
   readWorkerSession,
   recordApproval,
@@ -55,6 +56,29 @@ describe("nextTaskRecord — attempt accounting", () => {
       attempts: 1,
     })
     expect(nextTaskRecord(false, true, undefined)).toEqual({ state: "interrupted", attempts: 0 })
+  })
+})
+
+describe("resetExhaustedTaskRecords — a new run grants a fresh budget", () => {
+  it("resets only exhausted interrupted records and keeps the interruption", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nc-worker-reset-"))
+    try {
+      writeTaskRecord(root, "item-1", "worker", { state: "interrupted", attempts: MAX_TASK_ATTEMPTS })
+      writeTaskRecord(root, "item-2", "worker", { state: "interrupted", attempts: 1 })
+      writeTaskRecord(root, "item-3", "reviewer", { state: "completed", attempts: 0 })
+      expect(exhaustedTasks(root, ["item-1"])).toEqual([
+        { item: "item-1", agent: "worker", attempts: MAX_TASK_ATTEMPTS, max: MAX_TASK_ATTEMPTS },
+      ])
+
+      expect(resetExhaustedTaskRecords(root)).toEqual(["item-1"])
+      expect(readTaskRecord(root, "item-1", "worker")).toEqual({ state: "interrupted", attempts: 0 })
+      // A live retry and a completed run are untouched.
+      expect(readTaskRecord(root, "item-2", "worker")).toEqual({ state: "interrupted", attempts: 1 })
+      expect(readTaskRecord(root, "item-3", "reviewer")).toEqual({ state: "completed", attempts: 0 })
+      expect(exhaustedTasks(root, ["item-1", "item-2", "item-3"])).toEqual([])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 

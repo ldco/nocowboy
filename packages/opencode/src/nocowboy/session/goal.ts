@@ -6,6 +6,7 @@ import { Global } from "@nocowboy/core/global"
 import * as Log from "@nocowboy/core/util/log"
 import { ClientId } from "@/server/client-id"
 import { createRunId } from "@/nocowboy/roadmap/metrics"
+import { resetExhaustedTaskRecords } from "@/nocowboy/roadmap/worker-session"
 import { capture as captureInstance } from "@/nocowboy/instance"
 import type { AuditMode, AuditScope } from "@/nocowboy/roadmap/audit-scope"
 import type { AuditLast } from "@/nocowboy/roadmap/audit-attempts"
@@ -481,6 +482,14 @@ export namespace GoalService {
     const client = owner ?? ClientId.capture()
     const project = projectDir ?? captureInstance()?.directory
     const inherited = roadmap ? inheritedAudit(sessionID, project) : {}
+    // Arming a roadmap run is a human decision: a budget exhausted by an
+    // earlier run (or by restarts, before a parent abort stopped counting as a
+    // failure) must not refuse to dispatch the item again. The interruption
+    // stays recorded; only the counter is granted a fresh start.
+    if (roadmap && project) {
+      const reset = resetExhaustedTaskRecords(project)
+      if (reset.length > 0) log.info("task attempt budgets reset for a new roadmap run", { items: reset })
+    }
     write(sessionID, {
       condition,
       react: 0,

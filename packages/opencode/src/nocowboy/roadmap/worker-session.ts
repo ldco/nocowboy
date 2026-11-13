@@ -273,6 +273,44 @@ export function nextTaskRecord(exitOk: boolean, parentAborted: boolean, record?:
   }
 }
 
+/**
+ * Give every exhausted item a fresh attempt budget.
+ *
+ * A roadmap arm is a human decision ("run it again"). Carrying an `exhausted`
+ * record across runs is what left four healthy PM4 items stuck on 2026-11-13:
+ * the records were `interrupted/3` from before the restart, so the conductor
+ * refused to dispatch them and the pool claimed nothing beside them. Resetting
+ * the counter keeps the record (the interruption is still visible) and lets the
+ * next attempt prove itself.
+ */
+export function resetExhaustedTaskRecords(projectRoot: string): string[] {
+  const dir = stateDir(projectRoot)
+  let files: string[]
+  try {
+    files = fs.readdirSync(dir).filter((name) => name.endsWith(".record"))
+  } catch {
+    return []
+  }
+  const reset: string[] = []
+  for (const file of files) {
+    const full = path.join(dir, file)
+    try {
+      const parsed = JSON.parse(fs.readFileSync(full, "utf8")) as { state?: unknown; attempts?: unknown }
+      if (parsed.state !== "interrupted") continue
+      const attempts = typeof parsed.attempts === "number" && Number.isFinite(parsed.attempts) ? parsed.attempts : 0
+      if (attempts < MAX_TASK_ATTEMPTS) continue
+      // `<item>.<agent>.record`; an item id may contain dots, the agent cannot.
+      const name = file.slice(0, -".record".length)
+      const item = name.slice(0, name.lastIndexOf("."))
+      fs.writeFileSync(full, JSON.stringify({ state: "interrupted", attempts: 0 }) + "\n", "utf8")
+      reset.push(item)
+    } catch {
+      // Unreadable/corrupt record: leave it alone; it cannot name a budget.
+    }
+  }
+  return reset
+}
+
 export function exhaustedTasks(
   projectRoot: string,
   items: readonly string[],
