@@ -178,6 +178,7 @@ export function defaultStackPackLoaders(): StackPackLoader[] {
     { id: "trpc", load: async () => (await import("./packs/trpc")).TRPC_PACK },
     { id: "vite", load: async () => (await import("./packs/vite")).VITE_PACK },
     { id: "vue", load: async () => (await import("./packs/vue")).VUE_PACK },
+    { id: "zod", load: async () => (await import("./packs/zod")).ZOD_PACK },
   ]
 }
 

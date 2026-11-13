@@ -14,6 +14,14 @@ const NOTES = {
     rationale: "A suppression hides the exact incompatibility the checker reported, so a later refactor cannot see the broken contract and the error moves to runtime.",
     fix: "Narrow with a type guard or a checked cast; if suppression is unavoidable use @ts-expect-error plus a written reason, never @ts-nocheck.",
   },
+  "ts-native-enum": {
+    rationale: "A native enum compiles to a runtime IIFE object, so the values survive tree-shaking and every importer carries the emitted code.",
+    fix: "Use an `as const` object plus a union of its values; both are erased at compile time.",
+  },
+  "ts-double-cast": {
+    rationale: "`as unknown as T` routes around the structural check entirely; the compiler is told the shape without any proof.",
+    fix: "Validate the value at the boundary (Zod schema or a type guard) and return the narrowed type.",
+  },
   "ts-dynamic-eval": {
     rationale: "eval and the Function constructor execute arbitrary strings in the current realm, defeating CSP and every input-validation layer above them.",
     fix: "Parse the data as JSON or dispatch through a lookup table keyed by an allowlisted name.",
@@ -64,6 +72,7 @@ export const typescriptPack: LanguagePack = {
   rules: annotateRules(TYPESCRIPT_RULES, NOTES),
   idioms: [
     "type-check suppression instead of narrowing",
+    "empty object type or global Object annotation where Record<string, unknown> is meant",
     "dynamic evaluation of string input",
     "HTML sinks fed with untrusted strings",
     "lossy error handling through literal throws",

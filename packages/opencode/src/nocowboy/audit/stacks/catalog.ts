@@ -150,6 +150,15 @@ const SVELTEKIT_RULES: readonly StackRuleDescriptor[] = [
   rule("prerender-request", "typescript", "error", "sveltekit route modules with `prerender = true`"),
   rule("csrf-disabled", "typescript", "warning", "sveltekit svelte.config.*"),
   rule("adapter-auto", "typescript", "warning", "sveltekit svelte.config.*"),
+  rule("svelte5-legacy-rune", "typescript", "error", "svelte .svelte component"),
+  rule("svelte5-export-let", "typescript", "error", "svelte .svelte component"),
+  rule("svelte5-create-event-dispatcher", "typescript", "error", "svelte .svelte component"),
+  rule("svelte5-legacy-slot", "typescript", "error", "svelte .svelte component"),
+  rule("svelte5-effect-mutation", "typescript", "warning", "svelte .svelte component"),
+  rule("svelte-redirect-in-catch", "typescript", "error", "sveltekit server modules"),
+  rule("svelte-browser-global-on-server", "typescript", "warning", "sveltekit server modules"),
+  rule("svelte-cookies-insecure", "typescript", "error", "sveltekit server modules"),
+  rule("svelte-server-shared-state", "typescript", "warning", "sveltekit server modules"),
 ]
 
 const NUXT_RULES: readonly StackRuleDescriptor[] = [
@@ -237,6 +246,14 @@ const TRPC_RULES: readonly StackRuleDescriptor[] = [
   rule("destructive-public-procedure", "typescript", "warning", "tRPC router procedures"),
 ]
 
+const ZOD_RULES: readonly StackRuleDescriptor[] = [
+  rule("zod-parse-in-boundary", "typescript", "error", "zod request handlers and server boundaries"),
+  rule("zod-passthrough", "typescript", "warning", "zod object schemas"),
+  rule("zod-coerce-boolean", "typescript", "warning", "zod coercions"),
+  rule("zod-async-transform", "typescript", "error", "zod transform and refine callbacks"),
+  rule("zod-insert-schema-unfiltered", "typescript", "error", "drizzle-zod generated schemas on a public boundary"),
+]
+
 const PRISMA_RULES: readonly StackRuleDescriptor[] = [
   rule("loop-query", "typescript", "warning", "Prisma queries inside a loop"),
   rule("query-raw-unsafe", "typescript", "error", "Prisma raw SQL"),
@@ -247,6 +264,12 @@ const DRIZZLE_RULES: readonly StackRuleDescriptor[] = [
   rule("delete-without-where", "typescript", "error", "Drizzle delete statements"),
   rule("sql-raw", "typescript", "error", "Drizzle raw SQL"),
   rule("loop-query", "typescript", "warning", "Drizzle queries inside a loop"),
+  rule("update-without-where", "typescript", "error", "Drizzle update statements"),
+  rule("select-without-projection", "typescript", "warning", "Drizzle select statements"),
+  rule("query-without-limit", "typescript", "warning", "Drizzle relational queries"),
+  rule("find-many-then-index", "typescript", "warning", "Drizzle relational queries"),
+  rule("tx-global-db", "typescript", "error", "Drizzle transactions"),
+  rule("fk-missing-references", "typescript", "warning", "Drizzle schema columns"),
 ]
 
 const VITE_RULES: readonly StackRuleDescriptor[] = [
@@ -976,6 +999,19 @@ export const STACK_CATALOG: readonly StackCatalogEntry[] = [
       detection: detection(["vue"], [], []),
       rules: VUE_RULES,
       source: "Vue documentation: list rendering, raw HTML, reactivity and computed",
+      version: V,
+    },
+  {
+      id: "zod",
+      title: "Zod",
+      language: "typescript",
+      frameworks: ["zod"],
+      priority: "P1",
+      kind: "library",
+      implemented: true,
+      detection: detection(["zod"], [], []),
+      rules: ZOD_RULES,
+      source: "Zod documentation: parsing, coercion, transform; drizzle-zod generated schemas",
       version: V,
     },
   {

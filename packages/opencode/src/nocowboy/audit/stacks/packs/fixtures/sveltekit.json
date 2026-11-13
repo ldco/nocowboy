@@ -44,6 +44,51 @@
       "path": "svelte.config.js",
       "bad": "import adapter from \"@sveltejs/adapter-auto\"\nexport default { kit: { adapter: adapter() } }\n",
       "good": "import adapter from \"@sveltejs/adapter-node\"\nexport default { kit: { adapter: adapter() } }\n"
+    },
+    "svelte5-legacy-rune": {
+      "path": "src/lib/Counter.svelte",
+      "bad": "<script>\n  let count = 0\n  $: double = count * 2\n</script>\n",
+      "good": "<script>\n  let count = $state(0)\n  let double = $derived(count * 2)\n</script>\n"
+    },
+    "svelte5-export-let": {
+      "path": "src/lib/Button.svelte",
+      "bad": "<script lang=\"ts\">\n  export let label: string\n</script>\n<button>{label}</button>\n",
+      "good": "<script lang=\"ts\">\n  let { label }: { label: string } = $props()\n</script>\n<button>{label}</button>\n"
+    },
+    "svelte5-create-event-dispatcher": {
+      "path": "src/lib/Picker.svelte",
+      "bad": "<script>\n  import { createEventDispatcher } from \"svelte\"\n  const dispatch = createEventDispatcher()\n</script>\n",
+      "good": "<script>\n  let { onselect } = $props()\n</script>\n<button onclick={() => onselect?.(1)}>pick</button>\n"
+    },
+    "svelte5-legacy-slot": {
+      "path": "src/lib/Card.svelte",
+      "bad": "<div class=\"card\"><slot /></div>\n",
+      "good": "<script>\n  let { children } = $props()\n</script>\n<div class=\"card\">{@render children()}</div>\n"
+    },
+    "svelte5-effect-mutation": {
+      "path": "src/lib/Sync.svelte",
+      "bad": "<script>\n  let total = $state(0)\n  let items = $state([])\n  $effect(() => {\n    total = items.length\n  })\n</script>\n",
+      "good": "<script>\n  let items = $state([])\n  let total = $derived(items.length)\n</script>\n"
+    },
+    "svelte-redirect-in-catch": {
+      "path": "src/routes/login/+page.server.ts",
+      "bad": "export const actions = {\n  default: async () => {\n    try {\n      await save()\n    } catch (e) {\n      redirect(303, \"/login\")\n    }\n  },\n}\n",
+      "good": "export const actions = {\n  default: async () => {\n    try {\n      await save()\n    } catch (e) {\n      throw e\n    }\n    redirect(303, \"/login\")\n  },\n}\n"
+    },
+    "svelte-browser-global-on-server": {
+      "path": "src/routes/+page.server.ts",
+      "bad": "export const load = () => ({ width: window.innerWidth })\n",
+      "good": "export const load = () => ({ width: 0 })\n"
+    },
+    "svelte-cookies-insecure": {
+      "path": "src/routes/auth/+server.ts",
+      "bad": "export const POST = ({ cookies }) => {\n  cookies.set(\"session\", \"token\")\n  return new Response(null)\n}\n",
+      "good": "export const POST = ({ cookies }) => {\n  cookies.set(\"session\", \"token\", { path: \"/\", httpOnly: true, secure: true, sameSite: \"lax\" })\n  return new Response(null)\n}\n"
+    },
+    "svelte-server-shared-state": {
+      "path": "src/hooks.server.ts",
+      "bad": "const sessions = new Map()\nexport async function handle({ event, resolve }) {\n  return resolve(event)\n}\n",
+      "good": "export async function handle({ event, resolve }) {\n  event.locals.user = null\n  return resolve(event)\n}\n"
     }
   },
   "corpus": {
@@ -211,6 +256,141 @@
           {
             "ruleId": "adapter-auto",
             "path": "svelte.config.js"
+          }
+        ]
+      },
+      {
+        "id": "svelte5-legacy-rune",
+        "files": [
+          {
+            "path": "src/lib/Counter.svelte",
+            "source": "<script>\n  let count = 0\n  $: double = count * 2\n</script>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte5-legacy-rune",
+            "path": "src/lib/Counter.svelte"
+          }
+        ]
+      },
+      {
+        "id": "svelte5-export-let",
+        "files": [
+          {
+            "path": "src/lib/Button.svelte",
+            "source": "<script lang=\"ts\">\n  export let label: string\n</script>\n<button>{label}</button>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte5-export-let",
+            "path": "src/lib/Button.svelte"
+          }
+        ]
+      },
+      {
+        "id": "svelte5-create-event-dispatcher",
+        "files": [
+          {
+            "path": "src/lib/Picker.svelte",
+            "source": "<script>\n  import { createEventDispatcher } from \"svelte\"\n  const dispatch = createEventDispatcher()\n</script>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte5-create-event-dispatcher",
+            "path": "src/lib/Picker.svelte"
+          }
+        ]
+      },
+      {
+        "id": "svelte5-legacy-slot",
+        "files": [
+          {
+            "path": "src/lib/Card.svelte",
+            "source": "<div class=\"card\"><slot /></div>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte5-legacy-slot",
+            "path": "src/lib/Card.svelte"
+          }
+        ]
+      },
+      {
+        "id": "svelte5-effect-mutation",
+        "files": [
+          {
+            "path": "src/lib/Sync.svelte",
+            "source": "<script>\n  let total = $state(0)\n  let items = $state([])\n  $effect(() => {\n    total = items.length\n  })\n</script>\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte5-effect-mutation",
+            "path": "src/lib/Sync.svelte"
+          }
+        ]
+      },
+      {
+        "id": "svelte-redirect-in-catch",
+        "files": [
+          {
+            "path": "src/routes/login/+page.server.ts",
+            "source": "export const actions = {\n  default: async () => {\n    try {\n      await save()\n    } catch (e) {\n      redirect(303, \"/login\")\n    }\n  },\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte-redirect-in-catch",
+            "path": "src/routes/login/+page.server.ts"
+          }
+        ]
+      },
+      {
+        "id": "svelte-browser-global-on-server",
+        "files": [
+          {
+            "path": "src/routes/+page.server.ts",
+            "source": "export const load = () => ({ width: window.innerWidth })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte-browser-global-on-server",
+            "path": "src/routes/+page.server.ts"
+          }
+        ]
+      },
+      {
+        "id": "svelte-cookies-insecure",
+        "files": [
+          {
+            "path": "src/routes/auth/+server.ts",
+            "source": "export const POST = ({ cookies }) => {\n  cookies.set(\"session\", \"token\")\n  return new Response(null)\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte-cookies-insecure",
+            "path": "src/routes/auth/+server.ts"
+          }
+        ]
+      },
+      {
+        "id": "svelte-server-shared-state",
+        "files": [
+          {
+            "path": "src/hooks.server.ts",
+            "source": "const sessions = new Map()\nexport async function handle({ event, resolve }) {\n  return resolve(event)\n}\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "svelte-server-shared-state",
+            "path": "src/hooks.server.ts"
           }
         ]
       }

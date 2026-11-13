@@ -1,0 +1,98 @@
+{
+  "examples": {
+    "zod-parse-in-boundary": {
+      "path": "src/routes/api/users/+server.ts",
+      "bad": "export const POST = async ({ request }) => {\n  const body = UserSchema.parse(await request.json())\n  return json(body)\n}\n",
+      "good": "export const POST = async ({ request }) => {\n  const parsed = UserSchema.safeParse(await request.json())\n  if (!parsed.success) return json({ error: \"invalid\" }, { status: 400 })\n  return json(parsed.data)\n}\n"
+    },
+    "zod-passthrough": {
+      "path": "src/schemas/user.ts",
+      "bad": "export const UserSchema = z.object({ id: z.string() }).passthrough()\n",
+      "good": "export const UserSchema = z.object({ id: z.string() })\n"
+    },
+    "zod-coerce-boolean": {
+      "path": "src/schemas/query.ts",
+      "bad": "export const QuerySchema = z.object({ active: z.coerce.boolean() })\n",
+      "good": "export const QuerySchema = z.object({ active: z.enum([\"true\", \"false\"]).transform((v) => v === \"true\") })\n"
+    },
+    "zod-async-transform": {
+      "path": "src/schemas/user.ts",
+      "bad": "export const UserSchema = z.object({ email: z.string().transform(async (value) => {\n  const exists = await findUser(value)\n  return exists ? value : \"\"\n}) })\n",
+      "good": "export const UserSchema = z.object({ email: z.string().trim().toLowerCase() })\n"
+    },
+    "zod-insert-schema-unfiltered": {
+      "path": "src/schemas/user.ts",
+      "bad": "export const insertUserSchema = createInsertSchema(users)\n",
+      "good": "export const insertUserSchema = createInsertSchema(users).omit({ id: true, hashedPassword: true })\n"
+    }
+  },
+  "corpus": {
+    "clean": [
+      {
+        "id": "boundary-clean",
+        "files": [
+          {
+            "path": "src/routes/api/users/+server.ts",
+            "source": "export const POST = async ({ request }) => {\n  const parsed = UserSchema.safeParse(await request.json())\n  if (!parsed.success) return json({ error: \"invalid\" }, { status: 400 })\n  return json(parsed.data)\n}\n"
+          },
+          {
+            "path": "src/schemas/user.ts",
+            "source": "export const UserSchema = z.object({ id: z.string(), active: z.enum([\"true\", \"false\"]).transform((v) => v === \"true\") })\nexport const insertUserSchema = createInsertSchema(users).omit({ id: true, hashedPassword: true })\n"
+          }
+        ]
+      }
+    ],
+    "defect": [
+      {
+        "id": "zod-parse-in-boundary",
+        "files": [
+          {
+            "path": "src/routes/api/users/+server.ts",
+            "source": "export const POST = async ({ request }) => {\n  const body = UserSchema.parse(await request.json())\n  return json(body)\n}\n"
+          }
+        ],
+        "expected": [{ "ruleId": "zod-parse-in-boundary", "path": "src/routes/api/users/+server.ts" }]
+      },
+      {
+        "id": "zod-passthrough",
+        "files": [
+          {
+            "path": "src/schemas/user.ts",
+            "source": "export const UserSchema = z.object({ id: z.string() }).passthrough()\n"
+          }
+        ],
+        "expected": [{ "ruleId": "zod-passthrough", "path": "src/schemas/user.ts" }]
+      },
+      {
+        "id": "zod-coerce-boolean",
+        "files": [
+          {
+            "path": "src/schemas/query.ts",
+            "source": "export const QuerySchema = z.object({ active: z.coerce.boolean() })\n"
+          }
+        ],
+        "expected": [{ "ruleId": "zod-coerce-boolean", "path": "src/schemas/query.ts" }]
+      },
+      {
+        "id": "zod-async-transform",
+        "files": [
+          {
+            "path": "src/schemas/user.ts",
+            "source": "export const UserSchema = z.object({ email: z.string().transform(async (value) => {\n  const exists = await findUser(value)\n  return exists ? value : \"\"\n}) })\n"
+          }
+        ],
+        "expected": [{ "ruleId": "zod-async-transform", "path": "src/schemas/user.ts" }]
+      },
+      {
+        "id": "zod-insert-schema-unfiltered",
+        "files": [
+          {
+            "path": "src/schemas/user.ts",
+            "source": "export const insertUserSchema = createInsertSchema(users)\n"
+          }
+        ],
+        "expected": [{ "ruleId": "zod-insert-schema-unfiltered", "path": "src/schemas/user.ts" }]
+      }
+    ]
+  }
+}

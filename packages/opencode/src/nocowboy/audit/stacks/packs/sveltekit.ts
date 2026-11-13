@@ -13,8 +13,8 @@
  * place is a deployment defect.
  */
 
-import { sourceMatches, whenPath } from "../match"
-import type { StackPack, StackRule } from "../types"
+import { blockBodies, lineAt, lineText, patternCalls, sourceMatches, whenPath } from "../match"
+import type { StackPack, StackRule, StackRuleMatch, StackSource } from "../types"
 
 import FIXTURES from "./fixtures/sveltekit.json"
 
@@ -47,6 +47,57 @@ function isRouteServerModule(path: string): boolean {
 
 function isConfig(path: string): boolean {
   return /(?:^|\/)svelte\.config\.(?:js|ts|mjs)$/.test(path)
+}
+
+
+function isServerModule(path: string): boolean {
+  return /(?:^|\/)(?:\+(?:page|layout)\.server|\+server|hooks\.server)\.(?:ts|js)$/.test(path)
+}
+
+/** `$state`-backed names assigned inside a `$effect` body: a cascading loop. */
+function effectMutation(file: StackSource): StackRuleMatch[] {
+  const names = new Set<string>()
+  for (const match of file.source.matchAll(/\b(?:let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*\$state\s*\(/g)) {
+    const name = match[1]
+    if (name) names.add(name)
+  }
+  if (names.size === 0) return []
+  const out: StackRuleMatch[] = []
+  for (const block of blockBodies(file.source, /\$effect\s*\(\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{/g)) {
+    for (const name of names) {
+      const assignment = new RegExp(`\\b${name}\\s*(?:\\+\\+|--|[+\\-*/]?=(?!=))`).exec(block.body)
+      if (!assignment) continue
+      const index = block.open + 1 + assignment.index
+      out.push({ line: lineAt(file.source, index), evidence: lineText(file.source, index) })
+    }
+  }
+  return out
+}
+
+/** `redirect()` / `error()` swallowed by a `catch` block instead of rethrown. */
+function redirectInCatch(file: StackSource): StackRuleMatch[] {
+  const out: StackRuleMatch[] = []
+  for (const block of blockBodies(file.source, /\bcatch\s*(?:\([^)]*\))?\s*\{/g)) {
+    if (!/\b(?:redirect|error)\s*\(/.test(block.body)) continue
+    if (/\bthrow\b/.test(block.body)) continue
+    out.push({ line: block.line, evidence: lineText(file.source, block.start) })
+  }
+  return out
+}
+
+/** `cookies.set()` without the security flags a session cookie needs. */
+function cookiesInsecure(file: StackSource): StackRuleMatch[] {
+  const out: StackRuleMatch[] = []
+  for (const call of patternCalls(file.source, /\bcookies\.set\s*\(/g)) {
+    const missing: string[] = []
+    if (!/httpOnly\s*:\s*true/.test(call.args)) missing.push("httpOnly")
+    if (!/\bsecure\s*:/.test(call.args)) missing.push("secure")
+    if (!/\bpath\s*:\s*["'`]\/["'`]/.test(call.args)) missing.push("path: '/'")
+    if (!/\bsameSite\s*:\s*["'`](?:lax|strict)["'`]/.test(call.args)) missing.push("sameSite")
+    if (missing.length === 0) continue
+    out.push({ line: call.line, evidence: `cookies.set without ${missing.join(", ")}` })
+  }
+  return out
 }
 
 const RULES: StackRule[] = [
@@ -216,7 +267,141 @@ const RULES: StackRule[] = [
     fix: "Install and configure the adapter for the deployment target (node, static, cloudflare, ...).",
     source: "SvelteKit documentation: adapters",
   },
+  {
+    id: "svelte5-legacy-rune",
+    version: VERSION,
+    severity: "error",
+    detector: "deterministic",
+    scope: "svelte .svelte component",
+    message: "A component uses a `$:` reactive declaration instead of `$derived` / `$effect`",
+    match: whenPath(isComponent, (file) => sourceMatches(file.source, /^[ \t]*\$:(?!:)/gm)),
+    examples: FIXTURES.examples["svelte5-legacy-rune"],
+    rationale:
+      "Svelte 5 keeps `$:` only through the legacy compatibility path; the runes model expresses derivation with `$derived` and side effects with `$effect`.",
+    fix: "Replace `$: value = expr` with `let value = $derived(expr)` and `$: { ... }` with `$effect(() => { ... })`.",
+    source: "Svelte 5 documentation: runes migration",
+  },
+  {
+    id: "svelte5-export-let",
+    version: VERSION,
+    severity: "error",
+    detector: "deterministic",
+    scope: "svelte .svelte component",
+    message: "A component declares props with `export let` instead of `$props()`",
+    match: whenPath(isComponent, (file) => sourceMatches(file.source, /^[ \t]*export[ \t]+let[ \t]+/gm)),
+    examples: FIXTURES.examples["svelte5-export-let"],
+    rationale:
+      "In runes mode props are a single destructurable object; `export let` is legacy syntax that no longer compiles with runes enabled.",
+    fix: "Declare `let { title }: Props = $props();` and type the props interface.",
+    source: "Svelte 5 documentation: $props",
+  },
+  {
+    id: "svelte5-create-event-dispatcher",
+    version: VERSION,
+    severity: "error",
+    detector: "deterministic",
+    scope: "svelte .svelte component",
+    message: "A component dispatches events with `createEventDispatcher` instead of callback props",
+    match: whenPath(isComponent, (file) => sourceMatches(file.source, /\bcreateEventDispatcher\s*(?:<[^>]*>)?\s*\(/g)),
+    examples: FIXTURES.examples["svelte5-create-event-dispatcher"],
+    rationale:
+      "Component events are deprecated in Svelte 5; callbacks passed as props cover the same use without a dispatcher contract.",
+    fix: "Accept a callback prop (`onselect`) and call it directly.",
+    source: "Svelte 5 documentation: component events",
+  },
+  {
+    id: "svelte5-legacy-slot",
+    version: VERSION,
+    severity: "error",
+    detector: "deterministic",
+    scope: "svelte .svelte component",
+    message: "A component renders content with `<slot>` instead of a snippet",
+    match: whenPath(isComponent, (file) => sourceMatches(file.source, /<slot\b/g)),
+    examples: FIXTURES.examples["svelte5-legacy-slot"],
+    rationale:
+      "Svelte 5 replaces slots with snippets: children arrive as a `children` prop and render through `{@render}`.",
+    fix: "Render `{@render children()}` and define named snippets with `{#snippet name()}...{/snippet}`.",
+    source: "Svelte 5 documentation: snippets and render",
+  },
+  {
+    id: "svelte5-effect-mutation",
+    version: VERSION,
+    severity: "warning",
+    detector: "deterministic",
+    scope: "svelte .svelte component",
+    message: "A `$effect` body mutates `$state` it also reads, so updates can cascade",
+    match: whenPath(isComponent, effectMutation),
+    examples: FIXTURES.examples["svelte5-effect-mutation"],
+    rationale:
+      "An effect that writes the state it reads re-triggers itself; derivation belongs in `$derived` and writes belong in event handlers.",
+    fix: "Move the computation into `$derived` / `$derived.by`, or write the state from the event that caused it.",
+    source: "Svelte 5 documentation: $effect",
+  },
+  {
+    id: "svelte-redirect-in-catch",
+    version: VERSION,
+    severity: "error",
+    detector: "deterministic",
+    scope: "sveltekit server modules",
+    message: "A `catch` block swallows a `redirect()` / `error()` control exception",
+    match: whenPath(isServerModule, redirectInCatch),
+    examples: FIXTURES.examples["svelte-redirect-in-catch"],
+    rationale:
+      "`redirect` and `error` throw control-flow objects; catching and ignoring them turns a redirect into a silent no-op.",
+    fix: "Rethrow inside the catch (`throw e`) or narrow the try block so control exceptions are not caught.",
+    source: "SvelteKit documentation: redirect and error",
+  },
+  {
+    id: "svelte-browser-global-on-server",
+    version: VERSION,
+    severity: "warning",
+    detector: "deterministic",
+    scope: "sveltekit server modules",
+    message: "A server module reads a browser global that does not exist at SSR",
+    match: whenPath(isServerModule, (file) =>
+      sourceMatches(file.source, /\b(?:window|document|localStorage|sessionStorage|navigator)\b/g),
+    ),
+    examples: FIXTURES.examples["svelte-browser-global-on-server"],
+    rationale:
+      "Server modules run in Node with no DOM; a browser global read there throws at request time.",
+    fix: "Guard with `if (browser)` from `$app/environment`, or move the read into `$effect` / `onMount` in a component.",
+    source: "SvelteKit documentation: SSR and $app/environment",
+  },
+  {
+    id: "svelte-cookies-insecure",
+    version: VERSION,
+    severity: "error",
+    detector: "deterministic",
+    scope: "sveltekit server modules",
+    message: "A cookie is set without `httpOnly`, `secure`, `path: '/'` or `sameSite`",
+    match: whenPath(isServerModule, cookiesInsecure),
+    examples: FIXTURES.examples["svelte-cookies-insecure"],
+    rationale:
+      "A session cookie without `httpOnly` is readable by script, without `secure` it travels over HTTP, and without `path` it is not sent to every route.",
+    fix: "Pass `{ path: '/', httpOnly: true, secure: true, sameSite: 'lax' }` (secure conditioned on production).",
+    source: "SvelteKit documentation: cookies.set",
+  },
+  {
+    id: "svelte-server-shared-state",
+    version: VERSION,
+    severity: "warning",
+    detector: "deterministic",
+    scope: "sveltekit server modules",
+    message: "A server module keeps request-scoped state in a module-level object",
+    match: whenPath(isServerModule, (file) =>
+      sourceMatches(
+        file.source,
+        /^(?:let\s+[A-Za-z_$][\w$]*\s*(?::[^=\n]+)?=|const\s+[A-Za-z_$][\w$]*\s*=\s*new\s+(?:Map|Set|WeakMap|WeakSet)\b)/gm,
+      ),
+    ),
+    examples: FIXTURES.examples["svelte-server-shared-state"],
+    rationale:
+      "A server module is instantiated once for all requests, so a module-level object shared between requests leaks one user's data into another's.",
+    fix: "Keep per-request state in `event.locals`; a module-level constant is only safe when it is immutable configuration.",
+    source: "SvelteKit documentation: event.locals",
+  },
 ]
+
 
 export const SVELTEKIT_PACK: StackPack = {
   id: "sveltekit",
@@ -241,12 +426,17 @@ export const SVELTEKIT_PACK: StackPack = {
       "serialization boundary: what a load returns reaches the page payload",
       "route hook (`hooks.server.ts`) authentication coverage",
       "prerender and adapter configuration versus the deployed target",
+      "load returns a DTO, not a raw ORM entity with password/token/internal columns",
+      "every `[param=matcher]` segment has a real `src/params/<matcher>.ts`",
+      "a route directory does not mix `+server.ts` methods with `+page.svelte` form actions",
     ],
     idioms: [
       "`+page.ts` is universal and `+page.server.ts` is server-only",
       "`$env/static/private`, `$env/dynamic/private` and `$lib/server` are server-only modules",
       "a load return value is serialized into the HTML payload",
       "`handle` must return `resolve(event)`",
+      "`redirect()` and `error()` throw control objects and must not be caught",
+      "`$effect` must not write the `$state` it reads; derivation belongs in `$derived`",
     ],
     contextRecipe: [
       "the route's `+page.svelte`, `+page.ts` and `+page.server.ts` together",

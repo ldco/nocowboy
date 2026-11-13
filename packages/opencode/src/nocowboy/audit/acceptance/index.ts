@@ -22,7 +22,7 @@
 
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
-import type { AuditFinding } from "../finding"
+import { isAuditFinding, type AuditFinding } from "../finding"
 import { isAuditArtifactTarget } from "../artifacts"
 import { INFRA_ADAPTERS } from "../infra/adapters"
 import { MARKET_DOMAINS } from "../market-report"
@@ -824,7 +824,11 @@ export function checkEvidenceInvariant(world: AcceptanceWorld): AcceptanceCheck 
       fail.push(`confirmed[${index}] lacks line or confidence`)
       return
     }
-    findings.push(value as unknown as AuditFinding)
+    if (!isAuditFinding(value)) {
+      fail.push(`confirmed[${index}] is not a complete audit finding`)
+      return
+    }
+    findings.push(value)
   })
   for (const violation of evidenceViolations(findings)) {
     fail.push(`${violation.ruleId} at ${violation.path}:${violation.line} (${violation.problems.join(", ")})`)

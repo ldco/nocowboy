@@ -213,6 +213,8 @@ export const PACK_CATALOG: readonly PackDescriptor[] = [
     ],
     rules: [
       r("ts-suppress-type-checking", TS_SCOPE, "warning", false),
+      r("ts-native-enum", TS_SCOPE, "warning", false),
+      r("ts-double-cast", TS_SCOPE, "error", false),
       r("ts-dynamic-eval", TS_SCOPE, "error", true),
       r("ts-unsafe-html-sink", TS_SCOPE, "error", true),
       r("ts-throw-literal", TS_SCOPE, "warning", false),

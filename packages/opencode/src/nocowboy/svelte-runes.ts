@@ -31,6 +31,7 @@ export namespace SvelteRunes {
     "- Props: `let { title, count = 0, value = $bindable(''), onclick, children }: Props = $props();`",
     "- State: `let count = $state(0)`; derivations: `let double = $derived(count * 2)` / `$derived.by(() => ...)`.",
     "- Side effects: `$effect(() => { ...; return () => { /* cleanup */ } })` — browser/DOM only.",
+    "- `$effect` MUST NOT write the `$state` it reads (cascade loop): derive with `$derived`, write from the event handler.",
     "- Templates: snippets `{#snippet badge(label)}...{/snippet}` rendered with `{@render badge('x')}`; children via `{@render children()}`.",
     "- Events: `<button onclick={() => count++}>`.",
     "",
@@ -38,6 +39,10 @@ export namespace SvelteRunes {
     "- Keep `load` in `+page.server.ts` / `+page.ts`, typed from the generated `./$types` (`PageServerLoad`, `ActionFailure`).",
     "- Page data in components via `$props()`: `let { data }: { data: PageData } = $props();`.",
     "- Form actions use `use:enhance` from `$app/forms` with proper optimistic/status handling.",
+    "- Never import `$lib/server` or `*.server.ts` from a component or a universal `+page.ts` / `+layout.ts`.",
+    "- `redirect()` and `error()` throw control objects: never swallow them in an empty catch block.",
+    "- `cookies.set(...)` requires `{ path: '/', httpOnly: true, secure: true, sameSite: 'lax' }` (secure conditioned on production).",
+    "- A server `load` returns a DTO (plain validated fields), never a raw ORM entity with password/token columns.",
   ].join("\n")
 
   function hasConfigFile(dir: string): boolean {

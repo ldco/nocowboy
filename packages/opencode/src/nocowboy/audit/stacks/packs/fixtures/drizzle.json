@@ -14,6 +14,36 @@
       "path": "src/users.ts",
       "bad": "for (const id of ids) {\n  await db.select().from(users).where(eq(users.id, id))\n}\n",
       "good": "await db.select().from(users).where(inArray(users.id, ids))\n"
+    },
+    "update-without-where": {
+      "path": "src/users.ts",
+      "bad": "db.update(users).set({ name }).run()\n",
+      "good": "db.update(users).set({ name }).where(eq(users.id, id)).run()\n"
+    },
+    "select-without-projection": {
+      "path": "src/users.ts",
+      "bad": "const all = await db.select().from(users)\n",
+      "good": "const all = await db.select({ id: users.id, name: users.name }).from(users)\n"
+    },
+    "query-without-limit": {
+      "path": "src/users.ts",
+      "bad": "const rows = await db.query.users.findMany({ with: { posts: true } })\n",
+      "good": "const rows = await db.query.users.findMany({ with: { posts: { limit: 10 } } })\n"
+    },
+    "find-many-then-index": {
+      "path": "src/users.ts",
+      "bad": "const rows = await db.query.users.findMany({ limit: 5 })\nconst first = rows[0]\n",
+      "good": "const first = await db.query.users.findFirst()\n"
+    },
+    "tx-global-db": {
+      "path": "src/users.ts",
+      "bad": "await db.transaction(async (tx) => {\n  await db.insert(users).values({ name })\n})\n",
+      "good": "await db.transaction(async (tx) => {\n  await tx.insert(users).values({ name })\n})\n"
+    },
+    "fk-missing-references": {
+      "path": "src/schema.ts",
+      "bad": "export const posts = pgTable(\"posts\", {\n  id: uuid(\"id\").primaryKey(),\n  userId: uuid(\"user_id\"),\n})\n",
+      "good": "export const posts = pgTable(\"posts\", {\n  id: uuid(\"id\").primaryKey(),\n  userId: uuid(\"user_id\").references(() => users.id, { onDelete: \"cascade\" }),\n})\n"
     }
   },
   "corpus": {
@@ -23,7 +53,7 @@
         "files": [
           {
             "path": "src/users.ts",
-            "source": "db.delete(users).where(eq(users.id, id)).run()\nawait db.execute(sql.raw(\"SELECT 1\"))\nawait db.select().from(users).where(inArray(users.id, ids))\n"
+            "source": "db.delete(users).where(eq(users.id, id)).run()\nawait db.execute(sql.raw(\"SELECT 1\"))\nawait db.select({ id: users.id }).from(users).where(inArray(users.id, ids))\n"
           }
         ]
       }
@@ -64,13 +94,103 @@
         "files": [
           {
             "path": "src/users.ts",
-            "source": "for (const id of ids) {\n  await db.select().from(users).where(eq(users.id, id))\n}\n"
+            "source": "for (const id of ids) {\n  await db.select({ id: users.id }).from(users).where(eq(users.id, id))\n}\n"
           }
         ],
         "expected": [
           {
             "ruleId": "loop-query",
             "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "update-without-where",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "db.update(users).set({ name }).run()\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "update-without-where",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "select-without-projection",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "const all = await db.select().from(users)\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "select-without-projection",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "query-without-limit",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "const rows = await db.query.users.findMany({ with: { posts: true } })\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "query-without-limit",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "find-many-then-index",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "const rows = await db.query.users.findMany({ limit: 5 })\nconst first = rows[0]\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "find-many-then-index",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "tx-global-db",
+        "files": [
+          {
+            "path": "src/users.ts",
+            "source": "await db.transaction(async (tx) => {\n  await db.insert(users).values({ name })\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "tx-global-db",
+            "path": "src/users.ts"
+          }
+        ]
+      },
+      {
+        "id": "fk-missing-references",
+        "files": [
+          {
+            "path": "src/schema.ts",
+            "source": "export const posts = pgTable(\"posts\", {\n  id: uuid(\"id\").primaryKey(),\n  userId: uuid(\"user_id\"),\n})\n"
+          }
+        ],
+        "expected": [
+          {
+            "ruleId": "fk-missing-references",
+            "path": "src/schema.ts"
           }
         ]
       }

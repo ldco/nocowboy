@@ -388,6 +388,7 @@ describe("stack catalogue matrix", () => {
       "trpc",
       "vite",
       "vue",
+      "zod",
     ])
     const core = coreRegistry()
     for (const rule of STACK_RULES) expect(core.get(rule.language, rule.id)?.id).toBe(rule.id)
