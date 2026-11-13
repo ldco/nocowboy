@@ -11,6 +11,7 @@ import { InstanceRef } from "../../src/effect/instance-ref"
 import { WorktreeTool } from "../../src/nocowboy/tool/worktree"
 import { GoalService } from "../../src/nocowboy/session/goal"
 import { writeReviewSection, worktreeTree } from "../../src/nocowboy/roadmap/merge-artifact"
+import { emptySlotPool, readSlotPool, writeSlotPool } from "../../src/nocowboy/roadmap/slot-pool"
 import { worktreePath } from "../../src/nocowboy/roadmap/task-worktree"
 import * as Tool from "../../src/tool/tool"
 import { tmpdirScoped } from "../fixture/fixture"
@@ -107,11 +108,21 @@ describe("worktree tool", () => {
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(second.output).toContain("Created isolated worktree")
+      // The slot pool claimed the item when it was started. Abandoning the work
+      // must free that slot: a claim that outlives its worktree holds capacity
+      // forever and the pool reports work in flight that does not exist.
+      const now = new Date().toISOString()
+      writeSlotPool(root, {
+        ...emptySlotPool(2, now),
+        claims: [{ id: "item-2", claimedAt: now }],
+      })
       const aborted = yield* tool.execute({ action: "abort", id: "item-2" }, {} as never).pipe(
         Effect.provideService(InstanceRef, ctx(root)),
       )
       expect(aborted.output).toContain("Discarded")
       expect(existsSync(String(second.metadata.directory))).toBe(false)
+      expect(readSlotPool(root)?.claims).toEqual([])
+      expect(readSlotPool(root)?.releases[0]).toMatchObject({ id: "item-2", outcome: "abandoned" })
     }),
   )
 

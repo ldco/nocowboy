@@ -558,6 +558,12 @@ export namespace Autopilot {
     inProgress?: string[]
     /** Items with an existing task worktree (durable in-flight evidence). */
     existingWorktrees?: string[]
+    /**
+     * Whether `existingWorktrees` is the COMPLETE open-worktree set. Only then
+     * may a claim with no worktree be released: an unknown set would release
+     * live work. Isolation-off runs cannot answer this and never reconcile.
+     */
+    worktreeEvidence?: boolean
     /** Completion audit is pending: release finished claims, claim nothing new. */
     fill?: boolean
     /** Items whose subagent retry budget is spent: claim nothing new. */
@@ -611,6 +617,7 @@ export namespace Autopilot {
       ...(input.summary.dependencies ? { deps: input.summary.dependencies } : {}),
       ...(input.summary.satisfied ? { satisfied: input.summary.satisfied } : {}),
       ...(input.fill === false || stuck.length > 0 ? { fill: false } : {}),
+      ...(input.worktreeEvidence === true ? { reconcileClaims: true } : {}),
       now: input.now ?? new Date().toISOString(),
     })
     return { active: plan.active, claimed: plan.claimed, released: plan.released, free: plan.free }
@@ -998,10 +1005,17 @@ export namespace Autopilot {
     condition: string
     turn: number
     maxTurns: number
-    /** Items the roadmap says are already in flight. */
+    /**
+     * Work already in flight: the slot pool's active claims (inherited and
+     * this run's), not only the roadmap's `in_progress` rows. An in-flight item
+     * keeps its row `planned` until it merges, so the status column alone
+     * reports "nothing in progress" for a full pool.
+     */
     inProgress: string[]
-    /** Items the harness resolved as the work that may start now. */
+    /** Items the harness claimed in this step: the only new work that may start. */
     batch: string[]
+    /** The subset of `batch` this step claimed (stated apart from resumed work). */
+    claimed?: readonly string[]
     parallel?: number
     /** Pre-rendered isolated-worktree protocol (see isolationInstruction). */
     isolation?: string
@@ -1020,6 +1034,12 @@ export namespace Autopilot {
   }): string {
     const width = batchWidth(input.parallel)
     const escalationBlock = escalationInstruction(input.escalations ?? [])
+    // Work this run inherited or was already doing, apart from what it claimed
+    // this step: a brand-new run has nothing to "resume", only a batch to start.
+    const carried = input.inProgress.filter((id) => !(input.claimed ?? []).includes(id))
+    // A caller that names in-flight work without naming what it claimed still
+    // must not be told "nothing is in progress": everything listed is resumed.
+    const resumed = carried.length === 0 && input.batch.length === 0 ? input.inProgress : carried
     return [
       `<roadmap-continue turn="${input.turn}/${formatMaxTurns(input.maxTurns)}">`,
       ...(input.transferredFrom
@@ -1027,16 +1047,24 @@ export namespace Autopilot {
         : ["This session continues the roadmap run that is already in flight."]),
       `Goal (unchanged — do not re-arm or restart it): "${input.condition}"`,
       ...(escalationBlock ? [escalationBlock] : []),
-      input.inProgress.length > 0
-        ? `In progress — resume exactly these first: ${input.inProgress.join(", ")}.`
+      resumed.length > 0
+        ? `In progress — resume exactly these first: ${resumed.join(", ")}.`
         : input.batch.length > 0
           ? `Nothing is in progress. The batch to start now: ${input.batch.join(", ")}.`
           : "Nothing is in progress and no item is ready — report the exact blocker instead of inventing work.",
+      ...(input.claimed && input.claimed.length > 0 && resumed.length > 0
+        ? [`Newly claimed by the harness in this step: ${input.claimed.join(", ")}. Start these beside the resumed work — they are the only new items this run may start; never start an item the harness did not claim.`]
+        : []),
       ...(input.blocked ? [input.blocked] : []),
       ...(input.batch.length > 0 || input.inProgress.length > 0
         ? [
             `Slot pool (width ${width}): one worker and one worktree per item, every worker call in ONE assistant message, merges one at a time.`,
-            "A slot frees the moment its item is merged (or blocked/abandoned): the harness immediately claims the next ready item in roadmap order and names it in the next continuation. Never wait for the rest of the pool, and never start an item the continuation did not claim.",
+            "A slot frees the moment its item is merged (or blocked/abandoned): the harness immediately claims the next ready item in roadmap order and names it in the next continuation — once the resume barrier is drained. Never wait for the rest of the pool, and never start an item the continuation did not claim.",
+            ...(resumed.length > 0 && input.batch.length === 0
+              ? [
+                  "RESUME BARRIER: this run claims no new item until every item above has merged, been blocked or been aborted. A merge frees its slot, but the freed slot stays empty while the barrier holds.",
+                ]
+              : []),
             "Completion audit still alone promotes merged work to done; it runs when the pool drains (nothing ready) or at a boundary and does not hold items that are still in flight.",
           ]
         : []),
@@ -1054,12 +1082,15 @@ export namespace Autopilot {
   }
 
   export function stageInstruction(
+    /** Work in flight: pool active claims, not only roadmap `in_progress` rows. */
     inProgress: string[],
     parallel = 1,
     auditDue = false,
     blocked = false,
     inReview: readonly string[] = [],
     stuckReviews: readonly ExhaustedTask[] = [],
+    /** Newly claimed this step; the only new work the conductor may start. */
+    claimed: readonly string[] = [],
   ): string {
     // A spent review budget is the first blocker: the item cannot progress on
     // its own, so the continuation must not tell the conductor to start a
@@ -1076,7 +1107,7 @@ export namespace Autopilot {
         `NEXT STEP: unblock ${items.join(", ")} first — no new item may start while it is stuck.`,
       ].join("\n")
     }
-    const stage = stageCore(inProgress, parallel, auditDue, blocked)
+    const stage = stageCore(inProgress, parallel, auditDue, blocked, claimed)
     // A review in flight is named without forbidding the batch: the other
     // slots are independent, but this item's reviewer must not be forgotten.
     if (inReview.length === 0) return stage
@@ -1086,7 +1117,13 @@ export namespace Autopilot {
     ].join("\n")
   }
 
-  function stageCore(inProgress: string[], parallel: number, auditDue: boolean, blocked: boolean): string {
+  function stageCore(
+    inProgress: string[],
+    parallel: number,
+    auditDue: boolean,
+    blocked: boolean,
+    claimed: readonly string[] = [],
+  ): string {
     if (blocked && inProgress.length === 0) {
       return "Blocked work is open. Do NOT start a new item: resolve the blocker described below first (a dependency, or an architect/planner decision), then reopen the item."
     }
@@ -1108,10 +1145,13 @@ export namespace Autopilot {
     if (inProgress.length > 0) {
       if (width > 1) {
         return [
-          `Stages in progress in docs/roadmap.json: ${inProgress.join(", ")}.`,
+          `Items in flight (slot pool): ${inProgress.join(", ")}. Their roadmap rows may still read \`planned\` until they merge — this list, not the status column, is the work in flight.`,
+          ...(claimed.length > 0
+            ? [`Newly claimed by the harness in this step: ${claimed.join(", ")}. Start these beside the resumed work; never start an item the harness did not claim.`]
+            : ["The resume barrier is still open: finish the listed work before any new item may start."]),
           `This run keeps up to ${width} independent items in flight (one slot each), one worker and one worktree per item.`,
           "Dispatch a worker now for any listed item that has none yet; for a worker that already finished, start that item's reviewer immediately instead of launching a second worker. Issue the pool's worker calls in ONE assistant message so they run concurrently.",
-          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker. A merged item frees its slot, and the harness claims the next ready item at once. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + completion-audit. Completion audit alone promotes merged work to done and runs when the pool drains.",
+          "The harness advances each item independently: a finished worker goes to in_review, its reviewer runs next, and an APPROVED verdict enqueues and merges that item — a fast item never waits for the slowest worker. A merged item frees its slot, and the harness claims the next ready item at once when the resume barrier is drained. Per-item review is not an integration review; cross-item protection is depends_on + the merge queue + completion-audit. Completion audit alone promotes merged work to done and runs when the pool drains.",
         ].join("\n")
       }
       return [
@@ -1435,7 +1475,10 @@ export namespace Autopilot {
      * verification, which is exactly what the 2026-11-10 loop did.
      */
     evidence?: string
+    /** Work in flight: pool active claims (see stageInstruction). */
     inProgress?: string[]
+    /** Newly claimed this step (the only new work that may start). */
+    claimed?: readonly string[]
     escalate?: boolean
     parallel?: number
     isolation?: string
@@ -1485,6 +1528,7 @@ export namespace Autopilot {
         !!input.blocked,
         input.inReview ?? [],
         input.stuckReviews ?? [],
+        input.claimed ?? [],
       ),
       ...(input.blocked ? [input.blocked] : []),
       ...(input.isolation ? [input.isolation] : []),
@@ -1540,8 +1584,10 @@ export namespace Autopilot {
     /** Measured repository state, rendered into the continuation (see continuationText). */
     evidence?: string
     previous: Pick<MessageV2.User, "agent" | "model" | "tools">
-    /** Roadmap items currently `in_progress` (see readRoadmap). */
+    /** Work in flight: the slot pool's active claims (see continuationText). */
     inProgress?: string[]
+    /** Newly claimed this step: the only new work that may start. */
+    claimed?: readonly string[]
     /** Add the strong stall nudge (see stallAction). */
     escalate?: boolean
     /**
@@ -1580,6 +1626,7 @@ export namespace Autopilot {
         maxTurns: input.goal.maxTurns,
         evidence: input.evidence,
         inProgress: input.inProgress,
+        claimed: input.claimed,
         escalate: input.escalate,
         parallel: input.parallel,
         isolation: input.isolation,

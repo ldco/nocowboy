@@ -103,3 +103,25 @@ bun scripts/graph-audit.ts        # ✅ graph audit passed: no new findings
   only the ready items that unblock it may be claimed meanwhile.
 - This is scheduling only. Merges remain serialized in the merge queue, and
   audit #2 remains the only transition from `merged` to `done`.
+
+## Resume barrier (ADR-019, 2026-11-13)
+
+The pool used to fill every free slot on arming, including work the previous
+process had left open. A resumed run therefore read as "Nothing is in progress"
+(its items' rows stay `planned` until merge) while five worktrees were live, and
+it started new items up to the width beside them.
+
+- The run is armed with a **resume barrier**: open task worktrees plus
+  `in_progress`/`in_review` rows. The pool releases and adopts as usual but
+  claims nothing new until the barrier drains; then it fills to width again.
+  The barrier is armed once per run and never extended by the run's own claims.
+- The continuation now takes the pool's active claims as "work in flight" and
+  states newly claimed ids apart from resumed work, so it can no longer report
+  an empty pipeline over a full pool.
+- `worktree abort` releases its claim (outcome `abandoned`), and with a known
+  worktree set a claim that never became work is released instead of holding a
+  slot forever.
+
+Tests: `slot-pool.test.ts` "resume barrier — inherited work drains before any new
+claim" and "evidence-less claims"; `autopilot.test.ts` "names work in flight when
+the roadmap rows still read `planned`"; `worktree-tool.test.ts` abort case.

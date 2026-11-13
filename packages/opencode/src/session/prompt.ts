@@ -38,6 +38,8 @@ import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
 import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata" // nocowboy_change - ADR-018 trunk metadata contract
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
+import { armSlotBarrier } from "@/nocowboy/roadmap/slot-pool" // nocowboy_change - resume-first barrier
+import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - project audit report
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
@@ -3586,6 +3588,7 @@ export const layer = Layer.effect(
               // metadata write). It leads the batch; otherwise a restart
               // orphans the half-done item and silently starts the next one.
               let resumableIDs: string[] = []
+              let worktreesKnown = false
               if (isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)) {
                 // Reconcile merged-but-unrecorded stages before resuming: a
                 // crashed finish must not leave the plan describing stale state.
@@ -3596,6 +3599,7 @@ export const layer = Layer.effect(
                 yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRootForRun, repair: true }))
                 const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRootForRun }))
                 resumableIDs = listed.ok ? listed.items.map((item) => item.id) : []
+                worktreesKnown = listed.ok
                 summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
                 inProgress = summary.inProgress
               }
@@ -3609,15 +3613,21 @@ export const layer = Layer.effect(
               // its own. The harness names it first and claims no new item
               // beside it: a stuck review is a blocker, not a free slot.
               const stuckReviews = exhaustedTasks(roadmapRootForRun, [...inProgress, ...summary.inReview])
-              const batch = Autopilot.poolBatch({
+              const pool = Autopilot.poolBatch({
                 root: roadmapRootForRun,
                 summary,
                 width: parallel,
                 inProgress,
                 existingWorktrees: resumableIDs,
+                ...(worktreesKnown ? { worktreeEvidence: true } : {}),
                 stuckReviews,
                 fill: !auditDue,
-              }).active
+              })
+              // An item in flight keeps its row `planned` until it merges, so
+              // the roadmap's `in_progress` list cannot be the in-flight set.
+              // The pool's active claims are; the continuation names them and
+              // never claims a batch the harness did not grant.
+              const batch = pool.active
               const width = Math.max(1, batch.length)
               const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
               let worktreeError: string | undefined
@@ -3678,7 +3688,9 @@ export const layer = Layer.effect(
                 sessionID,
                 goal: contGoal,
                 evidence: evidenceText(progress),
-                inProgress,
+                // The pool, not the roadmap status column, is the in-flight set.
+                inProgress: batch,
+                claimed: pool.claimed,
                 escalate: stall.action === "escalate",
                 parallel: width,
                 isolation,
@@ -3871,28 +3883,53 @@ export const layer = Layer.effect(
           const insideWorktree = TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)
           let current = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
           let items: TaskWorktree.TaskWorktreeInfo[] = []
+          let worktreesKnown = false
           if (isolated && !insideWorktree) {
             yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
             const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRoot }))
             items = listed.ok ? listed.items : []
+            worktreesKnown = listed.ok
             // Reconcile may have undone a false merge or recorded a real one;
             // resume from the corrected plan, not the pre-reconcile snapshot.
             current = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
           }
+          // Resume barrier: work the previous process left open must drain
+          // before this run may claim anything new. The roadmap status column
+          // cannot be the source — an in-flight item keeps its row `planned`
+          // until it merges, which is exactly how a resumed run with five live
+          // worktrees read as "nothing is in progress" and filled to width 8.
+          if (!insideWorktree) {
+            const inherited = new Set<string>([...current.inProgress, ...current.inReview])
+            for (const item of items) inherited.add(item.id)
+            armSlotBarrier({
+              root: roadmapRoot,
+              // A new run re-arms; a resume or a transfer keeps the barrier it
+              // was armed with, so this run's own claims never enter it.
+              runId: String(goal.createdAt),
+              ids: [...inherited].filter((id) => {
+                const status = normalizeStatus(current.statuses?.[id])
+                return status === "planned" || status === "in_progress" || status === "in_review"
+              }),
+              width: parallel,
+              now: new Date().toISOString(),
+            })
+          }
           // The same durable pool the turn boundary uses: arming or resuming a
           // run adopts the work already in flight and fills only real free
-          // slots, in roadmap order.
+          // slots, in roadmap order — and claims nothing while the barrier holds.
           // Durable exhaustion, not model prose: an in_review item whose
           // reviewer/worker spent its retry budget stops new claims here.
           const stuckReviews = exhaustedTasks(roadmapRoot, [...current.inProgress, ...current.inReview])
-          const batch = Autopilot.poolBatch({
+          const pool = Autopilot.poolBatch({
             root: roadmapRoot,
             summary: current,
             width: parallel,
             inProgress: current.inProgress,
             existingWorktrees: items.map((item) => item.id),
+            ...(worktreesKnown ? { worktreeEvidence: true } : {}),
             stuckReviews,
-          }).active
+          })
+          const batch = pool.active
           // Durable runner state, read once per resume: a claim held by a live
           // runner or a merge still sitting in the queue is work in flight that
           // the roadmap statuses alone cannot show.
@@ -3941,6 +3978,7 @@ export const layer = Layer.effect(
             roadmap: current,
             items,
             batch,
+            claimed: pool.claimed,
             width,
             isolation,
             stuckReviews,
@@ -4265,8 +4303,14 @@ export const layer = Layer.effect(
               escalations: openEscalations,
               turn: goal.react,
               maxTurns: goal.maxTurns,
-              inProgress: prepared.roadmap.inProgress,
-              batch: prepared.batch,
+              // In flight is the pool's active claims, not the roadmap's
+              // `in_progress` rows: an in-flight item stays `planned` until merge.
+              // `claimed` is the same list the pool granted this step, so the
+              // continuation can state new work apart from resumed work instead
+              // of telling the model to "resume" an item it just claimed.
+              inProgress: prepared.batch,
+              batch: prepared.claimed,
+              claimed: prepared.claimed,
               parallel: prepared.width,
               isolation: prepared.isolation,
               remediation: prepared.remediation,

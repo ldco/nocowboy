@@ -670,6 +670,15 @@ export const WorktreeTool = Tool.define(
             }
             yield* lsp.stopWithin(result.info.directory)
             MultiRunner.releaseItem(ctx.directory, id, _ctx.sessionID)
+            // The item is out of flight: its slot must not stay claimed. Without
+            // this the pool kept counting an aborted item against the width (two
+            // ghost claims held PM4 at 5 real workers while it reported 7).
+            releaseClaim({
+              root: ctx.directory,
+              id,
+              ...(params.message ? { reason: params.message } : {}),
+              outcome: "abandoned",
+            })
             return {
               title: "Worktree aborted",
               output: [`Discarded the worktree and branch for "${id}".`, ...result.warnings, `log: ${result.logPath}`].join("\n"),

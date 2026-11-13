@@ -981,6 +981,14 @@ describe("Autopilot roadmap batch", () => {
     expect(Autopilot.stageInstruction([], 1)).toContain("Start the next planned item")
     expect(Autopilot.stageInstruction([], 1)).not.toContain("batch")
     expect(Autopilot.stageInstruction([], 2)).toContain("batch of up to 2")
+    // In flight is the pool's active set, not the roadmap status column: the
+    // continuation must never tell the conductor to start a batch beside it.
+    const inFlight = Autopilot.stageInstruction(["a", "b"], 8)
+    expect(inFlight).toContain("Items in flight (slot pool): a, b")
+    expect(inFlight).toContain("resume barrier is still open")
+    expect(inFlight).not.toContain("Start the next batch")
+    const drained = Autopilot.stageInstruction(["a"], 8, false, false, [], [], ["b"])
+    expect(drained).toContain("Newly claimed by the harness in this step: b")
   })
 })
 
@@ -1294,6 +1302,71 @@ describe("Autopilot.resumeHandoff", () => {
       batch: [],
     })
     expect(text).toContain("report the exact blocker")
+  })
+
+  it("names work in flight when the roadmap rows still read `planned`", () => {
+    // PM4 2026-11-13: five live worktrees, zero `in_progress` rows. The
+    // continuation said "nothing is in progress" and handed a full batch.
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 4,
+      maxTurns: 20,
+      inProgress: ["r46-00", "sec-03", "ui-03", "ui-04", "ui-07"],
+      batch: [],
+      parallel: 8,
+    })
+    expect(text).toContain("resume exactly these first: r46-00, sec-03, ui-03, ui-04, ui-07")
+    expect(text).not.toContain("Nothing is in progress")
+    expect(text).not.toContain("batch to start now")
+    expect(text).toContain("RESUME BARRIER")
+    expect(text).not.toContain("Newly claimed by the harness")
+  })
+
+  it("never reports an empty pipeline for a listed in-flight item", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 1,
+      maxTurns: 20,
+      inProgress: ["a"],
+      batch: [],
+      claimed: ["a"],
+    })
+    expect(text).toContain("resume exactly these first: a")
+    expect(text).not.toContain("Nothing is in progress")
+  })
+
+  it("a delivery that only claims work names a batch, not a resume", () => {
+    // The delivery path passes the pool's active set as inProgress and the
+    // same list as claimed; nothing was carried over from a previous process.
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 1,
+      maxTurns: 20,
+      inProgress: ["a", "b"],
+      batch: ["a", "b"],
+      claimed: ["a", "b"],
+      parallel: 2,
+    })
+    expect(text).toContain("Nothing is in progress. The batch to start now: a, b")
+    expect(text).not.toContain("resume exactly these first")
+    expect(text).not.toContain("Newly claimed by the harness")
+  })
+
+  it("states newly claimed items beside resumed work", () => {
+    const text = Autopilot.resumeHandoff({
+      condition: "x",
+      turn: 4,
+      maxTurns: 20,
+      inProgress: ["a", "b"],
+      batch: ["b"],
+      claimed: ["b"],
+      parallel: 2,
+    })
+    // Resumed work and work this step claimed are stated apart: the model must
+    // not spend a turn "resuming" an item it has never started.
+    expect(text).toContain("resume exactly these first: a.")
+    expect(text).toContain("Newly claimed by the harness in this step: b")
+    expect(text).not.toContain("resume exactly these first: a, b")
   })
 })
 

@@ -529,7 +529,7 @@ export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | 
  * the loud "Handoff stopped" stop.
  */
 /** A toast the TUI shows when a finished role hands its turn back to the hub. */
-export type HandoffToast = {
+type HandoffToast = {
   title: string
   message: string
   variant: "info" | "success" | "warning" | "error"

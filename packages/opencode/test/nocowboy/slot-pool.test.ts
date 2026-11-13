@@ -12,6 +12,7 @@ import os from "node:os"
 import path from "node:path"
 import {
   SLOT_RELEASE_HISTORY,
+  armSlotBarrier,
   clearSlotPool,
   emptySlotPool,
   planSlots,
@@ -584,6 +585,214 @@ describe("Autopilot.poolBatch — 20 items, W=8, fake clock", () => {
   })
 })
 
+describe("resume barrier — inherited work drains before any new claim", () => {
+  it("holds every free slot while a worktree from the previous process is open", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    const inherited = ["item-01", "item-02", "item-03", "item-04", "item-05"]
+    const planned = [...inherited, "item-06", "item-07", "item-08"]
+    const summary = summaryOf(planned.map((id) => ({ id, status: "planned" })))
+    armSlotBarrier({ root, runId: "run-1", ids: inherited, width: 8, now: gate() })
+
+    // Exactly the PM4 shape: five open worktrees, no `in_progress` row, width 8.
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 8,
+      existingWorktrees: inherited,
+      now: gate(),
+    })
+    expect(pooled.active).toEqual(inherited)
+    expect(pooled.claimed).toEqual([])
+    // The slots exist; the barrier is what keeps them empty.
+    expect(pooled.free).toBe(3)
+  })
+
+  it("keeps gating while any inherited item is still in flight", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    const inherited = ["item-01", "item-02"]
+    armSlotBarrier({ root, runId: "run-1", ids: inherited, width: 3, now: gate() })
+    writeSlotPool(root, {
+      ...readSlotPool(root)!,
+      claims: inherited.map((id) => ({ id, claimedAt: gate() })),
+    })
+    expect(releaseClaim({ root, id: "item-01", now: gate() })).toBe(true)
+
+    const summary = summaryOf([
+      { id: "item-01", status: "merged" },
+      { id: "item-02", status: "planned" },
+      { id: "item-03", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 3,
+      existingWorktrees: ["item-02"],
+      now: gate(),
+    })
+    expect(pooled.claimed).toEqual([])
+    expect(pooled.active).toEqual(["item-02"])
+  })
+
+  it("drains and fills to width once the last inherited item lands", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    const inherited = ["item-01", "item-02"]
+    armSlotBarrier({ root, runId: "run-1", ids: inherited, width: 3, now: gate() })
+    writeSlotPool(root, {
+      ...readSlotPool(root)!,
+      claims: inherited.map((id) => ({ id, claimedAt: gate() })),
+    })
+    releaseClaim({ root, id: "item-01", now: gate() })
+    releaseClaim({ root, id: "item-02", now: gate() })
+
+    const summary = summaryOf([
+      { id: "item-01", status: "merged" },
+      { id: "item-02", status: "merged" },
+      { id: "item-03", status: "planned" },
+      { id: "item-04", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({ root, summary, width: 3, now: gate() })
+    expect(pooled.claimed).toEqual(["item-03", "item-04"])
+    expect(readSlotPool(root)?.barrier?.drainedAt).toBeTruthy()
+  })
+
+  it("is armed once per run and never extended by this run's own claims", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    armSlotBarrier({ root, runId: "run-1", ids: ["item-01"], width: 2, now: gate() })
+    armSlotBarrier({ root, runId: "run-1", ids: ["item-01", "item-02"], width: 2, now: gate() })
+    expect(readSlotPool(root)?.barrier?.ids).toEqual(["item-01"])
+
+    // A new run re-arms: the previous run's barrier is not carried over.
+    armSlotBarrier({ root, runId: "run-2", ids: [], width: 2, now: gate() })
+    const barrier = readSlotPool(root)?.barrier
+    expect(barrier?.runId).toBe("run-2")
+    expect(barrier?.ids).toEqual([])
+    expect(barrier?.drainedAt).toBeTruthy()
+  })
+
+  it("a clean roadmap fills immediately: an empty barrier is already drained", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    armSlotBarrier({ root, runId: "run-1", ids: [], width: 2, now: gate() })
+    const summary = summaryOf([
+      { id: "item-01", status: "planned" },
+      { id: "item-02", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({ root, summary, width: 2, now: gate() })
+    expect(pooled.claimed).toEqual(["item-01", "item-02"])
+  })
+})
+
+describe("corrupt barrier — fail closed, never silently ungated", () => {
+  function writeCorruptBarrier(root: string, barrier: unknown, at: string): void {
+    mkdirSync(path.dirname(slotPoolPath(root)), { recursive: true })
+    writeFileSync(
+      slotPoolPath(root),
+      JSON.stringify({
+        version: 1,
+        width: 3,
+        claims: [{ id: "item-01", claimedAt: at }],
+        releases: [],
+        barrier,
+        updatedAt: at,
+      }),
+    )
+  }
+
+  it("keeps the claims, claims nothing new and blocks fill", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeCorruptBarrier(root, { runId: ["not", "a", "string"], ids: "nope" }, gate())
+    const summary = summaryOf([
+      { id: "item-01", status: "planned" },
+      { id: "item-02", status: "planned" },
+      { id: "item-03", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 3,
+      existingWorktrees: ["item-01"],
+      worktreeEvidence: true,
+      now: gate(),
+    })
+    // Adoption still works and the claim survives; only new claims are gated.
+    expect(pooled.active).toEqual(["item-01"])
+    expect(pooled.claimed).toEqual([])
+    expect(readSlotPool(root)?.claims.map((claim) => claim.id)).toEqual(["item-01"])
+    // The corrupt barrier round-trips as the fail-closed marker, not as "no barrier".
+    expect(readSlotPool(root)?.barrier?.unknown).toBe(true)
+  })
+
+  it("re-arms over the marker even when its runId matches", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeCorruptBarrier(root, { runId: "run-1", ids: "nope", unknown: true }, gate())
+    armSlotBarrier({ root, runId: "run-1", ids: [], width: 3, now: gate() })
+    const barrier = readSlotPool(root)?.barrier
+    expect(barrier?.unknown).toBeUndefined()
+    expect(barrier?.drainedAt).toBeTruthy()
+
+    const summary = summaryOf([
+      { id: "item-01", status: "planned" },
+      { id: "item-02", status: "planned" },
+      { id: "item-03", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 3,
+      existingWorktrees: ["item-01"],
+      worktreeEvidence: true,
+      now: gate(),
+    })
+    expect(pooled.claimed).toEqual(["item-02", "item-03"])
+  })
+})
+
+describe("evidence-less claims — a claim that never became work", () => {
+  it("releases it when the complete worktree set is known", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01", "item-02"], 3, gate()))
+    const summary = summaryOf([
+      { id: "item-01", status: "planned" },
+      { id: "item-02", status: "planned", depends_on: ["item-01"] },
+      { id: "item-03", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({
+      root,
+      summary,
+      width: 3,
+      existingWorktrees: ["item-01"],
+      worktreeEvidence: true,
+      now: gate(),
+    })
+    expect(pooled.released.map((release) => release.id)).toEqual(["item-02"])
+    expect(pooled.released[0]?.outcome).toBe("abandoned")
+    expect(pooled.released[0]?.reason).toContain("never became work")
+    expect(pooled.active).toEqual(["item-01", "item-03"])
+    // Not admissible yet (its dependency is not done) — released, not churned.
+    expect(pooled.claimed).toEqual(["item-03"])
+  })
+
+  it("keeps the claim when the worktree set is unknown (isolation off / status failed)", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01"], 1, gate()))
+    const summary = summaryOf([
+      { id: "item-01", status: "planned" },
+      { id: "item-02", status: "planned" },
+    ])
+    const pooled = Autopilot.poolBatch({ root, summary, width: 1, now: gate() })
+    expect(pooled.released).toEqual([])
+    expect(pooled.active).toEqual(["item-01"])
+  })
+})
+
 describe("releaseClaim — a merge frees its slot immediately", () => {
   it("removes the claim, records one merged release and reports the change", () => {
     const root = tmpRoot()
@@ -637,6 +846,17 @@ describe("releaseClaim — a merge frees its slot immediately", () => {
     const bare = tmpRoot()
     expect(releaseClaim({ root: bare, id: "item-01" })).toBe(false)
     expect(existsSync(slotPoolPath(bare))).toBe(false)
+  })
+
+  it("records an abandoned claim honestly: an abort is not a merge", () => {
+    const root = tmpRoot()
+    const gate = clock()
+    writeSlotPool(root, claimedState(["item-01"], 2, gate()))
+    expect(releaseClaim({ root, id: "item-01", outcome: "abandoned", now: gate() })).toBe(true)
+    const state = readSlotPool(root)
+    expect(state?.claims).toEqual([])
+    expect(state?.releases[0]).toMatchObject({ id: "item-01", outcome: "abandoned" })
+    expect(state?.releases[0]?.reason).toBe("abandoned")
   })
 
   it("lets the next pool step fill the freed slot as free, not as a release", () => {
