@@ -787,7 +787,8 @@ it.live("a role-to-role directive is redirected to the hub as a proposal", () =>
       yield* llm.push(
         reply().text("#route: worker implement it\nImplement the step.").stop(),
         reply().text("#route: reviewer check it\nPlease verify the acceptance criteria.").stop(),
-        reply().text("ok — auto decided").stop(),
+        reply().text("reviewed — looks good").stop(),
+        reply().text("closing").stop(),
       )
 
       const result = yield* prompt.prompt({
@@ -796,22 +797,18 @@ it.live("a role-to-role directive is redirected to the hub as a proposal", () =>
         parts: [{ type: "text", text: "do the step" }],
       })
 
-      // auto → worker → auto. The reviewer hop never runs by itself.
-      expect(yield* llm.calls).toBe(3)
+      // auto → worker → reviewer → auto. The worker hands the reviewer its
+      // task directly (ADR-022); the hub is only the exit.
+      expect(yield* llm.calls).toBe(4)
       expect(result.info.role).toBe("assistant")
       if (result.info.role === "assistant") expect(result.info.agent).toBe("auto")
       const inputs = yield* llm.inputs
-      const hubRequest = capturedRequest(inputs[2])
-      expect(JSON.stringify(hubRequest.last)).toContain('proposed \\"reviewer\\"')
-      expect(JSON.stringify(hubRequest.last)).toContain("Please verify the acceptance criteria.")
-      yield* waitFor(
-        "redirect toast",
-        Effect.sync(() => toasts.find((message) => message.includes("proposed reviewer"))),
-      )
+      const reviewerRequest = capturedRequest(inputs[2])
+      expect(JSON.stringify(reviewerRequest.last)).toContain("<routed_task>")
+      expect(JSON.stringify(reviewerRequest.last)).toContain("Please verify the acceptance criteria.")
       const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
-      expect(lines.some((line) => line.includes("handoff redirected to the hub") && line.includes("reviewer"))).toBe(
-        true,
-      )
+      expect(lines.some((line) => line.includes("handoff accepted") && line.includes('"target":"reviewer"'))).toBe(true)
+      expect(lines.some((line) => line.includes("redirected to the hub"))).toBe(false)
     }),
     { git: true, config: providerCfg },
   ),
@@ -845,7 +842,8 @@ it.live("a routed agent that ends without a handoff returns the turn to auto", (
       yield* llm.push(
         reply().text("#route: worker implement it\nImplement the step.").stop(),
         reply().text("done — no directive, just a report").stop(),
-        reply().text("ok, next role: reviewer").stop(),
+        reply().text("reviewed — approved").stop(),
+        reply().text("closing").stop(),
       )
 
       const result = yield* prompt.prompt({
@@ -854,19 +852,18 @@ it.live("a routed agent that ends without a handoff returns the turn to auto", (
         parts: [{ type: "text", text: "do the step" }],
       })
 
-      // Three turns: auto -> worker -> auto. The worker's missing handoff does
-      // not end the chain; the hub gets the turn and decides.
-      expect(yield* llm.calls).toBe(3)
+      // Four turns: auto → worker → reviewer → auto. The worker's forgotten
+      // directive advances to the stage default (reviewer), not to the hub.
+      expect(yield* llm.calls).toBe(4)
       expect(result.info.role).toBe("assistant")
       if (result.info.role === "assistant") expect(result.info.agent).toBe("auto")
-      yield* waitFor(
-        "hand-back toast",
-        Effect.sync(() => toasts.find((message) => message.includes("finished its turn — the hub chooses the next step"))),
-      )
       const lines = decisions.mock.calls.map(([message, fields]) => `${String(message)} ${JSON.stringify(fields)}`)
-      // A role without a directive is a normal hand-back, not a missing
-      // handoff: the log name follows the toast wording (2026-11-12).
-      expect(lines.some((line) => line.includes("handoff returned to the hub"))).toBe(true)
+      expect(
+        lines.some((line) => line.includes("handoff defaulted to the next stage") && line.includes('"target":"reviewer"')),
+      ).toBe(true)
+      expect(lines.some((line) => line.includes("handoff defaulted to the next stage") && line.includes('"target":"auto"'))).toBe(
+        true,
+      )
     }),
     { git: true, config: providerCfg },
   ),
@@ -998,7 +995,8 @@ it.live("a directive in an earlier step of the turn still hands off", () =>
           .tool("write", { filePath: "step-one.txt", content: "x" }),
         reply().text("step two, no directive").stop(),
         reply().text("worker did the work").stop(),
-        reply().text("reported").stop(),
+        reply().text("reviewed — approved").stop(),
+        reply().text("closing").stop(),
       )
 
       const result = yield* prompt.prompt({
@@ -1008,7 +1006,7 @@ it.live("a directive in an earlier step of the turn still hands off", () =>
       })
 
       const inputs = yield* llm.inputs
-      expect(inputs).toHaveLength(4)
+      expect(inputs).toHaveLength(5)
       // The worker received the assignment written in the EARLIER step.
       const workerCall = capturedRequest(inputs[2])
       expect(workerCall.last?.role).toBe("user")
@@ -1017,7 +1015,8 @@ it.live("a directive in an earlier step of the turn still hands off", () =>
       expect(workerCall.system).not.toContain("<routed_task>")
       expect(assistantDirectiveLines(inputs[2]?.messages)).toEqual([])
 
-      // The worker's prose comes back to the hub, which has the last word.
+      // The worker's prose advances to the reviewer (stage default), and the
+      // reviewer returns the turn to auto.
       expect(result.info.role).toBe("assistant")
       if (result.info.role === "assistant") expect(result.info.agent).toBe("auto")
       const assistants = (yield* MessageV2.filterCompactedEffect(chat.id)).filter((m) => m.info.role === "assistant")
@@ -1025,6 +1024,7 @@ it.live("a directive in an earlier step of the turn still hands off", () =>
         "auto",
         "auto",
         "worker",
+        "reviewer",
         "auto",
       ])
       expect(yield* sessions.children(chat.id)).toHaveLength(0)
@@ -1053,8 +1053,9 @@ it.live("a user prompt queued while a routed hop runs does not preempt the hop",
       // A tool call keeps the routed turn mid-work after its first step, so a
       // hop cut between steps is observable as a missing second request.
       yield* llm.push(reply().tool("write", { filePath: "route-step-one.txt", content: "x" }))
-      yield* llm.hold("worker finished the work", hold.promise)
-      // The worker's turn returns to the hub before the queued user prompt runs.
+      yield* llm.hold("#route: auto worker finished the work", hold.promise)
+      // The worker escalates to the hub explicitly; the queued user prompt runs
+      // only after the hop chain is done.
       yield* llm.push(reply().text("reported").stop())
       yield* llm.push(reply().text("follow-up answered").stop())
       const decisions = spyOn(Log.create({ service: "handoff" }), "info")
@@ -1143,8 +1144,9 @@ it.live("a routed turn delivers its assignment once and then continues from the 
         reply().tool("write", { filePath: "routed-once.txt", content: "x" }),
         // Worker step 2: the model finishes the work instead of restarting it.
         reply().text("worker finished the follow-up").stop(),
-        // ...and its turn returns to the hub, which decides what happens next.
-        reply().text("reported").stop(),
+        // ...and the stage default advances to the reviewer, then auto.
+        reply().text("reviewed — approved").stop(),
+        reply().text("closing").stop(),
       )
 
       const result = yield* prompt.prompt({
@@ -1154,7 +1156,7 @@ it.live("a routed turn delivers its assignment once and then continues from the 
       })
 
       const inputs = yield* llm.inputs
-      expect(inputs).toHaveLength(4)
+      expect(inputs).toHaveLength(5)
 
       // Step 1 receives the assignment as the user turn it must answer.
       const stepOne = capturedRequest(inputs[1])
@@ -1176,6 +1178,7 @@ it.live("a routed turn delivers its assignment once and then continues from the 
         "auto",
         "worker",
         "worker",
+        "reviewer",
         "auto",
       ])
       expect(
@@ -1385,7 +1388,8 @@ it.live("a preempted hop is re-queued, logged and then runs", () =>
       // is a preemption, not a user abort.
       yield* llm.hold("first attempt", new Promise(() => {}))
       yield* llm.push(reply().text("worker did the work after the retry").stop())
-      yield* llm.push(reply().text("reported").stop())
+      yield* llm.push(reply().text("reviewed — approved").stop())
+      yield* llm.push(reply().text("closing").stop())
 
       const routed = yield* prompt
         .prompt({ sessionID: chat.id, agent: "auto", parts: [{ type: "text", text: "build it" }] })
@@ -1394,7 +1398,7 @@ it.live("a preempted hop is re-queued, logged and then runs", () =>
       yield* run.cancel(chat.id)
       const result = yield* Fiber.join(routed)
 
-      expect(yield* llm.calls).toBe(4)
+      expect(yield* llm.calls).toBe(5)
       const inputs = yield* llm.inputs
       expect(JSON.stringify(capturedRequest(inputs[2]).last)).toContain("<routed_task>")
       expect(result.info.role).toBe("assistant")
@@ -3532,7 +3536,8 @@ it.live("does not loop empty assistant turns for a simple reply", () =>
       const session = yield* sessions.create({ title: "Prompt regression" })
 
       yield* llm.text("packages/opencode/src/session/processor.ts")
-      // The worker's answer returns to the hub, which finishes the turn.
+      // A direct user → worker turn is not a pipeline chain: it ends with the
+      // worker's answer (no stage default at hop 0).
       yield* llm.text("Reported.")
 
       const result = yield* prompt.prompt({
@@ -3542,19 +3547,19 @@ it.live("does not loop empty assistant turns for a simple reply", () =>
       })
 
       expect(result.info.role).toBe("assistant")
-      if (result.info.role === "assistant") expect(result.info.agent).toBe("auto")
+      if (result.info.role === "assistant") expect(result.info.agent).toBe("worker")
 
       const msgs = yield* sessions.messages({ sessionID: session.id })
       const assistants = msgs.filter((msg) => msg.info.role === "assistant")
-      // One worker answer plus the hub's turn: no empty-turn loop.
-      expect(assistants).toHaveLength(2)
-      expect(assistants.map((m) => (m.info.role === "assistant" ? m.info.agent : ""))).toEqual(["worker", "auto"])
+      // One worker answer: no empty-turn loop and no hub turn at hop 0.
+      expect(assistants).toHaveLength(1)
+      expect(assistants.map((m) => (m.info.role === "assistant" ? m.info.agent : ""))).toEqual(["worker"])
       expect(
         assistants.some((m) =>
           m.parts.some((part) => part.type === "text" && part.text.includes("processor.ts")),
         ),
       ).toBe(true)
-      expect(yield* llm.calls).toBe(2)
+      expect(yield* llm.calls).toBe(1)
     }),
     { git: true, config: providerCfg },
   ),

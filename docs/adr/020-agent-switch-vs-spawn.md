@@ -52,9 +52,11 @@ reviewer → auto`.
 
 Rules:
 
-- Only `auto` routes. A role that finishes returns the turn to `auto`; a
-  directive it wrote is carried as a proposal, never executed. This prevents
-  roles driving each other with no owner (`.nocowboy/rules/review-loop-until-approved.md`).
+- **Superseded by ADR-022:** a role hands to the next stage directly, and a
+  forgotten directive advances to the stage default. `auto` routes only at the
+  entry and the exit. The loop is bounded by the transition matrix and the pair
+  guard, not by routing every hop through the hub
+  (`.nocowboy/rules/review-loop-until-approved.md`).
 - A hop is a continuation of the current turn (`loop({ agentOverride, routedTask })`),
   not a queued prompt and not a new user message.
 - A target is valid only if it is user-facing: `mode !== "subagent"`, not

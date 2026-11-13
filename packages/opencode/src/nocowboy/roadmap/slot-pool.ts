@@ -207,7 +207,7 @@ export function emptySlotPool(width: number, at: string): SlotPoolState {
  *   3. adopt durable in-flight work so a restart never claims it twice;
  *   4. fill the remaining free slots from the admission source, in roadmap
  *      order, never exceeding the width — always, because inherited work
- *      already holds its slots and the pool must stay full (ADR-020).
+ *      already holds its slots and the pool must stay full (ADR-021).
  */
 export function planSlots(input: SlotPlanInput): SlotPlan {
   const width = clampWidth(input.width ?? input.state.width)
@@ -281,7 +281,7 @@ export function planSlots(input: SlotPlanInput): SlotPlan {
 
   // Always refill: inherited work was adopted above and already occupies its
   // slots, so the fill below tops the pool up to width instead of idling the
-  // remaining slots until that work drains (ADR-020). Adoption is what prevents
+  // remaining slots until that work drains (ADR-021). Adoption is what prevents
   // a duplicate claim, not a separate gate.
   const claimed: string[] = []
   if (input.fill !== false) {

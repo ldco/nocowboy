@@ -57,10 +57,11 @@ import {
   hasRouteDirective,
   hubChainAction,
   hubEndedChain,
-  handoffToast,
   routeCandidateLine,
-  hubHandoff,
   isTerminalRoute,
+  pipelineDefault,
+  classifyPipelineTransition,
+  routeLoop,
   guardHandoff,
   renderRoutedTask,
   routedTurnRan,
@@ -2049,6 +2050,8 @@ export const layer = Layer.effect(
           // One bounded nudge per prompt turn: a forgotten directive gets exactly
           // one explicit retry, a second one is a real failure.
           let hubNudged = false
+          /** Ordered `from->to` pairs of this chain: the loop guard's evidence. */
+          const pairHistory: string[] = []
           // nocowboy_change: one user-visible toast per stopped chain. The
           // handoff loop used to end silently in every case but `hop-limit`.
           const stopChain = (reason: HandoffStopReason, target: string) =>
@@ -2149,36 +2152,79 @@ export const layer = Layer.effect(
                   (msg.info.error !== undefined || (msg.info as { finish?: string }).finish === "error"),
               )
               const role = routedAgent ?? (source.info.role === "assistant" ? source.info.agent : current)
-              const hub = failed ? null : hubHandoff({ currentAgent: role, proposed: handoff })
-              if (hub) {
-                // A directive that was already consumed is not a new
-                // attempt: the role that just finished wrote prose. Counting
-                // it turned every normal hand-back into "Handoff unreadable"
-                // (red) because the scan finds auto's old directive again.
-                const wroteRoute = guard === "consumed" ? false : hasRouteAttempt(routeText)
-                const toast = handoffToast({
-                  role: role ?? "",
-                  proposed: handoff,
-                  wroteRoute,
-                  candidate: routeCandidateLine(routeText),
-                })
-                handoffLog.info(handoff ? "handoff redirected to the hub" : wroteRoute ? "handoff unreadable, returning to the hub" : "handoff returned to the hub", {
+              // A directive already consumed as a handoff source is an OLDER
+              // message, not this turn's attempt: the anchor scan finds it again
+              // on every step. Counting it made a role's own prose look like a
+              // written-but-unparsable directive (2026-11-13).
+              const wroteRoute = guard === "consumed" ? false : hasRouteAttempt(routeText)
+              // A role may close the chain deliberately from anywhere.
+              if (!failed && handoff && isTerminalRoute(handoff.target)) {
+                handoffLog.info("handoff chain closed by the role", {
                   sessionID: input.sessionID,
                   hop: hopNumber,
                   sourceMessageID,
-                  target: hub.target,
-                  proposed: handoff?.target ?? "",
-                  verdict: "accept",
+                  verdict: "none",
+                  stop: "completed",
                 })
-                yield* bus
-                  .publish(TuiEvent.ToastShow, {
-                    title: toast.title,
-                    message: toast.message,
-                    variant: toast.variant,
-                    duration: 6000,
+                if (hop > 0) yield* stopChain("completed", "")
+                break
+              }
+              // Stage routing (ADR-022): a pipeline role hands to the next stage
+              // directly. The hub is no longer in the middle of the pipeline, so
+              // a directive is a validated override and a role that ends without
+              // one advances to its stage default — forgetting `#route` cannot
+              // stop the chain. The matrix plus the pair guard own the loop that
+              // the hub used to own.
+              if (!failed && role && role !== "auto") {
+                if (handoff && classifyPipelineTransition({ from: role, to: handoff.target }) === "illegal") {
+                  handoffLog.info("handoff illegal transition ignored", {
+                    sessionID: input.sessionID,
+                    hop: hopNumber,
+                    sourceMessageID,
+                    target: handoff.target,
+                    verdict: "drop:illegal",
                   })
-                  .pipe(Effect.ignore)
-                handoff = hub
+                  yield* bus
+                    .publish(TuiEvent.ToastShow, {
+                      title: "Handoff ignored",
+                      message: `"${role}" proposed ${handoff.target} — not a legal next stage. Advancing to the default.`,
+                      variant: "warning",
+                      duration: 6000,
+                    })
+                    .pipe(Effect.ignore)
+                  handoff = null
+                }
+                if (!handoff && hop > 0 && !wroteRoute) {
+                  const next = pipelineDefault(role)
+                  if (next) {
+                    handoff = {
+                      target: next,
+                      reason: "pipeline default",
+                      context: "Continue the pipeline from the previous turn.",
+                      artifacts: [],
+                    }
+                    handoffLog.info("handoff defaulted to the next stage", {
+                      sessionID: input.sessionID,
+                      hop: hopNumber,
+                      sourceMessageID,
+                      target: next,
+                      verdict: "accept",
+                    })
+                  }
+                }
+                // A non-pipeline role (a companion answer) ending in prose is a
+                // normal end, not a broken handoff.
+                if (!handoff && !wroteRoute) {
+                  handoffLog.info("handoff chain completed", {
+                    sessionID: input.sessionID,
+                    hop: hopNumber,
+                    sourceMessageID,
+                    verdict: "none",
+                    stop: "completed",
+                  })
+                  if (hop > 0) yield* stopChain("completed", "")
+                  break
+                }
               }
               if (!handoff) {
                 // The hub is the only router, so its turn ending with prose is
@@ -2423,6 +2469,20 @@ export const layer = Layer.effect(
                 })
               }
               routedHops++
+              pairHistory.push(`${role ?? "?"}->${verdict.agent}`)
+              if (routeLoop(pairHistory)) {
+                handoffLog.info("handoff chain ended", {
+                  sessionID: input.sessionID,
+                  hop: hopNumber,
+                  sourceMessageID,
+                  target: verdict.agent,
+                  verdict: "stop",
+                  stop: "loop",
+                })
+                yield* stopChain("loop", verdict.agent)
+                handoffStopped = true
+                break
+              }
             }
             // nocowboy_change: the hop budget cut the chain — the last routed
             // turn still asked to hand off, its directive was not consumed yet,

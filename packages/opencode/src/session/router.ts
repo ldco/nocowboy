@@ -438,6 +438,7 @@ export function classifyHandoffTarget(input: {
 export type HandoffStopReason =
   | RouteDropReason
   | "hop-limit"
+  | "loop"
   | "echo"
   | "no-work"
   /** A routed agent finished without a handoff; the chain stops visibly. */
@@ -482,42 +483,67 @@ export function settleHop(input: {
 }
 
 /**
- * The hand-back to the dispatcher that ends every role's turn.
+ * The next stage a role hands to when it ends without a directive.
  *
- * Only `auto` routes: it reads the result and names the next role, or finishes
- * the turn. A role that hands directly to another role (worker → reviewer,
- * reviewer → worker) turns the chain into agents driving each other with nobody
- * in charge, and a role that ends on prose leaves it waiting for a human
- * "continue" (2026-11-12: a worker finished its report and the pipeline looked
- * frozen).
- *
- * So every finished role goes back to the hub; a directive the role wrote is
- * carried as its PROPOSAL, never executed. The hub itself has no fallback — an
- * `auto` turn ends the chain normally, otherwise the hub would bounce forever.
+ * The pipeline no longer routes through `auto` between stages (ADR-022):
+ * architect → planner → worker → reviewer → auto. The default always lands in a
+ * spec or a verifier, never in a worker starting fresh work, so a forgotten
+ * `#route` costs one bounded review instead of lost or wrong work.
  */
-export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | null }): Handoff | null {
-  const agent = input.currentAgent
-  if (!agent || agent === "auto") return null
-  const proposed = input.proposed ?? null
-  const lines = [
-    proposed
-      ? `The ${agent} turn ended and proposed "${proposed.target}".`
-      : `The ${agent} turn ended without a #route directive.`,
-    `Only the hub routes, so the next role is yours to choose: read what the ${agent} did`,
-    `(its message and tool results are above), then hand the next role its task, or finish the turn.`,
-    `Do not repeat work that is already done.`,
-  ]
-  if (proposed) {
-    lines.push(`Proposal from ${agent}${proposed.reason ? ` — ${proposed.reason}` : ""}:`)
-    if (proposed.context) lines.push(proposed.context)
-    if (proposed.artifacts.length > 0) lines.push(`Artifacts:\n${proposed.artifacts.map((a) => `- ${a}`).join("\n")}`)
+export function pipelineDefault(role: string | undefined): string | undefined {
+  switch (role) {
+    case "architect":
+      return "planner"
+    case "planner":
+      return "worker"
+    case "worker":
+      return "reviewer"
+    case "reviewer":
+      return "auto"
+    default:
+      return undefined
   }
-  return {
-    target: "auto",
-    reason: `${agent} finished; the hub decides the next role`,
-    context: lines.join("\n"),
-    artifacts: [],
+}
+
+/**
+ * Explicit transitions a pipeline role may take instead of its default.
+ * `auto` is the escalation target; `none` is handled before this table.
+ * A role absent from the table (a companion, an internal agent) is not a
+ * pipeline stage and keeps the legacy behaviour.
+ */
+const PIPELINE_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
+  architect: ["planner", "worker", "auto"],
+  planner: ["worker", "architect", "auto"],
+  worker: ["reviewer", "architect", "planner", "auto"],
+  reviewer: ["auto", "worker"],
+}
+
+/** Whether `to` is a legal next stage for `from`. */
+export function classifyPipelineTransition(input: { from: string; to: string }): "hop" | "illegal" {
+  const allowed = PIPELINE_OVERRIDES[input.from]
+  if (!allowed) return "hop"
+  return allowed.includes(input.to) ? "hop" : "illegal"
+}
+
+/**
+ * The loop guard the hub used to be.
+ *
+ * Removing `auto` from the middle removes the owner that stopped a role cycle,
+ * so the bound has to be data. Two shapes are caught: the same ordered pair
+ * three times in a row (only reachable if a future matrix allows a self-route)
+ * and a two-role ping-pong (`worker→reviewer→worker→reviewer`). A legitimate
+ * REJECT cycle is one or two pairs; the fourth is thrash.
+ */
+export function routeLoop(history: readonly string[]): boolean {
+  if (history.length >= 3) {
+    const last = history[history.length - 1]
+    if (history.slice(-3).every((pair) => pair === last)) return true
   }
+  if (history.length >= 4) {
+    const tail = history.slice(-4)
+    if (tail[0] === tail[2] && tail[1] === tail[3] && tail[0] !== tail[1]) return true
+  }
+  return false
 }
 
 /**
@@ -528,13 +554,6 @@ export function hubHandoff(input: { currentAgent?: string; proposed?: Handoff | 
  * actually wrote but that failed to parse: that is a real defect and must keep
  * the loud "Handoff stopped" stop.
  */
-/** A toast the TUI shows when a finished role hands its turn back to the hub. */
-type HandoffToast = {
-  title: string
-  message: string
-  variant: "info" | "success" | "warning" | "error"
-}
-
 /**
  * The raw line a model meant as a directive, when parsing failed.
  *
@@ -551,44 +570,6 @@ export function routeCandidateLine(text: string): string | undefined {
     if (line.includes("#route:")) return line.length > 160 ? `${line.slice(0, 157)}...` : line
   }
   return undefined
-}
-
-/**
- * The toast shown when a role hands its turn back to the hub.
- *
- * "Returned to hub" is the normal case: a role never routes on its own, so a
- * turn that ends without a directive is the contract working, not a failure.
- * Calling it "Handoff missing" read as a broken chain (user report,
- * 2026-11-12). A directive that WAS written but could not be parsed is the only
- * real defect, and it is the only case painted as a warning.
- */
-export function handoffToast(input: {
-  role: string
-  proposed?: Handoff | null
-  wroteRoute: boolean
-  candidate?: string | undefined
-}): HandoffToast {
-  const role = input.role || "the role"
-  if (input.proposed) {
-    return {
-      title: "Handoff redirected",
-      message: `"${role}" proposed ${input.proposed.target} — the hub decides the next role.`,
-      variant: "info",
-    }
-  }
-  if (!input.wroteRoute) {
-    return {
-      title: "Returned to hub",
-      message: `"${role}" finished its turn — the hub chooses the next step.`,
-      variant: "info",
-    }
-  }
-  const line = input.candidate ? ` Line: ${input.candidate}` : ""
-  return {
-    title: "Handoff unreadable",
-    message: `"${role}" wrote a #route line that could not be parsed — returning the turn to auto.${line}`,
-    variant: "error",
-  }
 }
 
 export function hubEndedChain(input: { role?: string; wroteRoute: boolean }): boolean {
@@ -649,6 +630,12 @@ export function describeDroppedHandoff(input: {
       return {
         title,
         message: `Handoff chain reached the limit (8 hops) and stopped.`,
+        variant,
+      }
+    case "loop":
+      return {
+        title: "Handoff loop",
+        message: `The same two roles handed the work back and forth and made no progress. The chain stopped — review the findings instead of re-dispatching.`,
         variant,
       }
     case "echo":

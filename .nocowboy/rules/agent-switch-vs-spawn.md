@@ -23,10 +23,12 @@
 ## 2. Переключение (`#route` / hop) — для конвейера
 
 Один и тот же ход продолжается под другой ролью в этой же сессии, с общей
-историей. Это транспорт для `auto → architect → (planner) → worker → reviewer → auto`.
+историей. Это транспорт для `auto → architect → planner → worker → reviewer → auto`.
 
-- Маршрутизирует только `auto`. Завершившаяся роль возвращает ход в `auto`;
-  её директива — предложение, а не исполнение (`review-loop-until-approved.md`).
+- Роль передаёт ход следующей стадии напрямую; `#route:` — override, а без
+  директивы применяется дефолт стадии (ADR-022). `auto` остаётся только на
+  входе и выходе, луп ограничен матрицей переходов и pair-guard
+  (`review-loop-until-approved.md`).
 - Цель валидна, только если это user-facing агент: `mode !== "subagent"`, не
   `hidden`, не текущая роль (`classifyHandoffTarget` в `session/router.ts`).
 - Целевая роль исполняется под СВОИМ `agent.permission`; session-тоггл

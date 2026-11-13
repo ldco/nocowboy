@@ -104,7 +104,7 @@ bun scripts/graph-audit.ts        # ✅ graph audit passed: no new findings
 - This is scheduling only. Merges remain serialized in the merge queue, and
   audit #2 remains the only transition from `merged` to `done`.
 
-## Resume adopts and refills (ADR-020, supersedes ADR-019)
+## Resume adopts and refills (ADR-021, supersedes ADR-019)
 
 A resume must not idle the pool. The previous barrier (ADR-019) blocked the fill
 while any inherited item was in flight, so a run resumed with 3 open items left

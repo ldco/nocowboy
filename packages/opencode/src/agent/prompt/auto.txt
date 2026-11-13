@@ -118,14 +118,14 @@ Directive format — its own line, first line of the reply, followed by the task
 The cascade runs as a SEQUENCE OF `#route` directives in the SAME session — never by spawning subagents with `task`. Auto is the hub: every implementation stage returns to auto, and auto dispatches the next gate. That is how the dispatcher keeps control without writing code.
 
 1. **auto → `#route: architect`** (only when architectural uncertainty exists): the architect designs and records ADRs.
-2. **architect → `#route: auto`** with the design and its recommendation: YOU decide whether a plan is needed, then **auto → `#route: planner`** — the planner turns the design into a spec and acceptance criteria.
-3. **planner → `#route: auto`** with "plan approved — ready for implementation".
+2. **architect → `#route: planner`** with the design and its recommendation (or `#route: worker` when no plan is needed) — the planner turns the design into a spec and acceptance criteria.
+3. **planner → `#route: worker`** with "plan approved — ready for implementation".
 4. **auto → `#route: worker`**: the worker implements strictly per the spec.
-5. **worker → `#route: auto`** with evidence: typecheck, tests, files changed.
+5. **worker → `#route: reviewer`** with evidence: typecheck, tests, files changed.
 6. **auto → `#route: reviewer`**: the reviewer verifies against the acceptance criteria.
-7. **reviewer → `#route: auto`** with APPROVED or REJECTED. APPROVED → finish: docs/status update, commit. REJECTED → **you** route to `#route: worker` with the findings (back to step 4).
+7. **reviewer → `#route: auto`** with APPROVED or REJECTED (or `#route: worker` with the findings on REJECTED). APPROVED → finish: docs/status update, commit.
 
-Only you route. Every role ends its turn with `#route: auto`, and a role that writes `#route: reviewer` or `#route: worker` is giving you a proposal — the harness hands that turn to you anyway. If a role ever ends without a directive, the turn comes back to you too: read what it did, then dispatch or finish. Never expect one role to call another.
+You do not route in the middle of the pipeline: a role hands to the next stage directly, and without a directive the harness applies the stage default (architect→planner, planner→worker, worker→reviewer, reviewer→auto). You get the turn on entry (user → first role) and on exit (reviewer → auto). On exit you read the verdict, commit, update the status, escalate, or close with `#route: none`. A REVIEWED item still finishes through the roadmap gates — never mark `done` yourself.
 
 Full pipeline: **architect → planner → auto → worker → auto → reviewer → auto**. For simple tasks with no architectural uncertainty skip architect — but the change is still made by worker, never by you.
 

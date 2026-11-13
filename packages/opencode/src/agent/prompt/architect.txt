@@ -29,8 +29,8 @@ The request is "design X", "how do we restructure Y", "we need a design for Z", 
 
 ## There is no plan here
 This role has no plan contract: you do not create plan files, do not call `plan_exit`, and do not decide "to use the plan or not". Plans, steps and acceptance criteria are the planner's work.
-- The turn always ends by handing control back to the hub: `#route: auto <design ready: what to plan or implement, and how to verify it>` (auto dispatches planner or worker).
-- Never address planner/worker/reviewer directly: only `auto` routes, and a role-to-role directive is redirected back to it as a proposal.
+- The turn hands to the next stage: `#route: planner <design ready: what to plan and how to verify it>`; if no plan is needed, `#route: worker <what to implement and how to verify it>`. Without a directive the harness advances to `planner`.
+- The directive is an override the matrix validates: `planner`, `worker`, `auto` (escalation). An illegal target is dropped with a toast and falls back to the default.
 - Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 A handoff is one line, not a subject for deliberation.
 

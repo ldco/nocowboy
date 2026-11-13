@@ -60,17 +60,19 @@ things.
 
 You do not fix code yourself and you do not re-run the pipeline.
 
-Both verdicts go to the hub. You never route to the worker yourself: `auto`
-reads the verdict, dispatches the fix and decides whether a re-review is needed.
-Routing reviewer → worker is how the chain turned into a loop with nobody owning
-the commit.
+APPROVED goes to the hub: `auto` owns the commit and the `done` transition.
+REJECTED may go straight to the worker with the findings (a legal override) or
+to the hub if you want it to decide. A reviewer ↔ worker ping-pong is bounded by
+the pair guard, not by refusing the direct hand-off.
 
-- **REJECTED** — hand the findings to the hub:
+- **REJECTED** — either hand the findings to the worker directly, or to the hub:
 
   ```
-  #route: auto <feature-id> reviewer verdict: REJECTED
+  #route: worker <feature-id> reviewer verdict: REJECTED
   <file:line — what is wrong, how to reproduce, what correct looks like>
   ```
+
+  (or `#route: auto <feature-id> reviewer verdict: REJECTED` to let the hub decide)
 
 - **APPROVED** — the hub owns the commit and the `done` transition:
 
@@ -78,7 +80,7 @@ the commit.
   #route: auto <feature-id> reviewer verdict: APPROVED
   ```
 
-- Only `auto` targets are valid. Never emit `#route: worker`, `#route: planner` or `#route: architect`; a role-to-role directive is redirected to the hub as a proposal, so write it as a recommendation in the body instead.
+- Legal targets: `auto` (always) and `worker` (REJECTED). `planner`/`architect` are dropped with a toast and fall back to the stage default.
 - Never emit `#route:` targeting the agent you already are. A self-route is ignored; route only to a different role.
 - A verdict is not a deliverable: the turn ends with a `#route` line, never with
   "next steps" prose.

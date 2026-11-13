@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import {
   classifyHandoffTarget,
+  classifyPipelineTransition,
   describeDroppedHandoff,
-  hubHandoff,
   hubChainAction,
   hubEndedChain,
   isTerminalRoute,
   guardHandoff,
-  handoffToast,
+  pipelineDefault,
   routeCandidateLine,
+  routeLoop,
   hasRouteAttempt,
   hasRouteDirective,
   isRouteEcho,
@@ -157,46 +158,66 @@ describe("legacy #route: inline-code directive followed by prose", () => {
   })
 })
 
-describe("handoffToast — the hand-back to the hub is not an error", () => {
-  // A user saw "Handoff missing" on every role hand-back and read it as a
-  // broken chain, while the turn was in fact returning to auto by design
-  // (2026-11-12). The normal case is a return, not a failure.
-  test("a proposed role is a redirect", () => {
-    expect(handoffToast({ role: "worker", proposed: handoff, wroteRoute: true })).toEqual({
-      title: "Handoff redirected",
-      message: '"worker" proposed worker — the hub decides the next role.',
-      variant: "info",
-    })
-  })
-
-  test("a role without a directive returns to the hub, not a missing handoff", () => {
-    const toast = handoffToast({ role: "worker", proposed: null, wroteRoute: false })
-    expect(toast.title).toBe("Returned to hub")
-    expect(toast.variant).toBe("info")
-    expect(toast.message).not.toContain("missing")
-  })
-
-  test("a written but unparsable directive is the real defect and keeps the line", () => {
-    const toast = handoffToast({ role: "reviewer", proposed: null, wroteRoute: true, candidate: "#route:" })
-    expect(toast.title).toBe("Handoff unreadable")
-    expect(toast.variant).toBe("error")
-    expect(toast.message).toContain("#route:")
-  })
-
-  test("routeCandidateLine reports the first directive line outside a fence", () => {
+describe("routeCandidateLine — the raw directive line, for the loud stop", () => {
+  test("reports the first directive line outside a fence", () => {
     expect(routeCandidateLine("body\n`#route: worker` — do it")).toBe("`#route: worker` — do it")
     expect(routeCandidateLine("```\n#route: worker example\n```")).toBeUndefined()
     expect(routeCandidateLine("no directive")).toBeUndefined()
   })
 
-  test("an inline directive with a tail is a redirect, never missing", () => {
-    const text = "`#route: worker` — do the work"
-    const toast = handoffToast({
-      role: "auto",
-      proposed: parseHandoffAny(text),
-      wroteRoute: hasRouteAttempt(text),
-    })
-    expect(toast.title).toBe("Handoff redirected")
+  test("truncates a long line instead of dumping the message", () => {
+    const long = `#route: worker ${"x".repeat(300)}`
+    const line = routeCandidateLine(long)
+    expect(line?.length).toBeLessThanOrEqual(160)
+    expect(line?.endsWith("...")).toBe(true)
+  })
+})
+
+describe("stage routing — the next role is derived from the stage", () => {
+  // ADR-022: the pipeline no longer routes through auto between stages. A
+  // forgotten directive advances to the default, and the default always lands
+  // in a spec or a verifier — never in a worker starting fresh work.
+  test("each pipeline role defaults to the next stage", () => {
+    expect(pipelineDefault("architect")).toBe("planner")
+    expect(pipelineDefault("planner")).toBe("worker")
+    expect(pipelineDefault("worker")).toBe("reviewer")
+    expect(pipelineDefault("reviewer")).toBe("auto")
+  })
+
+  test("a role outside the pipeline has no default", () => {
+    expect(pipelineDefault("nocowboy")).toBeUndefined()
+    expect(pipelineDefault("auto")).toBeUndefined()
+    expect(pipelineDefault(undefined)).toBeUndefined()
+  })
+
+  test("legal overrides are declared per stage", () => {
+    expect(classifyPipelineTransition({ from: "worker", to: "reviewer" })).toBe("hop")
+    expect(classifyPipelineTransition({ from: "worker", to: "architect" })).toBe("hop")
+    expect(classifyPipelineTransition({ from: "worker", to: "auto" })).toBe("hop")
+    expect(classifyPipelineTransition({ from: "reviewer", to: "worker" })).toBe("hop")
+    expect(classifyPipelineTransition({ from: "reviewer", to: "planner" })).toBe("illegal")
+    expect(classifyPipelineTransition({ from: "architect", to: "worker" })).toBe("hop")
+    expect(classifyPipelineTransition({ from: "planner", to: "architect" })).toBe("hop")
+  })
+
+  test("a non-pipeline role keeps the legacy freedom", () => {
+    expect(classifyPipelineTransition({ from: "nocowboy", to: "worker" })).toBe("hop")
+  })
+})
+
+describe("routeLoop — the bound the hub used to be", () => {
+  test("a healthy pipeline chain is not a loop", () => {
+    expect(routeLoop(["architect->planner", "planner->worker", "worker->reviewer", "reviewer->auto"])).toBe(false)
+  })
+
+  test("a two-role ping-pong is a loop", () => {
+    const chain = ["worker->reviewer", "reviewer->worker", "worker->reviewer"]
+    expect(routeLoop(chain)).toBe(false)
+    expect(routeLoop([...chain, "reviewer->worker"])).toBe(true)
+  })
+
+  test("the same ordered pair three times in a row is a loop", () => {
+    expect(routeLoop(["worker->reviewer", "worker->reviewer", "worker->reviewer"])).toBe(true)
   })
 })
 
@@ -407,29 +428,6 @@ describe("describeDroppedHandoff — the toast text explains why", () => {
     expect(toast.message).toContain("worker")
     expect(toast.message).toContain("without a #route")
     expect(toast.message).toContain("continue")
-  })
-
-  test("hubHandoff returns a finished role's turn to the hub", () => {
-    const handoff = hubHandoff({ currentAgent: "worker" })
-    expect(handoff?.target).toBe("auto")
-    expect(handoff?.reason).toContain("worker")
-    expect(handoff?.context).toContain("Only the hub routes")
-  })
-
-  test("hubHandoff carries a direct role-to-role directive as a proposal, not a hop", () => {
-    const handoff = hubHandoff({
-      currentAgent: "worker",
-      proposed: { target: "reviewer", reason: "implementation complete", context: "typecheck: clean", artifacts: [] },
-    })
-    expect(handoff?.target).toBe("auto")
-    expect(handoff?.context).toContain('proposed "reviewer"')
-    expect(handoff?.context).toContain("implementation complete")
-    expect(handoff?.context).toContain("typecheck: clean")
-  })
-
-  test("hubHandoff has no fallback for the hub itself or an unknown role", () => {
-    expect(hubHandoff({ currentAgent: "auto" })).toBeNull()
-    expect(hubHandoff({})).toBeNull()
   })
 
   test("a preempted hop says it is re-queued", () => {

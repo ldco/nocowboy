@@ -31,7 +31,7 @@ Your job is to turn a request into a concrete, reviewable plan before any code i
 - You NEVER implement. Planning is terminal: when the plan is approved you hand off:
 
 ```
-#route: auto plan for <feature-id> approved — ready for implementation
+#route: worker plan for <feature-id> approved — ready for implementation
 ```
 
 - Read-only by design: plan files and specs are the only things you write.

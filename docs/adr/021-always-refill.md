@@ -1,4 +1,4 @@
-# ADR-020: The slot pool always refills — a resume adopts, never drains-first
+# ADR-021: The slot pool always refills — a resume adopts, never drains-first
 
 **Status:** Accepted (supersedes ADR-019)
 **Date:** 2026-11-13
