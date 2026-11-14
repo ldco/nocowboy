@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { Effect, Option } from "effect"
 import { Session as SessionNs } from "@/session/session"
 import { LiveRuns } from "@/session/live-runs"
@@ -38,16 +39,18 @@ const fill = Effect.fn("Test.fill")(function* (
   for (let i = 0; i < count; i++) {
     const id = MessageID.ascending()
     ids.push(id)
-    yield* session.updateMessage({
-      id,
-      sessionID,
-      role: "user",
-      time: { created: time(i) },
-      agent: "test",
-      model: { providerID: "test", modelID: "test" },
-      tools: {},
-      mode: "",
-    } as unknown as MessageV2.Info)
+    yield* session.updateMessage(
+      asTestValue<MessageV2.Info>({
+        id,
+        sessionID,
+        role: "user",
+        time: { created: time(i) },
+        agent: "test",
+        model: { providerID: ProviderID.make("test"), modelID: ModelID.make("test") },
+        tools: {},
+        mode: "",
+      }),
+    )
     yield* session.updatePart({
       id: PartID.ascending(),
       sessionID,

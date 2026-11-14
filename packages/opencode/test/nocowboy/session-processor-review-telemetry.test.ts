@@ -1,5 +1,6 @@
 // kilocode_change - new file
 import { describe, expect, test } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { NoCowboySessionProcessor } from "../../src/nocowboy/session/processor"
 import type { MessageV2 } from "../../src/session/message-v2"
 
@@ -61,7 +62,7 @@ describe("NoCowboySessionProcessor.extractReviewTelemetry", () => {
     test(`recovers ${command} telemetry from marked text parts`, () => {
       const parts: Array<{ type: string; metadata?: Record<string, unknown> }> = [{ type: "text" }]
       NoCowboySessionProcessor.markReviewTelemetry(parts, command)
-      const round = NoCowboySessionProcessor.extractReviewTelemetry(parts as unknown as MessageV2.Part[])
+      const round = NoCowboySessionProcessor.extractReviewTelemetry(asTestValue<MessageV2.Part[]>(parts))
       expect(round).toEqual(expected(command))
     })
   }

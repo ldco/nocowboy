@@ -1028,13 +1028,24 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
   return yield* Effect.promise(() =>
     convertToModelMessages(
       result.filter((msg) => msg.parts.some((part) => part.type !== "step-start")),
-      {
-        //@ts-expect-error (convertToModelMessages expects a ToolSet but only actually needs tools[name]?.toModelOutput)
-        tools,
-      },
+      { tools: convertTools(tools) },
     ),
   )
 })
+
+/**
+ * `convertToModelMessages` types its second argument as a full `ToolSet`, but
+ * for a conversation that has already run it only calls
+ * `tools[name].toModelOutput`. This rebuilds exactly that surface; the single
+ * assertion here is the boundary between the narrowed shape and the SDK type.
+ */
+type ConvertTools = NonNullable<Parameters<typeof convertToModelMessages>[1]>["tools"]
+
+function convertTools(
+  tools: Record<string, { toModelOutput: (options: { toolCallId: string; input: unknown; output: unknown }) => unknown }>,
+): ConvertTools {
+  return tools as ConvertTools
+}
 
 export function toModelMessages(
   input: WithParts[],

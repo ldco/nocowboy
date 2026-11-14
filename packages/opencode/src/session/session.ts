@@ -379,6 +379,21 @@ export function plan(input: { slug: string; time: { created: number } }, instanc
   return path.join(base, [input.time.created, input.slug].join("-") + ".md")
 }
 
+/**
+ * Cache-token metadata reported under provider keys the AI SDK does not
+ * enumerate (bedrock and venice carry their own `usage` object). One typed read
+ * at this boundary replaces the `@ts-expect-error` suppressions that used to sit
+ * inside the fallback chain.
+ */
+type CacheMetadata = {
+  cacheCreationInputTokens?: number
+  usage?: { cacheWriteInputTokens?: number; cacheCreationInputTokens?: number }
+}
+
+function cacheMetadata(metadata: ProviderMetadata | undefined): Record<string, CacheMetadata | undefined> | undefined {
+  return metadata as Record<string, CacheMetadata | undefined> | undefined
+}
+
 export const getUsage = (input: {
   model: Provider.Model
   usage: LanguageModelUsage
@@ -396,17 +411,16 @@ export const getUsage = (input: {
   const cacheReadInputTokens = safe(
     input.usage.inputTokenDetails?.cacheReadTokens ?? input.usage.cachedInputTokens ?? 0,
   )
+  const metadata = cacheMetadata(input.metadata)
   const cacheWriteInputTokens = safe(
     Number(
       input.usage.inputTokenDetails?.cacheWriteTokens ??
-        input.metadata?.["anthropic"]?.["cacheCreationInputTokens"] ??
+        metadata?.["anthropic"]?.cacheCreationInputTokens ??
         // google-vertex-anthropic returns metadata under "vertex" key
         // (AnthropicMessagesLanguageModel custom provider key from 'vertex.anthropic.messages')
-        input.metadata?.["vertex"]?.["cacheCreationInputTokens"] ??
-        // @ts-expect-error
-        input.metadata?.["bedrock"]?.["usage"]?.["cacheWriteInputTokens"] ??
-        // @ts-expect-error
-        input.metadata?.["venice"]?.["usage"]?.["cacheCreationInputTokens"] ??
+        metadata?.["vertex"]?.cacheCreationInputTokens ??
+        metadata?.["bedrock"]?.usage?.cacheWriteInputTokens ??
+        metadata?.["venice"]?.usage?.cacheCreationInputTokens ??
         0,
     ),
   )

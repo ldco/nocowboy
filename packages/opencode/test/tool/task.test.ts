@@ -38,15 +38,28 @@ const ref = {
   modelID: ModelID.make("test-model"),
 }
 
-const StoreStub = Layer.succeed(InstanceStore.Service, {
-  provide: (input: InstanceStore.LoadInput, effect: Effect.Effect<unknown>) =>
+/**
+ * Only `provide` is exercised in this suite. The remaining members are declared
+ * so the stub is structurally an `InstanceStore.Interface` (no cast): reaching
+ * one of them is a test bug, and it fails loudly instead of returning undefined.
+ */
+const unusedMember = (name: string) => Effect.die(new Error(`InstanceStore.${name} is not stubbed in this test`))
+
+const storeStub: InstanceStore.Interface = {
+  provide: <A, E, R>(input: InstanceStore.LoadInput, effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const parent = yield* InstanceState.context
-      return yield* effect.pipe(
-        Effect.provideService(InstanceRef, { ...parent, directory: input.directory }),
-      )
+      return yield* effect.pipe(Effect.provideService(InstanceRef, { ...parent, directory: input.directory }))
     }),
-} as unknown as InstanceStore.Interface)
+  load: () => unusedMember("load"),
+  loadOwned: () => unusedMember("loadOwned"),
+  release: () => unusedMember("release"),
+  reload: () => unusedMember("reload"),
+  dispose: () => unusedMember("dispose"),
+  disposeAll: () => unusedMember("disposeAll"),
+}
+
+const StoreStub = Layer.succeed(InstanceStore.Service, storeStub)
 
 const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
   Layer.mergeAll(

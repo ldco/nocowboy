@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { asTestValue } from "../../fixture/typed"
 import { SessionExport } from "@/nocowboy/session-export"
 import { getKillSwitchReason, resetEligibility } from "@/nocowboy/session-export/eligibility"
 
@@ -28,7 +29,7 @@ describe("SessionExport worker respawn", () => {
       createWorker: () => {
         const worker = new FakeWorker(0)
         workers.push(worker)
-        return worker as unknown as Worker
+        return asTestValue<Worker>(worker)
       },
     })
 

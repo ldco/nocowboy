@@ -99,7 +99,7 @@ function parseTaskSlugs(text: string): string[] {
   return slugs
 }
 
-export interface LinkedTaskCloseResult {
+interface LinkedTaskCloseResult {
   ok: boolean
   /** Slugs this call moved to `done` (already-done tasks are not repeated). */
   closed: string[]

@@ -1018,9 +1018,24 @@ function selfSpecifierPredicate(input: SelfReexportInput, file: string): (specif
     resolveImportTargets(file, specifier, input.files, input.aliases, input.packages).includes(file)
 }
 
+/**
+ * Where the `import` keyword sits, checked against the strings-masked source.
+ *
+ * The specifiers live in strings, so detection runs on text where strings are
+ * kept. That also means prose can start a match: a message containing the word
+ * "import " and, further down the same statement-less line window, a
+ * `from "…"` specifier made the rule report a confirmed self-import of a file
+ * that only namespace-re-exports itself (2026-11-14, session/prompt.ts:4908).
+ * A keyword that is blanked when strings are masked was never code.
+ */
+function keywordIsCode(code: string, noStrings: string, index: number): boolean {
+  return /[A-Za-z_$]/.test(code[index] ?? "") && noStrings[index] === code[index]
+}
+
 /** Self imports, including side-effect and dynamic forms. */
 function collectSelfImports(
   code: string,
+  noStrings: string,
   source: string,
   file: string,
   isSelf: (specifier: string) => boolean,
@@ -1029,6 +1044,7 @@ function collectSelfImports(
   const add = (match: RegExpMatchArray): void => {
     const specifier = match[1] ?? ""
     if (!isSelf(specifier)) return
+    if (!keywordIsCode(code, noStrings, match.index ?? 0)) return
     found.push({ path: file, line: lineAt(source, match.index ?? 0), specifier })
   }
   for (const match of code.matchAll(SELF_IMPORT_FROM)) add(match)
@@ -1062,10 +1078,11 @@ function analyzeSelfReference(input: SelfReexportInput, file: string): SelfRefer
   if (source === undefined) return { reexports: [], imports: [], uninspected: true }
   // Comments are masked, string literals are kept: the specifier is a string.
   const code = maskSource(source, false)
+  const noStrings = maskSource(source, true)
   const isSelf = selfSpecifierPredicate(input, file)
   return {
     reexports: collectSelfReexports(code, source, file, isSelf),
-    imports: collectSelfImports(code, source, file, isSelf),
+    imports: collectSelfImports(code, noStrings, source, file, isSelf),
     uninspected: false,
   }
 }

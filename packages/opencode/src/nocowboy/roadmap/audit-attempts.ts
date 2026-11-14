@@ -21,7 +21,7 @@ import type { AuditMode } from "@/nocowboy/roadmap/audit-scope"
 const log = Log.create({ service: "roadmap.audit-attempts" })
 
 /** How many attempts are kept per project. The guard only reads the latest. */
-export const ATTEMPT_RING = 10
+const ATTEMPT_RING = 10
 
 /**
  * The fields the no-progress guard needs. `Goal.audit` is assignable to it, so

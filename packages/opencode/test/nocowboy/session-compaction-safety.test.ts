@@ -3,6 +3,7 @@
 // re-shipping multi-MB base-64 images after a successful summary.
 
 import { describe, expect, test } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { NoCowboySessionPrompt } from "../../src/nocowboy/session/prompt"
 import { NoCowboySessionMessageOrder } from "../../src/nocowboy/session/message-order"
 import { MessageV2 } from "../../src/session/message-v2"
@@ -12,7 +13,7 @@ import { MessageID, PartID, SessionID } from "../../src/session/schema"
 const sessionID = SessionID.make("ses_safety")
 
 function userInfo(id: string): MessageV2.User {
-  return {
+  return asTestValue<MessageV2.User>({
     id: MessageID.make(id),
     sessionID,
     role: "user",
@@ -21,7 +22,7 @@ function userInfo(id: string): MessageV2.User {
     model: { providerID: ProviderID.make("test"), modelID: ModelID.make("test") },
     tools: {},
     mode: "",
-  } as unknown as MessageV2.User
+  })
 }
 
 function assistantInfo(

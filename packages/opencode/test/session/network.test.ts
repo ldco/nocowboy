@@ -13,20 +13,29 @@ afterEach(() => {
   globalThis.clearTimeout = clear
 })
 
+/**
+ * Fake timers over the real globals: the globals are typed with the runtime's
+ * `Timeout` handle while the fake hands out numeric ids. This generic boundary
+ * is the only place the two shapes meet.
+ */
+function asTimer<T>(value: unknown): T {
+  return value as T
+}
+
 function manual() {
   const state = {
     next: 0,
     jobs: new Map<number, TimerHandler>(),
   }
-  globalThis.setTimeout = ((cb: TimerHandler) => {
+  globalThis.setTimeout = asTimer<typeof setTimeout>((cb: TimerHandler) => {
     const id = state.next + 1
     state.next = id
     state.jobs.set(id, cb)
-    return id as unknown as ReturnType<typeof setTimeout>
-  }) as unknown as typeof setTimeout
-  globalThis.clearTimeout = ((id: ReturnType<typeof setTimeout>) => {
-    state.jobs.delete(id as unknown as number)
-  }) as unknown as typeof clearTimeout
+    return asTimer<ReturnType<typeof setTimeout>>(id)
+  })
+  globalThis.clearTimeout = asTimer<typeof clearTimeout>((id: ReturnType<typeof setTimeout>) => {
+    state.jobs.delete(asTimer<number>(id))
+  })
   return () => {
     const jobs = Array.from(state.jobs.values())
     state.jobs.clear()

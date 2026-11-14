@@ -1,4 +1,5 @@
 import { afterEach, describe, expect } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { ConfigProvider, Effect, Layer } from "effect"
 import type * as Scope from "effect/Scope"
 import { HttpRouter } from "effect/unstable/http"
@@ -142,7 +143,7 @@ function call<T>(request: () => Promise<T>) {
  * behaviour is unchanged.
  */
 function withResponse<T>(promise: Promise<T>): Promise<T & { response: Response }> {
-  return promise as unknown as Promise<T & { response: Response }>
+  return asTestValue<Promise<T & { response: Response }>>(promise)
 }
 
 function capture(request: () => Promise<SdkResult>) {

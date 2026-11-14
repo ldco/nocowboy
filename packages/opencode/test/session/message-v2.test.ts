@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { APICallError } from "ai"
 import { MessageV2 } from "../../src/session/message-v2"
 import { ProviderTransform } from "@/provider/transform"
@@ -59,7 +60,7 @@ const model: Provider.Model = {
 }
 
 function userInfo(id: string): MessageV2.User {
-  return {
+  return asTestValue<MessageV2.User>({
     id,
     sessionID,
     role: "user",
@@ -68,7 +69,7 @@ function userInfo(id: string): MessageV2.User {
     model: { providerID, modelID: ModelID.make("test") },
     tools: {},
     mode: "",
-  } as unknown as MessageV2.User
+  })
 }
 
 function assistantInfo(

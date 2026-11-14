@@ -42,6 +42,27 @@ import * as ModelsRefresh from "@/nocowboy/provider/models-refresh"
 
 const log = Log.create({ service: "provider" })
 
+/**
+ * `mergeDeep` returns a deep-partial shape; the base here is always a complete
+ * `Info`, so the result is an `Info` again. One assertion at this boundary
+ * replaces the two `@ts-expect-error` suppressions inside the loop.
+ */
+function mergeInfo(base: Info, patch: Partial<Info>): Info {
+  return mergeDeep(base, patch) as Info
+}
+
+/**
+ * The AI SDK's `ProviderV3` names the transcription accessor
+ * `transcriptionModel` in some releases and `transcription` in others, and the
+ * narrower packages type only their own name. This is the single boundary where
+ * the duck-typed accessors are read.
+ */
+function transcriptionAccessors(
+  sdk: unknown,
+): Record<string, ((id: string) => TranscriptionModelV3) | undefined> {
+  return sdk as Record<string, ((id: string) => TranscriptionModelV3) | undefined>
+}
+
 function shouldUseCopilotResponsesApi(modelID: string): boolean {
   const match = /^gpt-(\d+)/.exec(modelID)
   if (!match) return false
@@ -1289,16 +1310,14 @@ export const layer = Layer.effect(
         function mergeProvider(providerID: ProviderID, provider: Partial<Info>) {
           const existing = providers[providerID]
           if (existing) {
-            // @ts-expect-error
-            providers[providerID] = mergeDeep(existing, provider)
+            providers[providerID] = mergeInfo(existing, provider)
             return
           }
           const match = base(providerID)
           if (!match) return
           // The merged provider is mutated later (model filtering, variants),
           // so it must not share objects with the read-only projection.
-          // @ts-expect-error
-          providers[providerID] = mergeDeep(toPublicInfo(match), provider)
+          providers[providerID] = mergeInfo(toPublicInfo(match), provider)
         }
 
         // load plugins first so config() hook runs before reading cfg.provider
@@ -1860,7 +1879,7 @@ export const layer = Layer.effect(
       return yield* EffectPromise.refineRejection(
         async () => {
           const sdk = await resolveSDK(model, s, envs)
-          const sdkRecord = sdk as unknown as Record<string, ((id: string) => TranscriptionModelV3) | undefined>
+          const sdkRecord = transcriptionAccessors(sdk)
           // `transcriptionModel` is the ProviderV3 name; some AI SDK providers
           // still expose the shorter `transcription` accessor.
           const load = sdkRecord.transcriptionModel?.bind(sdk) ?? sdkRecord.transcription?.bind(sdk)

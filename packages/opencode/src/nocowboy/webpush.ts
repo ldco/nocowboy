@@ -414,7 +414,7 @@ const defaultSend: SendPort = async (request) => {
   const response = await fetch(request.endpoint, {
     method: "POST",
     headers: request.headers,
-    body: request.body as unknown as BodyInit,
+    body: request.body as BodyInit,
     signal: AbortSignal.timeout(10_000),
   })
   return { status: response.status }

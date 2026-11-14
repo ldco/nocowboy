@@ -84,10 +84,7 @@ export function buildBacklogListing(
   return { files, directories }
 }
 
-/**
- * The choices for the import dialog. One unit means there is nothing to ask:
- * `autoBacklogScope` returns it and the button imports directly.
- */
+/** The choices for the import dialog; the dialog is never skipped. */
 export function backlogImportChoices(listing: BacklogListing): BacklogImportChoice[] {
   const files = listing.files.length
   const directories = listing.directories.filter((dir) => dir.files.length > 0)
@@ -113,13 +110,6 @@ export function choiceScope(choice: BacklogImportChoice): BacklogImportScope {
     default:
       return { kind: "all" }
   }
-}
-
-/** The only choice, when the inbox has exactly one importable unit. */
-export function autoBacklogScope(listing: BacklogListing): BacklogImportScope | undefined {
-  const choices = backlogImportChoices(listing)
-  if (choices.length !== 1) return undefined
-  return choiceScope(choices[0]!)
 }
 
 /**

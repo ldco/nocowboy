@@ -6,6 +6,7 @@ import { Effect, Layer } from "effect"
 import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
 import { Agent } from "../../src/agent/agent"
 import * as Truncate from "../../src/tool/truncate"
+import { agentStub, truncateStub } from "../fixture/service-stubs"
 import { GoalService, auditAttemptNeeded, nextInterruptedStreak } from "../../src/nocowboy/session/goal"
 import { Autopilot } from "../../src/nocowboy/session/autopilot"
 import {
@@ -36,10 +37,8 @@ import { testEffect } from "../lib/effect"
 const it = testEffect(
   Layer.mergeAll(
     CrossSpawnSpawner.defaultLayer,
-    Layer.succeed(Truncate.Service, {
-      output: (text: string) => Effect.succeed({ content: text, truncated: false }),
-    } as unknown as Truncate.Interface),
-    Layer.succeed(Agent.Service, { get: () => Effect.succeed(undefined) } as unknown as Agent.Interface),
+    Layer.succeed(Truncate.Service, truncateStub()),
+    Layer.succeed(Agent.Service, agentStub()),
   ),
 )
 

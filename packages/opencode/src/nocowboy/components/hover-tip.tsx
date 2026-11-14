@@ -45,6 +45,8 @@ export function HoverTipView(props: {
   children: JSX.Element
 }) {
   const [hover, setHover] = createSignal(false)
+  // Press ownership: the action belongs to a down+up pair on THIS element.
+  let pressed = false
   let host: BoxRenderable | undefined
   // Right edge of the button in screen columns: the tooltip may only grow
   // leftwards up to that point, so its width cannot exceed the distance to the
@@ -88,10 +90,18 @@ export function HoverTipView(props: {
       onSizeChange={() => {
         if (hover() && host) setAnchor(host.screenX + host.width)
       }}
-      onMouseOut={() => setHover(false)}
+      onMouseDown={() => {
+        pressed = true
+      }}
+      onMouseOut={() => {
+        setHover(false)
+        pressed = false
+      }}
       onMouseUp={() => {
         setHover(false)
-        if (props.disabled) return
+        const owned = pressed
+        pressed = false
+        if (!owned || props.disabled) return
         props.onPress?.()
       }}
     >

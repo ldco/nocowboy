@@ -63,13 +63,22 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()("@nocowboy/Plugin") {}
 
 // Built-in plugins that are directly imported (not installed from npm)
+/**
+ * Third-party auth plugins live in their own packages and are typed against
+ * their own module shape; at this boundary only the shared runtime contract
+ * matters. One documented assertion per module keeps the list cast-free.
+ */
+function externalPlugin(plugin: unknown): PluginInstance {
+  return plugin as PluginInstance
+}
+
 const INTERNAL_PLUGINS: PluginInstance[] = [
   AuthPlugin,
   //AtomicChatPlugin,
   CodexAuthPlugin,
   CopilotAuthPlugin,
-  GitlabAuthPlugin as unknown as PluginInstance,
-  PoeAuthPlugin as unknown as PluginInstance,
+  externalPlugin(GitlabAuthPlugin),
+  externalPlugin(PoeAuthPlugin),
   CloudflareWorkersAuthPlugin,
   CloudflareAIGatewayAuthPlugin,
   AzureAuthPlugin,
@@ -116,6 +125,17 @@ async function applyPlugin(load: PluginLoader.Loaded, input: PluginInput, hooks:
   }
 }
 
+/**
+ * `PluginInput` declares `$` as always present, but the harness also runs where
+ * Bun is not the runtime and there is no shell to hand out. The local shape says
+ * so; `pluginInput()` below is the single place that assertion crosses back.
+ */
+type PluginInputLocal = Omit<PluginInput, "$"> & { $?: PluginInput["$"] }
+
+function pluginInput(input: PluginInputLocal): PluginInput {
+  return input as PluginInput
+}
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -141,7 +161,7 @@ export const layer = Layer.effect(
           fetch: async (...args) => Server.Default().app.fetch(...args),
         })
         const cfg = yield* config.get()
-        const input: PluginInput = {
+        const input: PluginInputLocal = {
           client,
           project: ctx.project,
           worktree: ctx.worktree,
@@ -154,14 +174,13 @@ export const layer = Layer.effect(
           get serverUrl(): URL {
             return Server.url ?? new URL("http://localhost:4096")
           },
-          // @ts-expect-error
           $: typeof Bun === "undefined" ? undefined : Bun.$,
         }
 
         for (const plugin of flags.disableDefaultPlugins ? [] : INTERNAL_PLUGINS) {
           log.info("loading internal plugin", { name: plugin.name })
           const init = yield* Effect.tryPromise({
-            try: () => plugin(input),
+            try: () => plugin(pluginInput(input)),
             catch: (err) => {
               log.error("failed to load internal plugin", { name: plugin.name, error: err })
             },
@@ -222,7 +241,7 @@ export const layer = Layer.effect(
           // Keep plugin execution sequential so hook registration and execution
           // order remains deterministic across plugin runs.
           yield* Effect.tryPromise({
-            try: () => applyPlugin(load, input, hooks),
+            try: () => applyPlugin(load, pluginInput(input), hooks),
             catch: (err) => {
               const message = errorMessage(err)
               log.error("failed to load plugin", { path: load.spec, error: message })

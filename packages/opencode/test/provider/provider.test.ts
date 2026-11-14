@@ -21,6 +21,18 @@ import { Config } from "@/config/config"
 import { Auth } from "@/auth"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
+/**
+ * A partial models.dev entry.
+ *
+ * These tests exercise `fromModelsDevProvider`, whose whole job is to fill the
+ * defaults a partial catalog entry omits, so the fixture is validated by the
+ * behaviour under test rather than by the schema. One documented boundary
+ * assertion keeps every call site cast-free.
+ */
+function partialProvider(raw: unknown): ModelsDev.Provider {
+  return raw as ModelsDev.Provider
+}
+
 const env = makeRuntime(Env.Service, Env.defaultLayer)
 const originalEnv = new Map<string, string | undefined>()
 
@@ -53,15 +65,15 @@ const mockModelsDevLayer = Layer.succeed(
   ModelsDev.Service.of({
     get: () =>
       Effect.succeed({
-        nocowboy: {
+        nocowboy: partialProvider({
           id: "nocowboy",
           name: "NoCowboy Gateway",
           env: ["NOCOWBOY_API_KEY"],
           models: {
-            "claude-haiku-4-5": { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", release_date: "2026-01-01", attachment: false, reasoning: false, temperature: true, tool_call: true, cost: { input: 0, output: 0 }, limit: { context: 200000, output: 8192 } } as any,
-            "gpt-4o": { id: "gpt-4o", name: "GPT-4o", release_date: "2026-01-01", attachment: false, reasoning: false, temperature: true, tool_call: true, cost: { input: 2.5, output: 10 }, limit: { context: 128000, output: 16384 } } as any,
+            "claude-haiku-4-5": { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", release_date: "2026-01-01", attachment: false, reasoning: false, temperature: true, tool_call: true, cost: { input: 0, output: 0 }, limit: { context: 200000, output: 8192 } },
+            "gpt-4o": { id: "gpt-4o", name: "GPT-4o", release_date: "2026-01-01", attachment: false, reasoning: false, temperature: true, tool_call: true, cost: { input: 2.5, output: 10 }, limit: { context: 128000, output: 16384 } },
           },
-        } as unknown as ModelsDev.Provider,
+        }),
       }),
     refresh: () => Effect.void,
   }),
@@ -2082,7 +2094,7 @@ test("custom model inherits api.url from models.dev provider", async () => {
 })
 
 test("mode cost preserves over-200k pricing from base model", () => {
-  const provider = {
+  const provider = partialProvider({
     id: "openai",
     name: "OpenAI",
     env: [],
@@ -2130,7 +2142,7 @@ test("mode cost preserves over-200k pricing from base model", () => {
         },
       },
     },
-  } as unknown as ModelsDev.Provider
+  })
 
   const model = Provider.fromModelsDevProvider(provider).models["gpt-5.4-fast"]
   expect(model.cost.input).toEqual(5)
@@ -2149,7 +2161,7 @@ test("mode cost preserves over-200k pricing from base model", () => {
 })
 
 test("models.dev normalization fills required response fields", () => {
-  const provider = {
+  const provider = partialProvider({
     id: "gateway",
     name: "Gateway",
     env: [],
@@ -2169,7 +2181,7 @@ test("models.dev normalization fills required response fields", () => {
         },
       },
     },
-  } as unknown as ModelsDev.Provider
+  })
 
   const model = Provider.fromModelsDevProvider(provider).models["gpt-5.4"]
   expect(model.api.url).toBe("")

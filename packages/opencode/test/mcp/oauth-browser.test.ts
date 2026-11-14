@@ -127,7 +127,7 @@ const mcpTest = testEffect(
     Layer.provide(AppFileSystem.defaultLayer),
   ),
 )
-const service = MCP.Service as unknown as Effect.Effect<MCPNS.Interface, never, never>
+const service = MCP.Service
 
 const config = (name: string) => ({
   mcp: {

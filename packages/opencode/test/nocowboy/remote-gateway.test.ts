@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 import { Gateway } from "../../src/nocowboy-sessions/gateway"
@@ -156,7 +157,7 @@ describe("remote enable/status", () => {
       options.onError?.("relay disconnected (code 1006); reconnecting")
       return fakeConnection()
     })
-    globalThis.fetch = mock(async () => new Response(null, { status: 200 })) as unknown as typeof fetch
+    globalThis.fetch = asTestValue<typeof fetch>(mock(async () => new Response(null, { status: 200 })))
 
     await using tmp = await tmpdir()
     await provideInstance({

@@ -35,9 +35,9 @@ export function formatBacklogScope(scope: BacklogImportScope): string {
 }
 
 /**
- * Parse the RPC argument. Anything unrecognized (including the empty string the
- * button sends when no dialog is needed) means "import everything" — the old
- * one-click behaviour must keep working for callers that pass no arguments.
+ * Parse the scope. Anything unrecognized means "import everything"; the RPC
+ * refuses a request without a human approval anyway, so a bare scope string is
+ * only reachable from the CLI (which asks for a confirmation on the terminal).
  */
 export function parseBacklogScope(raw: string | undefined): BacklogImportScope {
   const value = (raw ?? "").trim()
@@ -47,4 +47,28 @@ export function parseBacklogScope(raw: string | undefined): BacklogImportScope {
     if (name) return { kind: "dir", name }
   }
   return BACKLOG_SCOPE_ALL
+}
+
+/**
+ * What the toolbar sends: the chosen scope plus the one-shot approval it minted
+ * when a person confirmed the dialog. Both travel in the single RPC argument,
+ * because `session.command` has no room for a second field.
+ */
+type BacklogImportRequest = { scope: BacklogImportScope; approval: string | undefined }
+
+const APPROVAL_MARKER = "approval:"
+
+export function formatBacklogImportRequest(scope: BacklogImportScope, approval: string): string {
+  return `${formatBacklogScope(scope)} ${APPROVAL_MARKER}${approval}`
+}
+
+export function parseBacklogImportRequest(raw: string | undefined): BacklogImportRequest {
+  const value = (raw ?? "").trim()
+  const marker = value.indexOf(APPROVAL_MARKER)
+  if (marker < 0) return { scope: parseBacklogScope(value), approval: undefined }
+  const approval = value.slice(marker + APPROVAL_MARKER.length).trim()
+  return {
+    scope: parseBacklogScope(value.slice(0, marker)),
+    approval: approval === "" ? undefined : approval,
+  }
 }

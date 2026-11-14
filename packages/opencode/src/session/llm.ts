@@ -522,8 +522,7 @@ const live: Layer.Layer<
           specificationVersion: "v3",
           async transformParams(args) {
             if (args.type === "stream") {
-              // @ts-expect-error
-              args.params.prompt = ProviderTransform.message(args.params.prompt, input.model, options)
+              rewritePrompt(args.params as { prompt: ModelMessage[] }, input.model, options)
             }
             return args.params
           },
@@ -808,6 +807,16 @@ function resolveTools(input: Pick<StreamInput, "tools" | "agent" | "permission" 
 
 // Check if messages contain any tool-call content
 // Used to determine if a dummy tool should be added (GitHub Copilot only; see stream()).
+/**
+ * `transformParams` receives the SDK's own prompt type; the transform works on
+ * `ModelMessage[]` and writes the normalized result back into the same slot.
+ * The two aliases describe one runtime shape, so this function is the single
+ * place where the assignment crosses the alias — no directive is needed.
+ */
+function rewritePrompt(params: { prompt: ModelMessage[] }, model: Provider.Model, options: Record<string, unknown>): void {
+  params.prompt = ProviderTransform.message(params.prompt, model, options)
+}
+
 export function hasToolCalls(messages: ModelMessage[]): boolean {
   for (const msg of messages) {
     if (!Array.isArray(msg.content)) continue

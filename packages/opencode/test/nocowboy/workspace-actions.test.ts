@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test"
 import {
-  autoBacklogScope,
   backlogGroupDirectories,
   backlogImportChoices,
   buildBacklogListing,
@@ -143,17 +142,6 @@ describe("backlog import listing and choices", () => {
       { kind: "dir", name: "1.12.0", files: 1 },
       { kind: "dir", name: "1.13.0", files: 1 },
     ])
-  })
-
-  it("skips the dialog when there is exactly one importable unit", () => {
-    expect(autoBacklogScope({ files: ["loose.md"], directories: [] })).toEqual({ kind: "files" })
-    expect(autoBacklogScope({ files: [], directories: [{ name: "1.12.0", files: ["a.md"] }] })).toEqual({
-      kind: "dir",
-      name: "1.12.0",
-    })
-    expect(
-      autoBacklogScope({ files: ["loose.md"], directories: [{ name: "1.12.0", files: ["a.md"] }] }),
-    ).toBeUndefined()
   })
 
   it("maps dialog choices to the scope the server parses", () => {

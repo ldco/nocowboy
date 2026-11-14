@@ -93,6 +93,28 @@ describe("self re-exports", () => {
     expect(result.selfReexports.files).toEqual(["src/bus/index.ts"])
   })
 
+  test("prose containing the word import is not a self-import", async () => {
+    // 2026-11-14: a message string in session/prompt.ts read "the import
+    // control in the toolbar…" and the file ends with `export * as SessionPrompt
+    // from "./prompt"`. With no semicolons between them the scan glued the prose
+    // to that specifier and reported a confirmed self-import of a file that only
+    // follows the namespace convention.
+    const root = project({
+      "src/note.ts": [
+        'export const message = "the import control in the toolbar and chooses a unit."',
+        'export * as Note from "./note"',
+      ].join("\n"),
+    })
+
+    const result = await runGraphAudit(root)
+    const findings = findingsFor(result, GRAPH_RULE_IDS.selfReexports)
+
+    expect(findings.filter((finding) => finding.severity === "error")).toEqual([])
+    expect(findings).toHaveLength(1)
+    expect(findings[0]!.severity).toBe("info")
+    expect(result.selfReexports.files).toEqual(["src/note.ts"])
+  })
+
   test("a plain self-import is a confirmed defect, not a namespace re-export", async () => {
     const root = project({
       "src/loop.ts": 'import { loop } from "./loop"\nexport function loop() {\n  return loop()\n}\n',

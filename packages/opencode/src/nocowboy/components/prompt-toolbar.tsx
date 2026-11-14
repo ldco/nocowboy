@@ -9,8 +9,8 @@ import { useLocal } from "@tui/context/local"
 import { useDialog } from "@tui/ui/dialog"
 import { p } from "@tui/context/i18n"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row"
-import { autoBacklogScope } from "./workspace-actions"
-import { formatBacklogScope } from "@/nocowboy/roadmap/backlog-scope"
+import { formatBacklogImportRequest } from "@/nocowboy/roadmap/backlog-scope"
+import { issueBacklogImportApproval } from "@/nocowboy/roadmap/backlog-import-guard"
 import { openBacklogImportDialog } from "./dialog-backlog-import"
 import { cancelRun, isRunActive, resumeCommand, stopCommand } from "./run-control"
 import { IconButton } from "./icon-button"
@@ -258,8 +258,11 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
     })
 
   /**
-   * Ask what to import before launching. A single importable unit skips the
-   * dialog; dismissing it returns `undefined`, which cancels the launch.
+   * Ask what to import before launching — always. There is no "one unit, so
+   * skip the dialog" shortcut: the answer to "what will move out of a human
+   * inbox" must be a person's choice, and the approval minted here is what the
+   * server accepts. A missing listing cancels instead of falling back to
+   * "import everything"; dismissing returns `undefined`, which cancels.
    */
   const prepareImport = async (): Promise<string | undefined> => {
     let listing = backlog()
@@ -267,10 +270,7 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       await refresh()
       listing = backlog()
     }
-    if (!listing) return formatBacklogScope({ kind: "all" })
-
-    const automatic = autoBacklogScope(listing)
-    if (automatic) return formatBacklogScope(automatic)
+    if (!listing) return undefined
 
     return new Promise<string | undefined>((resolve) => {
       let settled = false
@@ -282,7 +282,7 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       openBacklogImportDialog({
         dialog,
         listing: listing!,
-        onSelect: (scope) => finish(formatBacklogScope(scope)),
+        onSelect: (scope) => finish(formatBacklogImportRequest(scope, issueBacklogImportApproval())),
         onDismiss: () => finish(undefined),
       })
     })

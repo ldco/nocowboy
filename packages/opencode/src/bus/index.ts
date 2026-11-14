@@ -29,7 +29,13 @@ type Payload<D extends BusEvent.Definition = BusEvent.Definition> = {
 
 type State = {
   wildcard: PubSub.PubSub<Payload>
-  typed: Map<string, PubSub.PubSub<Payload>>
+  /**
+   * Type-erased on purpose: the map key IS the event definition's `type`, so
+   * the channel's payload is narrowed by construction when it is read back.
+   * Declaring the erased channel instead of casting at every read removes the
+   * double assertion the old code needed.
+   */
+  typed: Map<string, PubSub.PubSub<any>>
 }
 
 export interface Interface {
@@ -55,7 +61,7 @@ export const layer = Layer.effect(
     const state = yield* InstanceState.make<State>(
       Effect.fn("Bus.state")(function* (ctx) {
         const wildcard = yield* PubSub.unbounded<Payload>()
-        const typed = new Map<string, PubSub.PubSub<Payload>>()
+        const typed = new Map<string, PubSub.PubSub<any>>()
 
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
@@ -83,7 +89,7 @@ export const layer = Layer.effect(
           ps = yield* PubSub.unbounded<Payload>()
           state.typed.set(def.type, ps)
         }
-        return ps as unknown as PubSub.PubSub<Payload<D>>
+        return ps
       })
     }
 

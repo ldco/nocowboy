@@ -9,10 +9,10 @@ import { backlogImportChoices, choiceScope, type BacklogListing } from "./worksp
  *
  * The inbox may hold loose idea files and several release folders
  * (`docs/backlog/1.12.0/`). Importing "everything" for a human who only meant
- * one release silently plans the wrong work, so the button opens this menu and
- * the chosen scope is passed to the server. When the inbox has a single
- * importable unit there is nothing to ask; `autoBacklogScope` lets the caller
- * skip this dialog.
+ * one release silently plans the wrong work, so the button always opens this
+ * menu and the chosen scope is passed to the server together with the approval
+ * this dialog mints. A listing with nothing importable is a dismissal, never an
+ * implicit "all".
  */
 export function openBacklogImportDialog(input: {
   dialog: DialogContext
@@ -23,7 +23,9 @@ export function openBacklogImportDialog(input: {
 }): void {
   const choices = backlogImportChoices(input.listing)
   if (choices.length === 0) {
-    input.onSelect({ kind: "all" })
+    // Nothing to import: this must not silently become "import everything" —
+    // the listing could be stale, and a human never chose "all".
+    input.onDismiss?.()
     return
   }
 

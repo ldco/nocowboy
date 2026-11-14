@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test"
-import { formatBacklogScope, isReleaseFolderName, parseBacklogScope } from "@/nocowboy/roadmap/backlog-scope"
+import {
+  formatBacklogImportRequest,
+  formatBacklogScope,
+  isReleaseFolderName,
+  parseBacklogImportRequest,
+  parseBacklogScope,
+} from "@/nocowboy/roadmap/backlog-scope"
 
 describe("backlog import scope", () => {
   it("round-trips every scope through the RPC argument", () => {
@@ -17,6 +23,28 @@ describe("backlog import scope", () => {
     expect(parseBacklogScope("")).toEqual({ kind: "all" })
     expect(parseBacklogScope("whatever")).toEqual({ kind: "all" })
     expect(parseBacklogScope("dir:")).toEqual({ kind: "all" })
+  })
+
+  it("round-trips the scope together with its human approval", () => {
+    const token = "a".repeat(64)
+    expect(parseBacklogImportRequest(formatBacklogImportRequest({ kind: "all" }, token))).toEqual({
+      scope: { kind: "all" },
+      approval: token,
+    })
+    expect(parseBacklogImportRequest(formatBacklogImportRequest({ kind: "dir", name: "4.7.0" }, token))).toEqual({
+      scope: { kind: "dir", name: "4.7.0" },
+      approval: token,
+    })
+  })
+
+  it("never invents an approval the caller did not send", () => {
+    expect(parseBacklogImportRequest(undefined).approval).toBeUndefined()
+    expect(parseBacklogImportRequest("all").approval).toBeUndefined()
+    expect(parseBacklogImportRequest("all approval:").approval).toBeUndefined()
+    expect(parseBacklogImportRequest("approval:deadbeef")).toEqual({
+      scope: { kind: "all" },
+      approval: "deadbeef",
+    })
   })
 
   it("recognizes only version folders as releases", () => {

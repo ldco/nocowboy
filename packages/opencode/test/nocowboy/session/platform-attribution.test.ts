@@ -8,6 +8,7 @@ import { NoCowboySession } from "../../../src/nocowboy/session"
 import { provideTestInstance } from "../../fixture/fixture"
 import { MessageV2 } from "../../../src/session/message-v2"
 import { MessageID, PartID, type SessionID } from "../../../src/session/schema"
+import { ProviderID, ModelID } from "../../../src/provider/schema"
 
 const projectRoot = path.join(__dirname, "../../..")
 void Log.init({ print: false })
@@ -83,10 +84,10 @@ describe("step-finish token propagation via Bus event", () => {
             role: "user",
             time: { created: Date.now() },
             agent: "user",
-            model: { providerID: "test", modelID: "test" },
+            model: { providerID: ProviderID.make("test"), modelID: ModelID.make("test") },
             tools: {},
             mode: "",
-          } as unknown as MessageV2.Info)
+          })
 
           let received: MessageV2.Part | undefined
           const unsub = Bus.subscribe(MessageV2.Event.PartUpdated, (event) => {

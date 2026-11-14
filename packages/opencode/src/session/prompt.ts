@@ -8,7 +8,8 @@ import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
 import { commitBacklogImport, formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
-import { parseBacklogScope } from "@/nocowboy/roadmap/backlog-scope"
+import { parseBacklogImportRequest } from "@/nocowboy/roadmap/backlog-scope"
+import { consumeBacklogImportApproval } from "@/nocowboy/roadmap/backlog-import-guard"
 import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_change - one-click commit clean
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
@@ -4892,6 +4893,22 @@ export const layer = Layer.effect(
         })
       }
       if (input.command === "workspace.import-backlog") {
+        // Human intent first, before any filesystem read: the token is minted by
+        // the toolbar dialog and lives in this process's memory. An agent (or an
+        // SDK caller) can send this command, but cannot mint the approval, so the
+        // request is refused and the trunk stays untouched.
+        const request = parseBacklogImportRequest(input.arguments)
+        if (!consumeBacklogImportApproval(request.approval)) {
+          return yield* emitLocalMessage({
+            sessionID: input.sessionID,
+            messageID: input.messageID,
+            agent: "auto",
+            text: [
+              "Backlog ingestion rejected: no human approval for this import.",
+              "docs/backlog/ is a human inbox — it moves into docs/roadmap.json only when a person confirms the import control in the toolbar and chooses a unit.",
+            ].join("\n"),
+          })
+        }
         const lease = WorkspaceLease.peek(roadmapRoot)
         if (lease.held && !WorkspaceLease.heldByThisProcess(roadmapRoot)) {
           const owner = lease.owner
@@ -4914,8 +4931,8 @@ export const layer = Layer.effect(
         // anything to the model: read the human backlog, append planned
         // features to docs/roadmap.json, and answer with a deterministic summary.
         // The toolbar menu asks which unit to import (all / root files / one
-        // release folder); no argument keeps the old "import everything" path.
-        const result = importBacklog(roadmapRoot, parseBacklogScope(input.arguments))
+        // release folder) — there is no "import everything by default" path.
+        const result = importBacklog(roadmapRoot, request.scope)
         const text = [formatImportResult(result)]
         if (result.ok && result.added > 0) {
           const regenerated = regenerateRoadmapDocs(roadmapRoot)

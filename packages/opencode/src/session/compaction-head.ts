@@ -23,7 +23,7 @@ import type { MessageV2 } from "./message-v2"
 
 export function projectPart(part: MessageV2.Part): MessageV2.Part {
   if (part.type !== "tool") return { ...part }
-  const state = { ...part.state } as unknown as Record<string, unknown>
+  const state: Record<string, unknown> = { ...part.state }
   const input = state.input
   if (input && typeof input === "object" && !Array.isArray(input)) state.input = { ...(input as Record<string, unknown>) }
   const metadata = state.metadata

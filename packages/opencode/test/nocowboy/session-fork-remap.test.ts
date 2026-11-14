@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test"
+import { asTestValue } from "../fixture/typed"
 import { Effect } from "effect"
 
 // Restore any module mocks before importing the SDK client.
@@ -170,7 +171,7 @@ describe("Session.fork task detachment", () => {
           const client = createNocowboyClient({
             baseUrl: "http://localhost",
             directory: tmp.path,
-            fetch: ((request: Request) => Server.Default().app.fetch(request)) as unknown as typeof fetch,
+            fetch: asTestValue<typeof fetch>((request: Request) => Server.Default().app.fetch(request)),
           })
           const { data: forked } = await client.session.fork(
             { sessionID: parent.id, directory: tmp.path },

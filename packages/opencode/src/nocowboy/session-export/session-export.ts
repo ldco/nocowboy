@@ -73,7 +73,7 @@ export const init = (opts: {
     shared = next
     spawn(url)
   } catch (err) {
-    const current = worker as unknown as Worker | undefined
+    const current = worker
     if (current) current.terminate()
     worker = undefined
     for (const item of instances.values()) {
