@@ -31,7 +31,7 @@ export type GitRunner = (args: readonly string[], cwd: string) => GitResult
 
 /** Default runner: no shell, stderr ignored, a failure is not fatal. */
 export const defaultGitRunner: GitRunner = (args, cwd) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "ignore" })
+  const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd, stdout: "pipe", stderr: "ignore" })
   if (result.exitCode !== 0) return { ok: false, output: "" }
   return { ok: true, output: new TextDecoder().decode(result.stdout) }
 }

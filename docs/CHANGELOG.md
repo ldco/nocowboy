@@ -1687,3 +1687,9 @@ _No roadmap items in this release._
 _No roadmap items in this release._
 
 ---
+
+## v1.27.7 — Harness: работающий инструмент больше не считается зависшим — heartbeat ограничен deadline инструмента, вердикт ревьюера ставится в очередь и мержится на границе хода (с cross-item batch-review), watchdog-отмена списывает попытку (ADR-027); синхронные дочерние процессы (spawnSync/execSync/execFileSync) ограничены timeout + SIGKILL, класс закрыт правилом sync-child-unbounded
+
+_No roadmap items in this release._
+
+---

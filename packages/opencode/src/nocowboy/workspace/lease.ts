@@ -127,7 +127,7 @@ const commonDirs = new Map<string, string | undefined>()
 function gitRaw(root: string, args: string[]): string | undefined {
   // Bun.spawnSync is the allowed sync process seam here: the gate is called
   // from a synchronous tool wrapper and must not become async just to read HEAD.
-  const result = Bun.spawnSync(["git", "-C", root, ...args], {
+  const result = Bun.spawnSync(["git", "-C", root, ...args], { killSignal: "SIGKILL",
     stdout: "pipe",
     stderr: "pipe",
     timeout: 10_000,

@@ -473,7 +473,7 @@ export function takeMergeEvents(root: string): MergeEvent[] {
 /** The trunk HEAD, used to report the commit a merge landed. */
 function trunkHead(root: string): string | undefined {
   try {
-    const result = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" })
+    const result = Bun.spawnSync(["git", "rev-parse", "HEAD"], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "pipe", stderr: "pipe" })
     if (result.exitCode !== 0) return undefined
     return new TextDecoder().decode(result.stdout).trim() || undefined
   } catch {

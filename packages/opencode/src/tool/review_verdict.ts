@@ -104,7 +104,7 @@ interface CommandResult {
 
 function git(directory: string, args: string[]): CommandResult {
   try {
-    const result = Bun.spawnSync(["git", ...args], { cwd: directory, stdout: "pipe", stderr: "pipe" })
+    const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd: directory, stdout: "pipe", stderr: "pipe" })
     return {
       ok: result.exitCode === 0,
       out: new TextDecoder().decode(result.exitCode === 0 ? result.stdout : result.stderr).trim(),

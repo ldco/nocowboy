@@ -310,6 +310,10 @@
       "description": "Harness: фича без runnable verify больше не получает слот — импортёр выводит verify из тикета, verify-stop даёт одну эскалацию без ретрая, добавлен human-triggered `roadmap backfill-verify` (ADR-025); per-item pipeline активируется конфигом `roadmap.pipeline` вместо содержимого чужой карты, drift стал детерминированным stop, health-гейт до claim (ADR-026)"
     },
     {
+      "tag": "v1.27.7",
+      "description": "Harness: работающий инструмент больше не считается зависшим — heartbeat ограничен deadline инструмента, вердикт ревьюера ставится в очередь и мержится на границе хода (с cross-item batch-review), watchdog-отмена списывает попытку (ADR-027); синхронные дочерние процессы (spawnSync/execSync/execFileSync) ограничены timeout + SIGKILL, класс закрыт правилом sync-child-unbounded"
+    },
+    {
       "tag": "v1.28.0"
     },
     {

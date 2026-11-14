@@ -45,7 +45,7 @@ function argvOf(command: string): string[] {
 }
 
 function runGenerator(root: string, argv: string[]): string | undefined {
-  const run = Bun.spawnSync(argv, {
+  const run = Bun.spawnSync(argv, { killSignal: "SIGKILL",
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",

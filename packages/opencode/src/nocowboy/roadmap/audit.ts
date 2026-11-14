@@ -249,7 +249,7 @@ export function tail(text: string, lines: number): string {
 
 /** True when `sha` is an ancestor of the repo's HEAD (i.e. its code is in the trunk). */
 function commitInTrunk(root: string, sha: string): boolean {
-  const result = Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, "HEAD"], {
+  const result = Bun.spawnSync(["git", "merge-base", "--is-ancestor", sha, "HEAD"], { killSignal: "SIGKILL", timeout: 60_000,
     cwd: root,
     stdout: "ignore",
     stderr: "ignore",
@@ -258,7 +258,7 @@ function commitInTrunk(root: string, sha: string): boolean {
 }
 
 export function head(root: string): string {
-  const result = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root, stdout: "pipe", stderr: "pipe" })
+  const result = Bun.spawnSync(["git", "rev-parse", "HEAD"], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "pipe", stderr: "pipe" })
   return result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : ""
 }
 
@@ -1177,7 +1177,7 @@ function commitReviewMetadata(
   root: string,
   message: string,
 ): { ok: boolean; committed: boolean; error?: string; warning?: string } {
-  const inside = Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], {
+  const inside = Bun.spawnSync(["git", "rev-parse", "--is-inside-work-tree"], { killSignal: "SIGKILL", timeout: 60_000,
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",
@@ -1195,13 +1195,13 @@ function commitReviewMetadata(
     ...(existsSync(path.join(root, "docs", "BACKLOG.md")) ? ["docs/BACKLOG.md"] : []),
     ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
   ]
-  const add = Bun.spawnSync(["git", "add", "--", ...paths], { cwd: root, stdout: "pipe", stderr: "pipe" })
+  const add = Bun.spawnSync(["git", "add", "--", ...paths], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "pipe", stderr: "pipe" })
   if (add.exitCode !== 0) {
     return { ok: false, committed: false, error: new TextDecoder().decode(add.stderr).trim() || "git add failed" }
   }
-  const staged = Bun.spawnSync(["git", "diff", "--cached", "--quiet"], { cwd: root, stdout: "pipe", stderr: "pipe" })
+  const staged = Bun.spawnSync(["git", "diff", "--cached", "--quiet"], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "pipe", stderr: "pipe" })
   if (staged.exitCode === 0) return { ok: true, committed: false, ...(warning ? { warning } : {}) }
-  const commit = Bun.spawnSync(["git", "commit", "--no-verify", "-m", message], {
+  const commit = Bun.spawnSync(["git", "commit", "--no-verify", "-m", message], { killSignal: "SIGKILL", timeout: 60_000,
     cwd: root,
     stdout: "pipe",
     stderr: "pipe",

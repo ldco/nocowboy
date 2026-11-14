@@ -116,7 +116,7 @@ function normalizeAll(values: readonly string[]): string[] {
 }
 
 function gitOutput(root: string, args: readonly string[]): string[] {
-  const result = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "ignore" })
+  const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "pipe", stderr: "ignore" })
   if (result.exitCode !== 0) return []
   return result.stdout
     .toString()

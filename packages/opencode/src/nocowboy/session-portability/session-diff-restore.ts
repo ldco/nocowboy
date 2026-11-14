@@ -57,7 +57,7 @@ function apply(dir: string, diff: Diff) {
   try {
     const text = diff.patch.endsWith("\n") ? diff.patch : diff.patch + "\n"
     fs.writeFileSync(file, text)
-    const proc = Bun.spawnSync(["git", "apply", "--3way", "--whitespace=nowarn", file], {
+    const proc = Bun.spawnSync(["git", "apply", "--3way", "--whitespace=nowarn", file], { killSignal: "SIGKILL", timeout: 60_000,
       cwd: dir,
       stdout: "pipe",
       stderr: "pipe",

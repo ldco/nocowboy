@@ -24,6 +24,8 @@ PM4 2026-11-14 wedged ~6 h on `db-03-transaction-gaps`: `stage:"merging"` from 1
 
 **D3. A watchdog trip is a real failed attempt.** `parentAbortExempts(parentAborted, watchdogTripped)` returns `parentAborted && !watchdogTripped`; the task finalizers use it. After `MAX_TASK_ATTEMPTS` trips the record is `interrupted/3`, `resumeDecision` returns `"exhausted"`, and the harness stops re-dispatching — which closes the turn and lets `poolBatch` refill the free slots.
 
+**D4. Synchronous child processes are bounded.** A `spawnSync` blocks the whole event loop, so `ToolDeadline` and the stall watchdog cannot fire while it runs — the one hole D1–D3 cannot cover. Every synchronous child call (`Bun.spawnSync`/`spawnSync`/`execSync`/`execFileSync`) in `packages/opencode/src` now passes `timeout` (60 s default; agent-loop sites stay below the 180 s stall window so one block can never fake a stall) **and** `killSignal: "SIGKILL"`. The audit stack-profile gate runner keeps its 20 min budget: it runs in the separate audit process, not on the agent event loop. `timeout` alone is not a bound: the default kill is SIGTERM, and a child that traps it runs to completion (verified on Bun 1.3.14: `trap '' TERM; sleep 5` with `timeout: 400` returned at 5003 ms; with `killSignal: "SIGKILL"` at 401 ms). A new AST rule `sync-child-unbounded` (quality ratchet, baseline 0) fails the pre-commit gate on any raw sync spawn without both properties, so the class cannot regress.
+
 ## Consequences
 
 - A legitimately long tool (merge verify, long build/test) no longer cancels its subagent; the tool's own deadline remains the runaway bound.
@@ -38,8 +40,12 @@ PM4 2026-11-14 wedged ~6 h on `db-03-transaction-gaps`: `stage:"merging"` from 1
 3. `applyVerdict(APPROVED, drain:false)` enqueues and leaves the trunk untouched; a following drain merges exactly the reviewed tree.
 4. Three watchdog trips record `interrupted/3`, `resumeDecision` returns `"exhausted"`, and no fresh dispatch happens.
 5. `bun run typecheck` clean; touched suites green.
+6. No `Bun.spawnSync`/`spawnSync` in `packages/opencode/src` lacks `timeout` or `killSignal`: the `sync-child-unbounded` rule reports 0 and the quality ratchet passes.
+7. A child that traps SIGTERM is killed by the configured bound (runtime contract test), and the rule flags an unbounded call on a fixture.
 
 ## Verification
 
 - `bun run test test/nocowboy/session/watchdog.test.ts test/nocowboy/session/activity.test.ts test/nocowboy/worker-session.test.ts test/nocowboy/auto-merge-on-pass.test.ts test/nocowboy/roadmap-merge-queue.test.ts test/nocowboy/review-verdict-store.test.ts test/tool/task.test.ts test/tool/task-watchdog.test.ts`
 - `bun run typecheck` (packages/opencode)
+- `bun scripts/quality-ratchet.ts` (includes `sync-child-unbounded: 0`)
+- `bun run test test/nocowboy/session/sync-spawn.test.ts`

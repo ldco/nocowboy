@@ -41,7 +41,7 @@ let sourceCache: { sha: string; startedAt: string } | undefined
 
 function gitSha(): string {
   if (sourceCache) return sourceCache.sha
-  const result = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], {
+  const result = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { killSignal: "SIGKILL", timeout: 60_000,
     cwd: process.cwd(),
     stdout: "pipe",
     stderr: "pipe",
@@ -202,7 +202,7 @@ export function compareVersion(left: string, right: string): number {
 function isAncestor(ancestor: string, descendant: string, cwd: string): boolean | undefined {
   const hex = /^[0-9a-f]{7,40}$/
   if (!hex.test(ancestor) || !hex.test(descendant)) return undefined
-  const result = Bun.spawnSync(["git", "merge-base", "--is-ancestor", ancestor, descendant], {
+  const result = Bun.spawnSync(["git", "merge-base", "--is-ancestor", ancestor, descendant], { killSignal: "SIGKILL",
     cwd,
     stdout: "pipe",
     stderr: "pipe",

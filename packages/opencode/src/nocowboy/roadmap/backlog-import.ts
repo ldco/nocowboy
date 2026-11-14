@@ -443,7 +443,7 @@ export function formatImportResult(result: ImportResult): string {
  * changes. Outside git, or with nothing staged, this is a silent no-op.
  */
 export function commitBacklogImport(root: string, sources: string[] = []): { committed: boolean; error?: string } {
-  const inGit = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root, encoding: "utf-8" })
+  const inGit = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, encoding: "utf-8" })
   if (inGit.status !== 0) return { committed: false }
 
   // Only the harness's own paths. The inbox itself is never staged wholesale:
@@ -455,15 +455,15 @@ export function commitBacklogImport(root: string, sources: string[] = []): { com
     "docs/ROADMAP.md",
     "docs/CHANGELOG.md",
   ].filter((rel) => existsSync(path.join(root, rel)))
-  spawnSync("git", ["add", "-A", "--", ...paths], { cwd: root, encoding: "utf-8" })
+  spawnSync("git", ["add", "-A", "--", ...paths], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, encoding: "utf-8" })
   // Best effort: an imported file that was tracked in git leaves a deletion at
   // its inbox path; untracked files simply fail this and have nothing to stage.
-  for (const source of sources) spawnSync("git", ["add", "-A", "--", source], { cwd: root, encoding: "utf-8" })
+  for (const source of sources) spawnSync("git", ["add", "-A", "--", source], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, encoding: "utf-8" })
 
-  const staged = spawnSync("git", ["diff", "--cached", "--quiet"], { cwd: root })
+  const staged = spawnSync("git", ["diff", "--cached", "--quiet"], { killSignal: "SIGKILL", timeout: 60_000, cwd: root })
   if (staged.status === 0) return { committed: false }
 
-  const commit = spawnSync("git", ["commit", "--no-verify", "-m", "docs(roadmap): import backlog items"], {
+  const commit = spawnSync("git", ["commit", "--no-verify", "-m", "docs(roadmap): import backlog items"], { killSignal: "SIGKILL", timeout: 60_000,
     cwd: root,
     encoding: "utf-8",
   })
@@ -479,7 +479,7 @@ export function commitBacklogImport(root: string, sources: string[] = []): { com
 export function regenerateRoadmapDocs(root: string): { ok: boolean; skipped: boolean; error?: string } {
   const script = path.join(root, "scripts", "generate-docs.ts")
   if (!existsSync(script)) return { ok: true, skipped: true }
-  const result = spawnSync("bun", ["run", script], { cwd: root, encoding: "utf-8", timeout: 60_000 })
+  const result = spawnSync("bun", ["run", script], { killSignal: "SIGKILL", cwd: root, encoding: "utf-8", timeout: 60_000 })
   if (result.status === 0) return { ok: true, skipped: false }
   return {
     ok: false,

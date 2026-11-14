@@ -927,7 +927,7 @@ function decode(output: Uint8Array | string | null | undefined): string {
 /** Production runner: the repository's own command, bounded by a timeout. */
 const spawnGateRunner: GateRunner = ({ command, cwd }) => {
   try {
-    const result = Bun.spawnSync({
+    const result = Bun.spawnSync({ killSignal: "SIGKILL",
       cmd: [...command],
       cwd,
       stdout: "pipe",

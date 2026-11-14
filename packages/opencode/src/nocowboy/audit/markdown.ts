@@ -12,7 +12,7 @@ export type GitText = (args: readonly string[], cwd: string) => string | undefin
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export function defaultGitText(args: readonly string[], cwd: string): string | undefined {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "ignore" })
+  const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd, stdout: "pipe", stderr: "ignore" })
   if (result.exitCode !== 0) return undefined
   const text = new TextDecoder().decode(result.stdout).trim()
   return text === "" ? undefined : text

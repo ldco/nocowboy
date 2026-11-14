@@ -331,7 +331,7 @@ export const RunCommand = effectCmd({
           ? args.branch
           : `task/${rawMessage.slice(0, 40).replace(/[^a-zA-Z0-9_\/-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || Date.now()}`
         try {
-          const result = Bun.spawnSync(["git", "checkout", "-b", branchName], {
+          const result = Bun.spawnSync(["git", "checkout", "-b", branchName], { killSignal: "SIGKILL", timeout: 60_000,
             cwd: directory ?? root,
           })
           if (result.exitCode === 0) {

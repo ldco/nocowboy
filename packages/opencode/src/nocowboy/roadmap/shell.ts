@@ -47,6 +47,7 @@ export function runShellCommand(cmd: string, cwd: string): ShellResult {
           encoding: "utf-8",
           stdio: ["ignore", "pipe", "pipe"],
           timeout: SHELL_TIMEOUT_MS,
+          killSignal: "SIGKILL",
           maxBuffer: MAX_BUFFER,
         })
       : execFileSync(cmd, {
@@ -54,6 +55,7 @@ export function runShellCommand(cmd: string, cwd: string): ShellResult {
           encoding: "utf-8",
           stdio: ["ignore", "pipe", "pipe"],
           timeout: SHELL_TIMEOUT_MS,
+          killSignal: "SIGKILL",
           maxBuffer: MAX_BUFFER,
           shell: true,
         })

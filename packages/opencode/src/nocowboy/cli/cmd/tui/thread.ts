@@ -54,6 +54,7 @@ async function start(input: TuiInput) {
           encoding: "utf-8",
           stdio: ["ignore", "pipe", "ignore"],
           timeout: 5000,
+          killSignal: "SIGKILL",
         }).trim()
         return root.length > 0 ? root : process.cwd()
       } catch {
@@ -66,7 +67,7 @@ async function start(input: TuiInput) {
       // auto-init — but must NOT bail out of start(), or the TUI never launches.
       const inGitRepo = (() => {
         try {
-          execSync("git rev-parse --is-inside-work-tree", { stdio: "ignore", timeout: 5000 })
+          execSync("git rev-parse --is-inside-work-tree", { stdio: "ignore", timeout: 5000, killSignal: "SIGKILL" })
           return true
         } catch {
           return false

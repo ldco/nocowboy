@@ -13,7 +13,7 @@ interface DockerProbe {
 /** Run `docker info` with a short deadline. Never throws. */
 export function probeDocker(timeoutMs = 3_000): DockerProbe {
   try {
-    const result = Bun.spawnSync({
+    const result = Bun.spawnSync({ killSignal: "SIGKILL",
       cmd: ["docker", "info"],
       stdout: "ignore",
       stderr: "pipe",

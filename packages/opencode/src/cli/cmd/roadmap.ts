@@ -52,6 +52,7 @@ function detectProjectRoot(): string {
     const gitRoot = execSync("git rev-parse --show-toplevel", {
       encoding: "utf-8",
       timeout: 5000,
+      killSignal: "SIGKILL",
       // Suppress git's stderr: outside a repo this prints a scary "fatal: not a
       // git repository" even though we handle the failure. NoCowboy works fine
       // outside git — don't leak that message to the user's terminal.
@@ -116,7 +117,7 @@ function resolvePath(ref: string): string {
 
 function runCmd(cmd: string, cwd?: string, timeoutMs = 120_000): { ok: boolean; out: string } {
   try {
-    const out = execSync(cmd, { cwd: cwd ?? PROJECT_ROOT, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs })
+    const out = execSync(cmd, { cwd: cwd ?? PROJECT_ROOT, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs, killSignal: "SIGKILL" })
     return { ok: true, out: out.trim() }
   } catch (e: any) {
     // `??` must not be used on stderr: an aborted execSync reports an empty
@@ -127,7 +128,7 @@ function runCmd(cmd: string, cwd?: string, timeoutMs = 120_000): { ok: boolean; 
 
 function runSpawn(bin: string, args: string[], cwd?: string): { ok: boolean; out: string } {
   try {
-    const result = spawnSync(bin, args, { cwd: cwd ?? PROJECT_ROOT, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000, maxBuffer: 1024 * 1024 })
+    const result = spawnSync(bin, args, { killSignal: "SIGKILL", cwd: cwd ?? PROJECT_ROOT, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000, maxBuffer: 1024 * 1024 })
     return result.status === 0 ? { ok: true, out: (result.stdout ?? "").trim() } : { ok: false, out: (result.stderr ?? "").trim() || `exit code ${result.status}` }
   } catch (e: any) {
     return { ok: false, out: e.message ?? String(e) }
@@ -479,7 +480,7 @@ function verifyRoadmap(opts: { all?: boolean; changed?: string } = {}): number {
 
 /** True when `sha` is already in the trunk (`git merge-base --is-ancestor`). */
 function isAncestor(root: string, sha: string): boolean {
-  const result = spawnSync("git", ["merge-base", "--is-ancestor", sha, "HEAD"], { cwd: root, stdio: "ignore" })
+  const result = spawnSync("git", ["merge-base", "--is-ancestor", sha, "HEAD"], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdio: "ignore" })
   return result.status === 0
 }
 

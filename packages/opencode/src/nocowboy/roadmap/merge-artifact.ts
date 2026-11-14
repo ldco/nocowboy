@@ -606,7 +606,7 @@ export function readMergeArtifact(root: string, id: string): ReadResult {
 
 function gitOutput(root: string, args: string[]): string | undefined {
   try {
-    const result = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" })
+    const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "pipe", stderr: "pipe" })
     return result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : undefined
   } catch {
     return undefined
@@ -615,7 +615,7 @@ function gitOutput(root: string, args: string[]): string | undefined {
 
 function gitOk(root: string, args: string[]): boolean {
   try {
-    return Bun.spawnSync(["git", ...args], { cwd: root, stdout: "ignore", stderr: "ignore" }).exitCode === 0
+    return Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd: root, stdout: "ignore", stderr: "ignore" }).exitCode === 0
   } catch {
     return false
   }
@@ -632,7 +632,7 @@ export function worktreeTree(directory: string): { ok: true; tree: string } | { 
   const env = { ...process.env, GIT_INDEX_FILE: indexFile }
   const run = (args: string[]) => {
     try {
-      const result = Bun.spawnSync(["git", ...args], { cwd: directory, env, stdout: "pipe", stderr: "pipe" })
+      const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd: directory, env, stdout: "pipe", stderr: "pipe" })
       return {
         ok: result.exitCode === 0,
         out: new TextDecoder().decode(result.exitCode === 0 ? result.stdout : result.stderr).trim(),

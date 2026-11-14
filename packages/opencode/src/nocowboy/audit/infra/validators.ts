@@ -67,7 +67,7 @@ export function probeValidators(
     ((binary: string, args: readonly string[], cwd: string) => {
       let result
       try {
-        result = Bun.spawnSync({ cmd: [binary, ...args], cwd, timeout: 30_000, stdout: "pipe", stderr: "pipe", windowsHide: true })
+        result = Bun.spawnSync({ killSignal: "SIGKILL", cmd: [binary, ...args], cwd, timeout: 30_000, stdout: "pipe", stderr: "pipe", windowsHide: true })
       } catch {
         // A binary that disappeared after the `which` probe cannot be validated.
         return undefined

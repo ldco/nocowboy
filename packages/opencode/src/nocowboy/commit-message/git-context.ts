@@ -147,7 +147,7 @@ export function isLockFile(filepath: string): boolean {
 }
 
 export function git(args: string[], cwd: string): string {
-  const result = Bun.spawnSync(["git", ...args], {
+  const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000,
     cwd,
     stdout: "pipe",
     stderr: "pipe",

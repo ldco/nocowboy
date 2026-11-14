@@ -19,7 +19,7 @@ export interface TrackedTree {
 
 /** `undefined` outside a git work tree (tests on temp directories use `existsSync`). */
 export function readTrackedTree(root: string): TrackedTree | undefined {
-  const result = Bun.spawnSync(["git", "-C", root, "ls-files", "-z"], {
+  const result = Bun.spawnSync(["git", "-C", root, "ls-files", "-z"], { killSignal: "SIGKILL", timeout: 60_000,
     stdout: "pipe",
     stderr: "ignore",
   })

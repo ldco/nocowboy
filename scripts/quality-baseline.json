@@ -8,5 +8,6 @@
   "raw-child-process": 13,
   "spawn-without-cleanup": 71,
   "listener-without-removal": 101,
-  "timer-without-clear": 69
+  "timer-without-clear": 69,
+  "sync-child-unbounded": 0
 }

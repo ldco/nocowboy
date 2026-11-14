@@ -32,6 +32,7 @@ export const UNSAFE_RULE_IDS = [
   "spawn-without-cleanup",
   "listener-without-removal",
   "timer-without-clear",
+  "sync-child-unbounded",
 ] as const
 
 export type UnsafeRuleId = (typeof UNSAFE_RULE_IDS)[number]
@@ -122,6 +123,15 @@ export const UNSAFE_RULES: readonly UnsafeRuleMeta[] = [
     detector: "deterministic",
     scope: SCOPE,
     message: "timer is created without clearTimeout/clearInterval",
+  },
+  {
+    id: "sync-child-unbounded",
+    ruleId: "quality-ratchet/sync-child-unbounded",
+    version: "1.0.0",
+    severity: "error",
+    detector: "deterministic",
+    scope: SCOPE,
+    message: "synchronous child process without timeout + killSignal blocks the event loop unbounded",
   },
 ]
 
@@ -589,6 +599,63 @@ function matchSpawnWithoutCleanup(scan: Scan): void {
   })
 }
 
+/** Synchronous child-process calls: all of them block the whole event loop. */
+const SYNC_CHILD_CALLS = new Set(["spawnSync", "execSync", "execFileSync"])
+
+function isSyncChildCall(call: ts.CallExpression): boolean {
+  const expression = unwrap(call.expression)
+  if (ts.isIdentifier(expression)) return SYNC_CHILD_CALLS.has(expression.text)
+  if (!ts.isPropertyAccessExpression(expression)) return false
+  if (!SYNC_CHILD_CALLS.has(expression.name.text)) return false
+  return ts.isIdentifier(expression.expression) && ["Bun", "child_process"].includes(expression.expression.text)
+}
+
+function objectPropertyNames(options: ts.Node): Set<string> {
+  const names = new Set<string>()
+  if (!ts.isObjectLiteralExpression(options)) return names
+  for (const prop of options.properties) {
+    if (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) {
+      const name = prop.name
+      if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) names.add(name.text)
+    }
+  }
+  return names
+}
+
+function syncChildOptions(call: ts.CallExpression): ts.Node | undefined {
+  const args = call.arguments
+  const first = args[0]
+  if (!first) return undefined
+  // Object form: `Bun.spawnSync({ cmd: [...], ... })`.
+  if (ts.isObjectLiteralExpression(first) && objectPropertyNames(first).has("cmd")) return first
+  // Array/string form: the options object is the last object literal argument.
+  const last = args[args.length - 1]
+  return last && ts.isObjectLiteralExpression(last) ? last : undefined
+}
+
+/**
+ * A synchronous child-process call that cannot be interrupted.
+ *
+ * `Bun.spawnSync`/`spawnSync` blocks the whole event loop, so neither
+ * `ToolDeadline` nor the subagent stall watchdog can fire while it runs. A
+ * `timeout` alone is not enough: the default kill is SIGTERM and a child that
+ * traps it runs to completion (verified on Bun 1.3.14). Both `timeout` and
+ * `killSignal: "SIGKILL"` are required (ADR-027).
+ */
+function matchSyncChildUnbounded(scan: Scan): void {
+  if (isAllowedProcessSeam(scan.path)) return
+  visit(scan.file, (node) => {
+    if (!ts.isCallExpression(node) || !isSyncChildCall(node)) return
+    const options = syncChildOptions(node)
+    const names = options ? objectPropertyNames(options) : new Set<string>()
+    const missing: string[] = []
+    if (!names.has("timeout")) missing.push("timeout")
+    if (!names.has("killSignal")) missing.push("killSignal")
+    if (missing.length === 0) return
+    emit(scan, "sync-child-unbounded", node, `missing ${missing.join(" + ")}: the call can block the event loop`)
+  })
+}
+
 function matchListenerWithoutRemoval(scan: Scan): void {
   visit(scan.file, (node) => {
     if (!ts.isCallExpression(node)) return
@@ -631,6 +698,7 @@ const MATCHERS: ReadonlyArray<[(scan: Scan) => void, UnsafeRuleId]> = [
   [matchSpawnWithoutCleanup, "spawn-without-cleanup"],
   [matchListenerWithoutRemoval, "listener-without-removal"],
   [matchTimerWithoutClear, "timer-without-clear"],
+  [matchSyncChildUnbounded, "sync-child-unbounded"],
 ]
 
 /**

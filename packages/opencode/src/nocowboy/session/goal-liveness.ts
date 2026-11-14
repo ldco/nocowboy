@@ -107,7 +107,7 @@ export function wallClockExhausted(input: {
 export type GitRunner = (args: readonly string[], cwd: string) => string | undefined
 
 const gitRunner: GitRunner = (args, cwd) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  const result = Bun.spawnSync(["git", ...args], { killSignal: "SIGKILL", timeout: 60_000, cwd, stdout: "pipe", stderr: "pipe" })
   if (result.exitCode !== 0) return undefined
   return new TextDecoder().decode(result.stdout)
 }
