@@ -33,11 +33,13 @@
 import { join } from "node:path"
 import { runBaselineCommand } from "../packages/opencode/src/nocowboy/audit/baseline-command"
 import {
+  MERGE_GATE_EXIT_FINDINGS,
   MERGE_GATE_EXIT_INCOMPLETE,
   runMergeGate,
   type MergeGateOptions,
   type MergeGateResult,
 } from "../packages/opencode/src/nocowboy/audit/merge-gate"
+import { runStructureLane } from "../packages/opencode/src/nocowboy/audit/structure-gate"
 
 /** `--name value` and `--name=value` are both accepted (CI uses the former). */
 function option(args: string[], name: string): string | undefined {
@@ -71,6 +73,29 @@ async function gate(options: MergeGateOptions, json: boolean): Promise<number> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error(`audit merge gate: cannot run (${options.mode ?? "diff"}): ${message}`)
+    return MERGE_GATE_EXIT_INCOMPLETE
+  }
+}
+
+/**
+ * The size gate, scoped like the merge gate: the diff lane reads the changed
+ * files, the full lane reads the audit scope. It runs first so a grown file is
+ * a size regression instead of being buried in unrelated findings.
+ */
+async function structure(args: readonly string[], root: string): Promise<number> {
+  const explicit = option(args, "changed")?.split(",").map((value) => value.trim()).filter(Boolean)
+  try {
+    const result = await runStructureLane({
+      root,
+      ...(args.includes("--full") ? { full: true } : {}),
+      ...(explicit ? { explicit } : {}),
+      ...(option(args, "base") ? { base: option(args, "base")! } : {}),
+      ...(args.includes("--staged") ? { staged: true } : {}),
+    })
+    console.log(result.text)
+    return result.ok ? 0 : MERGE_GATE_EXIT_FINDINGS
+  } catch (error) {
+    console.error(`structure gate: cannot run: ${error instanceof Error ? error.message : String(error)}`)
     return MERGE_GATE_EXIT_INCOMPLETE
   }
 }
@@ -133,7 +158,9 @@ function releaseBudgetMode(args: readonly string[], root: string): number | Prom
   return releaseBudget(root, args.includes("--enforce"), option(args, "release-version"), args.includes("--json"))
 }
 
-function gateMode(args: readonly string[], root: string): Promise<number> {
+async function gateMode(args: readonly string[], root: string): Promise<number> {
+  const structureCode = await structure(args, root)
+  if (structureCode !== 0) return structureCode
   const full = args.includes("--full")
   const explicit = option(args, "changed")?.split(",").map((value) => value.trim()).filter(Boolean)
   const base = option(args, "base")

@@ -128,3 +128,24 @@ describe("parseFindings", () => {
     expect(() => parseFindings('[{"id":"x"}]')).toThrow("index 0")
   })
 })
+
+describe("measured value", () => {
+  test("a magnitude survives the contract and never changes the id", () => {
+    const base = finding()
+    const withValue = createFinding({ ...base, value: 250 })
+    expect(withValue.value).toBe(250)
+    expect(withValue.id).toBe(stableFindingId(base))
+    expect(isAuditFinding(withValue)).toBe(true)
+    expect(validateJsonSchema(FINDING_JSON_SCHEMA, withValue)).toEqual([])
+  })
+
+  test("a negative or fractional magnitude is refused", () => {
+    expect(() => createFinding({ ...finding(), value: -1 })).toThrow("non-negative integer")
+    expect(() => createFinding({ ...finding(), value: 1.5 })).toThrow("non-negative integer")
+  })
+
+  test("the schema rejects a negative magnitude entering from outside", () => {
+    const invalid = { ...finding(), value: -1 }
+    expect(validateJsonSchema(FINDING_JSON_SCHEMA, invalid).some((error) => error.includes("value"))).toBe(true)
+  })
+})

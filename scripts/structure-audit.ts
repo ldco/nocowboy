@@ -19,7 +19,7 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { compareFindings, loadBaseline } from "../packages/opencode/src/nocowboy/audit/baseline"
 import { STRUCTURE_BASELINE_PATH } from "../packages/opencode/src/nocowboy/audit/rules/structure"
-import { scanStructureProject } from "../packages/opencode/src/nocowboy/audit/rules/structure-scan"
+import { scanStructureProject } from "../packages/opencode/src/nocowboy/audit/rules/structure-project"
 import { renderStructureAuditText } from "../packages/opencode/src/nocowboy/audit/rules/structure-report"
 
 const root = join(import.meta.dir, "..")

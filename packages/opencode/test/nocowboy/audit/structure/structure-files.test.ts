@@ -11,7 +11,8 @@ import {
   StructureAuditError,
   STRUCTURE_RULE_IDS,
 } from "../../../../src/nocowboy/audit/rules/structure"
-import { scanStructureFiles, scanStructureProject } from "../../../../src/nocowboy/audit/rules/structure-scan"
+import { scanStructureFiles } from "../../../../src/nocowboy/audit/rules/structure-scan"
+import { scanStructureProject } from "../../../../src/nocowboy/audit/rules/structure-project"
 
 const roots: string[] = []
 

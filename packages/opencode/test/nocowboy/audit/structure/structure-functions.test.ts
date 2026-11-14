@@ -9,7 +9,7 @@ import {
   STRUCTURE_RULE_IDS,
   STRUCTURE_RULE_VERSION,
 } from "../../../../src/nocowboy/audit/rules/structure"
-import { scanStructureProject } from "../../../../src/nocowboy/audit/rules/structure-scan"
+import { scanStructureProject } from "../../../../src/nocowboy/audit/rules/structure-project"
 
 const roots: string[] = []
 

@@ -20,6 +20,12 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { dedupeFindings, type AuditFinding } from "./finding"
+import { isBaselineFinding } from "./finding-contract"
+import type { AuditBaseline, AuditBaselineEntry } from "./baseline-types"
+
+export type { AuditBaseline, AuditBaselineEntry } from "./baseline-types"
+
+export { compareFindings, type BaselineCompareOptions, type BaselineComparison } from "./baseline-compare"
 
 /** Repository-relative path of the tracked graph baseline. */
 export const AUDIT_BASELINE_PATH = "scripts/audit-baseline.json"
@@ -49,51 +55,7 @@ export function isAuditBaselineKind(value: string): value is AuditBaselineKind {
 
 export const AUDIT_BASELINE_VERSION = 1
 
-export interface AuditBaselineEntry {
-  /** Stable finding id (`af_` + 32 hex). */
-  id: string
-  /** Rule that produced the finding, for reviewability. */
-  ruleId: string
-  /** Repository-relative path, for reviewability. */
-  path: string
-}
 
-export interface AuditBaseline {
-  version: number
-  findings: AuditBaselineEntry[]
-}
-
-interface BaselineCompareOptions {
-  /**
-   * Whether a baseline path is present in the scanned tree. When supplied, a
-   * missing id whose file is absent is reported as `unseen` instead of
-   * `fixed`: a linked worktree lacking ignored sources must not look like it
-   * fixed them.
-   */
-  present?: (path: string) => boolean
-  /**
-   * The files this run actually examined. When supplied, a baseline entry whose
-   * path is outside the run's scope is `outOfScope`, never `fixed`: a diff run
-   * sees only the changed files and their graph zone, so comparing it against
-   * the whole baseline would claim every untouched defect was repaired.
-   */
-  inScope?: (path: string) => boolean
-}
-
-export interface BaselineComparison {
-  /** Findings whose id is absent from the baseline. */
-  newFindings: AuditFinding[]
-  /** Findings already accepted by the baseline. */
-  legacyFindings: AuditFinding[]
-  /** Baseline ids that no longer occur and whose file is present (or unknown). */
-  fixed: string[]
-  /** Baseline ids absent only because their file is absent from the scanned tree. */
-  unseen: string[]
-  /** Baseline ids the run did not examine (diff scope); neither fixed nor new. */
-  outOfScope: string[]
-  /** True when the run introduced no new finding. */
-  ok: boolean
-}
 
 export class AuditBaselineError extends Error {
   constructor(message: string) {
@@ -104,20 +66,6 @@ export class AuditBaselineError extends Error {
 
 const ID_PREFIX = "af_"
 
-/**
- * Whether a finding belongs in the accepted-debt baseline.
- *
- * A baseline entry is an accepted defect. An `info`/`hypothesis` finding is a
- * coverage observation, not a defect: the graph audit reports the namespace
- * self re-export convention this way. Baselining a convention would make the
- * ratchet treat its own policy as permanent debt and hide the real signal, so
- * coverage findings are reported in their own section and never compared
- * against (or merged into) the baseline. A confirmed self-import remains a
- * defect and stays baselined.
- */
-function isBaselineFinding(finding: AuditFinding): boolean {
-  return !(finding.confidence === "hypothesis" && finding.severity === "info")
-}
 
 /** Build a baseline from a finding set; sorted by id for stable diffs. */
 export function createBaseline(findings: readonly AuditFinding[]): AuditBaseline {
@@ -125,6 +73,7 @@ export function createBaseline(findings: readonly AuditFinding[]): AuditBaseline
     id: finding.id,
     ruleId: finding.ruleId,
     path: finding.path,
+    ...(finding.value !== undefined ? { value: finding.value } : {}),
   }))
   entries.sort((a, b) => a.id.localeCompare(b.id))
   return { version: AUDIT_BASELINE_VERSION, findings: entries }
@@ -139,7 +88,9 @@ function isEntry(value: unknown): value is AuditBaselineEntry {
     typeof entry.ruleId === "string" &&
     entry.ruleId.trim() !== "" &&
     typeof entry.path === "string" &&
-    entry.path.trim() !== ""
+    entry.path.trim() !== "" &&
+    (entry.value === undefined ||
+      (typeof entry.value === "number" && Number.isInteger(entry.value) && entry.value >= 0))
   )
 }
 
@@ -169,7 +120,12 @@ export function parseBaseline(json: string): AuditBaseline {
   }
   const findings = record.findings.map((entry, index) => {
     if (!isEntry(entry)) throw new AuditBaselineError(`invalid audit baseline entry at index ${index}`)
-    return { id: entry.id, ruleId: entry.ruleId, path: entry.path }
+    return {
+      id: entry.id,
+      ruleId: entry.ruleId,
+      path: entry.path,
+      ...(entry.value !== undefined ? { value: entry.value } : {}),
+    }
   })
   return { version: AUDIT_BASELINE_VERSION, findings }
 }
@@ -290,39 +246,4 @@ export function pruneBaseline(baseline: AuditBaseline, options: BaselinePruneOpt
   const entries = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id))
   removed.sort((a, b) => a.id.localeCompare(b.id))
   return { baseline: { version: AUDIT_BASELINE_VERSION, findings: entries }, removed }
-}
-
-/** Report only findings a baseline does not already accept. */
-export function compareFindings(
-  findings: readonly AuditFinding[],
-  baseline: AuditBaseline,
-  options: BaselineCompareOptions = {},
-): BaselineComparison {
-  // Coverage findings are report-only; comparing them with the defect baseline
-  // would report the policy itself as new work on every run.
-  const current = dedupeFindings(findings.filter(isBaselineFinding))
-  const known = new Set(baseline.findings.map((entry) => entry.id))
-  const newFindings = current.filter((finding) => !known.has(finding.id))
-  const legacyFindings = current.filter((finding) => known.has(finding.id))
-  const currentIds = new Set(current.map((finding) => finding.id))
-  const fixed: string[] = []
-  const unseen: string[] = []
-  const outOfScope: string[] = []
-  for (const entry of baseline.findings) {
-    if (currentIds.has(entry.id)) continue
-    if (options.inScope && !options.inScope(entry.path)) outOfScope.push(entry.id)
-    else if (options.present && !options.present(entry.path)) unseen.push(entry.id)
-    else fixed.push(entry.id)
-  }
-  fixed.sort()
-  unseen.sort()
-  outOfScope.sort()
-  return {
-    newFindings,
-    legacyFindings,
-    fixed,
-    unseen,
-    outOfScope,
-    ok: newFindings.length === 0,
-  }
 }

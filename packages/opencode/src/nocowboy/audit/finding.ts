@@ -16,89 +16,20 @@
  */
 
 import { createHash } from "node:crypto"
+import {
+  AuditFindingError,
+  ID_PREFIX,
+  REQUIREMENT_ID_PATTERN,
+  type AuditFinding,
+  type FindingInput,
+  type FindingSeverity,
+} from "./finding-contract"
 
-export const FINDING_SEVERITIES = ["info", "warning", "error", "critical"] as const
-export type FindingSeverity = (typeof FINDING_SEVERITIES)[number]
+export * from "./finding-contract"
+export { FINDING_JSON_SCHEMA } from "./finding-schema"
+export { isAuditFinding, parseFindings, parseFindingsValue } from "./finding-validate"
 
-export const FINDING_CONFIDENCES = ["confirmed", "hypothesis"] as const
-export type FindingConfidence = (typeof FINDING_CONFIDENCES)[number]
 
-export const FINDING_DETECTORS = ["deterministic", "semantic", "hybrid"] as const
-export type FindingDetector = (typeof FINDING_DETECTORS)[number]
-
-/** The finding contract fields, in stable order. */
-export const AUDIT_FINDING_FIELDS = [
-  "id",
-  "language",
-  "ruleId",
-  "ruleVersion",
-  "severity",
-  "confidence",
-  "detector",
-  "path",
-  "line",
-  "evidence",
-  "repro",
-  "message",
-] as const
-
-/**
- * Optional contract fields. A finding may omit them; when present they are
- * validated by the same schema and the runtime guard.
- *
- * `requirementId` links a finding to the requirement it violates
- * (`req.csrf.all-mutations`). The audit layer requires it for agent findings
- * whose zone declares applicable requirements; deterministic rules may omit it.
- */
-export const AUDIT_FINDING_OPTIONAL_FIELDS = ["requirementId"] as const
-
-/** The contract. Exactly these fields; no per-detector extras. */
-export interface AuditFinding {
-  /** Stable id: `language + ruleId + path + symbol`. Survives restarts and line shifts. */
-  id: string
-  /** Language of the audited file, or `"unknown"` when no rule covers it. */
-  language: string
-  /** Rule id as registered in the `(language, ruleId)` registry. */
-  ruleId: string
-  /** Semver of the rule that produced this finding. */
-  ruleVersion: string
-  severity: FindingSeverity
-  /** `confirmed` = proven; `hypothesis` = inferred and needs evidence. */
-  confidence: FindingConfidence
-  detector: FindingDetector
-  /** Repository-relative path, forward slashes. */
-  path: string
-  /** 1-based line; always >= 1. */
-  line: number
-  /** Proof attached to the finding. Merged on dedup, never duplicated. */
-  evidence: string[]
-  /** How to reproduce the finding, e.g. a command or the steps taken. */
-  repro: string
-  /** Human-readable statement of the defect. */
-  message: string
-  /** Requirement this finding violates; `req.*`, from the requirements context. */
-  requirementId?: string
-}
-
-/** `req.<source>.<slug>` — the stable id form the requirements extractor emits. */
-export const REQUIREMENT_ID_PATTERN = /^req\.[a-z0-9][a-z0-9._-]*$/
-
-/**
- * What a detector supplies. `symbol` participates in the stable id (function,
- * class, rule target), so two findings of the same rule on different symbols
- * stay distinct, while re-running the detector on the same symbol produces the
- * same id even after the line moved. A missing symbol means file-level scope.
- */
-export type FindingInput = Omit<AuditFinding, "id"> & { symbol?: string }
-
-export class AuditFindingError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = "AuditFindingError"
-  }
-}
-
-const ID_PREFIX = "af_"
 const ID_HEX_LENGTH = 32
 
 export interface FindingIdentity {
@@ -161,6 +92,10 @@ export function createFinding(input: FindingInput): AuditFinding {
   if (!path) throw new AuditFindingError("audit finding requires a non-empty path")
   if (!message) throw new AuditFindingError("audit finding requires a non-empty message")
   if (evidence.length === 0) throw new AuditFindingError("audit finding requires at least one evidence item")
+  const value = input.value
+  if (value !== undefined && (!Number.isInteger(value) || value < 0)) {
+    throw new AuditFindingError(`audit finding value must be a non-negative integer, got ${JSON.stringify(value)}`)
+  }
   const requirementId = input.requirementId?.trim()
   if (requirementId !== undefined && !REQUIREMENT_ID_PATTERN.test(requirementId)) {
     throw new AuditFindingError(`audit finding requirementId must match ${REQUIREMENT_ID_PATTERN}, got ${JSON.stringify(input.requirementId)}`)
@@ -179,6 +114,7 @@ export function createFinding(input: FindingInput): AuditFinding {
     repro: input.repro,
     message,
     ...(requirementId ? { requirementId } : {}),
+    ...(value !== undefined ? { value } : {}),
   }
 }
 
@@ -212,6 +148,9 @@ function mergeFindings(left: AuditFinding, right: AuditFinding): AuditFinding {
     ...(left.requirementId ?? right.requirementId
       ? { requirementId: left.requirementId ?? right.requirementId }
       : {}),
+    ...(left.value !== undefined || right.value !== undefined
+      ? { value: Math.max(left.value ?? 0, right.value ?? 0) }
+      : {}),
   }
 }
 
@@ -231,126 +170,3 @@ export function dedupeFindings(findings: readonly AuditFinding[]): AuditFinding[
   return [...byId.values()]
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item.trim() !== "")
-}
-
-/**
- * Runtime guard for findings entering from outside the process (CLI input
- * files, cached results). Trust-boundary validation: a malformed finding must
- * fail loudly instead of producing an invalid report.
- */
-export function isAuditFinding(value: unknown): value is AuditFinding {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false
-  const finding = value as Record<string, unknown>
-  const allowed = new Set([
-    "id",
-    "language",
-    "ruleId",
-    "ruleVersion",
-    "severity",
-    "confidence",
-    "detector",
-    "path",
-    "line",
-    "evidence",
-    "repro",
-    "message",
-    "requirementId",
-  ])
-  for (const key of Object.keys(finding)) if (!allowed.has(key)) return false
-  if (
-    finding.requirementId !== undefined &&
-    (typeof finding.requirementId !== "string" || !REQUIREMENT_ID_PATTERN.test(finding.requirementId))
-  ) {
-    return false
-  }
-  return (
-    typeof finding.id === "string" &&
-    finding.id.startsWith(ID_PREFIX) &&
-    typeof finding.language === "string" &&
-    finding.language.trim() !== "" &&
-    typeof finding.ruleId === "string" &&
-    finding.ruleId.trim() !== "" &&
-    typeof finding.ruleVersion === "string" &&
-    typeof finding.severity === "string" &&
-    (FINDING_SEVERITIES as readonly string[]).includes(finding.severity) &&
-    typeof finding.confidence === "string" &&
-    (FINDING_CONFIDENCES as readonly string[]).includes(finding.confidence) &&
-    typeof finding.detector === "string" &&
-    (FINDING_DETECTORS as readonly string[]).includes(finding.detector) &&
-    typeof finding.path === "string" &&
-    finding.path.trim() !== "" &&
-    typeof finding.line === "number" &&
-    Number.isInteger(finding.line) &&
-    finding.line >= 1 &&
-    isStringArray(finding.evidence) &&
-    typeof finding.repro === "string" &&
-    typeof finding.message === "string" &&
-    finding.message.trim() !== ""
-  )
-}
-
-/** Validate an already-parsed findings payload (array or `{ findings: [...] }`). */
-export function parseFindingsValue(data: unknown): AuditFinding[] {
-  const list = Array.isArray(data)
-    ? data
-    : data && typeof data === "object" && Array.isArray((data as { findings?: unknown }).findings)
-      ? (data as { findings: unknown[] }).findings
-      : undefined
-  if (!list) throw new AuditFindingError('expected a JSON array or an object with a "findings" array')
-  return list.map((item, index) => {
-    if (!isAuditFinding(item)) throw new AuditFindingError(`invalid audit finding at index ${index}`)
-    return item
-  })
-}
-
-/**
- * Parse a findings payload: either a JSON array or `{ "findings": [...] }`.
- * Used by `nocowboy audit report --input <file>`.
- */
-export function parseFindings(json: string): AuditFinding[] {
-  let data: unknown
-  try {
-    data = JSON.parse(json)
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new AuditFindingError(`invalid findings JSON: ${reason}`)
-  }
-  return parseFindingsValue(data)
-}
-
-/**
- * JSON Schema (draft-07) for `AuditFinding`. Published so detectors and
- * downstream consumers validate against the same contract the code enforces.
- */
-export const FINDING_JSON_SCHEMA = {
-  $schema: "http://json-schema.org/draft-07/schema#",
-  $id: "https://nocowboy.dev/schemas/audit-finding.json",
-  title: "AuditFinding",
-  type: "object",
-  additionalProperties: false,
-  required: [...AUDIT_FINDING_FIELDS],
-  properties: {
-    id: { type: "string", pattern: "^af_[0-9a-f]{32}$" },
-    language: { type: "string", minLength: 1 },
-    ruleId: { type: "string", minLength: 1 },
-    ruleVersion: {
-      type: "string",
-      pattern: "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
-    },
-    severity: { type: "string", enum: [...FINDING_SEVERITIES] },
-    confidence: { type: "string", enum: [...FINDING_CONFIDENCES] },
-    detector: { type: "string", enum: [...FINDING_DETECTORS] },
-    path: { type: "string", minLength: 1 },
-    line: { type: "integer", minimum: 1 },
-    evidence: {
-      type: "array",
-      minItems: 1,
-      items: { type: "string", minLength: 1 },
-    },
-    repro: { type: "string" },
-    message: { type: "string", minLength: 1 },
-    requirementId: { type: "string", pattern: "^req\\.[a-z0-9][a-z0-9._-]*$" },
-  },
-} as const

@@ -61,7 +61,7 @@ import type { AuditFinding } from "./finding"
 import { resolveRepositoryAuthority, type GitRunner, type RepositoryAuthority } from "./repository"
 import { BOUNDARY_ALLOWLIST_PATH, loadBoundaryAllowlist, scanBoundaryProject } from "./rules/boundary"
 import { runGraphAudit } from "./rules/graph"
-import { scanStructureProject } from "./rules/structure-scan"
+import { scanStructureProject } from "./rules/structure-project"
 import { runAuditWorkflow } from "./workflow"
 import { ASSET_RULE_IDS, runAssetAudit } from "./rules/assets/index"
 

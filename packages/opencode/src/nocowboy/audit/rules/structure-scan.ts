@@ -3,8 +3,8 @@
  *
  * `scanStructureFiles` is the pure core: it takes already-read files (with AST
  * tokens and definitions when the adapter produced them) and applies the three
- * rules. `scanStructureProject` reads the audit scope, parses structured files
- * and delegates, so the test seam and the repository run share one code path.
+ * rules. `structure-project.ts` reads the audit scope and delegates, so the test
+ * seam and the repository run share one code path.
  *
  * Every finding is a contract-valid `AuditFinding` with `confidence:
  * "confirmed"` — these are measurements, not inferences. A file without a
@@ -12,11 +12,7 @@
  * the AST.
  */
 
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
-import { parseDefinitionsForFile, parseTokensForFile, type AstDefinition, type AstToken } from "@nocowboy/indexing"
 import { createFinding, dedupeFindings, type AuditFinding } from "../finding"
-import { isStructuredPath, listAuditSourceFiles } from "../capability"
 import {
   countLines,
   gradeOvershoot,
@@ -40,6 +36,8 @@ function structureFinding(input: {
   path: string
   line: number
   symbol?: string
+  /** Measured magnitude the no-grow baseline compares. */
+  value?: number
   severity: AuditFinding["severity"]
   message: string
   evidence: string[]
@@ -54,6 +52,7 @@ function structureFinding(input: {
     path: input.path,
     line: input.line,
     ...(input.symbol ? { symbol: input.symbol } : {}),
+    ...(input.value !== undefined ? { value: input.value } : {}),
     evidence: input.evidence,
     repro: STRUCTURE_REPRO,
     message: input.message,
@@ -65,6 +64,7 @@ function fileFinding(path: string, lines: number, limit: number): AuditFinding {
     ruleId: STRUCTURE_RULE_IDS.fileLength,
     path,
     line: 1,
+    value: lines,
     severity: gradeOvershoot(lines, limit),
     message: `file is ${lines} line(s), over the ${limit}-line limit`,
     evidence: [`file has ${lines} line(s)`, `threshold: ${limit} line(s)`, `over by ${lines - limit} line(s)`],
@@ -85,6 +85,7 @@ function functionFindings(
           path: file.path,
           line: metric.line,
           symbol: metric.name,
+          value: metric.lines,
           severity: gradeOvershoot(metric.lines, thresholds.functionLines),
           message: `function \`${metric.name}\` is ${metric.lines} line(s), over the ${thresholds.functionLines}-line limit`,
           evidence: [
@@ -101,6 +102,7 @@ function functionFindings(
           path: file.path,
           line: metric.line,
           symbol: metric.name,
+          value: metric.complexity,
           severity: gradeOvershoot(metric.complexity, thresholds.complexity),
           message: `function \`${metric.name}\` has cyclomatic complexity ${metric.complexity}, over the ${thresholds.complexity} limit`,
           evidence: [
@@ -150,29 +152,3 @@ export function scanStructureFiles(
   }
 }
 
-/** Read the audit scope, parse structured files, and scan. Never mutates the tree. */
-export async function scanStructureProject(
-  root: string,
-  options: StructureScanOptions = {},
-): Promise<StructureAuditResult> {
-  const started = performance.now()
-  const files: StructureFile[] = []
-  for (const path of listAuditSourceFiles(root)) {
-    let source: string
-    try {
-      source = readFileSync(join(root, path), "utf-8")
-    } catch {
-      continue
-    }
-    if (!isStructuredPath(path)) {
-      files.push({ path, source })
-      continue
-    }
-    const full = join(root, path)
-    const tokens: readonly AstToken[] = await parseTokensForFile(full)
-    const definitions: readonly AstDefinition[] = await parseDefinitionsForFile(full)
-    files.push({ path, source, tokens, definitions })
-  }
-  const result = scanStructureFiles(files, options)
-  return { ...result, root, stats: { ...result.stats, durationMs: performance.now() - started } }
-}

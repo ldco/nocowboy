@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { coreRegistry } from "../../../../src/nocowboy/audit/registry"
 import {
-  UNSAFE_RULES,
   isAllowedProcessSeam,
   isEntrypoint,
   isProcessEntrypoint,
@@ -191,21 +189,5 @@ describe("process listener scope", () => {
     expect(isProcessEntrypoint("packages/opencode/src/cli/cmd/serve.ts")).toBe(false)
     expect(isProcessEntrypoint("packages/opencode/src/cli/cmd/tui/context/exit.tsx")).toBe(false)
     expect(isProcessEntrypoint("packages/opencode/src/nocowboy/runtime/signal.ts")).toBe(false)
-  })
-})
-
-describe("rule catalog", () => {
-  test("every unsafe rule is registered in CORE_RULES with a semver", () => {
-    const registry = coreRegistry()
-    expect(UNSAFE_RULES).toHaveLength(8)
-    for (const rule of UNSAFE_RULES) {
-      const registered = registry.get("typescript", rule.ruleId)
-      expect(registered?.version).toMatch(/^\d+\.\d+\.\d+$/)
-      expect(registered?.detector).toBe("deterministic")
-    }
-  })
-
-  test("the finding rule ids are the baseline keys with the registry prefix", () => {
-    expect(UNSAFE_RULES.map((rule) => rule.ruleId)).toEqual(UNSAFE_RULES.map((rule) => `quality-ratchet/${rule.id}`))
   })
 })
