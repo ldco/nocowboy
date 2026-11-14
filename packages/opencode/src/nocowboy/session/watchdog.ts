@@ -6,6 +6,7 @@
 //
 import type { Config } from "@/config/config"
 import type { RuntimeFlags } from "@/effect/runtime-flags"
+import { resolveTimeout, type TimeoutSources } from "./tool-deadline"
 
 // ADR-013: these are transport-liveness budgets, not patience budget.
 // 10 minutes of silence is not a slow process, it is a dead connection or a
@@ -59,6 +60,24 @@ export function subagentMaxRuntimeMs({ flags, config }: Sources) {
 export function toolHeartbeatIntervalMs(stallMs: number) {
   if (stallMs <= 0) return 0
   return Math.max(1_000, Math.min(60_000, Math.floor(stallMs / 3)))
+}
+
+/**
+ * How long the in-flight tool heartbeat may keep a session "active" (ADR-027).
+ *
+ * A tool that is actively executing IS progress. Its own deadline
+ * (`ToolDeadline.resolveTimeout`) is the runaway bound — a hung tool is aborted
+ * by `ToolDeadlineError`, not by the subagent stall watchdog. Bounding the
+ * heartbeat at the stall window instead cancelled every tool that ran longer
+ * than it (the merge queue running a feature's verify inside `review_verdict`
+ * was cancelled at ~2x the stall window; PM4 2026-11-14).
+ *
+ * Interactive tools have no deadline (`resolveTimeout` returns 0); they keep the
+ * stall window as before, because their wait belongs to the human.
+ */
+export function toolHeartbeatMaxMs(input: { tool: string; stallMs: number; sources?: TimeoutSources }): number {
+  const deadline = resolveTimeout(input.tool, input.sources ?? {})
+  return deadline > 0 ? deadline : input.stallMs
 }
 
 /** Tool error shown to the parent agent when a subagent is cancelled for stalling. */

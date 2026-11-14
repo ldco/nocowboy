@@ -23,6 +23,8 @@ import {
 import { readFeatureStatus } from "@/nocowboy/roadmap/archive"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { start, worktreePath } from "@/nocowboy/roadmap/task-worktree"
+import type { BatchReviewVerdict } from "@/nocowboy/audit/batch-review"
+import type { BatchReviewGate } from "@/nocowboy/audit/batch-review/production"
 
 const roots: string[] = []
 
@@ -125,6 +127,27 @@ function trunkSubjects(root: string): string[] {
     .filter(Boolean)
 }
 
+function verdict(overrides: Partial<BatchReviewVerdict> = {}): BatchReviewVerdict {
+  return {
+    version: 1,
+    batchId: "a+b",
+    status: "pass",
+    reason: "no cross-item defect found",
+    interaction: { present: true, reasons: [], checked: [], windows: [], pairs: [], contracts: [] },
+    reviewedItems: ["a", "b"],
+    findings: [],
+    rejected: [],
+    consequence: { allowMerge: true, allowNextBatch: true, reopen: [], backlog: [], hypothesis: [] },
+    budget: { bytes: 0, maxBytes: 0, truncated: false, dropped: [] },
+    cost: { costUsd: 0, calls: 0 },
+    cache: { hit: false },
+    scope: { hash: "", bytes: 0, truncated: false, dropped: [], specialists: [], uncheckedDomains: [] },
+    elapsedMs: 0,
+    ruleVersion: "1.0.0",
+    ...overrides,
+  }
+}
+
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
@@ -220,6 +243,62 @@ describe("auto-merge on an APPROVED verdict", () => {
       "task(a): apply roadmap stage",
     ])
     expect(readPending(root)).toEqual([])
+  })
+
+  it("drain:false enqueues only; the harness turn boundary drains (ADR-027)", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    recordReview(root, "a")
+
+    // Inside a roadmap run the reviewer records the verdict and enqueues, but
+    // does NOT own the merge: the harness turn boundary drains. This is what
+    // makes a reviewer cancellation unable to orphan a merge.
+    const queued = await applyVerdict({ root, id: "a", verdict: "APPROVED", drain: false })
+    expect(queued).toMatchObject({ ok: true, outcome: "queued", merged: [] })
+    expect(readPending(root)).toEqual(["a"])
+    expect(readFeatureStatus(root, "a")).toBe("in_review")
+    expect(existsSync(path.join(root, "a.txt"))).toBe(false)
+
+    // The harness step drains the durable queue and lands exactly the reviewed tree.
+    const drained = await drainPending({ root })
+    expect(drained.ok).toBe(true)
+    expect(drained.merged).toEqual(["a"])
+    expect(readFeatureStatus(root, "a")).toBe("merged")
+    expect(existsSync(path.join(root, "a.txt"))).toBe(true)
+    expect(readPending(root)).toEqual([])
+  })
+
+  it("the drain runs the cross-item batch-review gate before merging (ADR-027)", async () => {
+    const root = tmpRepo()
+    const a = await startItem(root, "a")
+    const b = await startItem(root, "b")
+    writeFileSync(path.join(a, "a.txt"), "a\n")
+    writeFileSync(path.join(b, "b.txt"), "b\n")
+    recordReview(root, "a")
+    recordReview(root, "b")
+    expect(enqueuePending(root, "a").ok).toBe(true)
+    expect(enqueuePending(root, "b").ok).toBe(true)
+
+    // The boundary drain now carries the gate the inline drain used. Prove the
+    // drain invokes it over the WHOLE pending batch and honours a block.
+    const seen: string[][] = []
+    const blocking: BatchReviewGate = async ({ items }) => {
+      seen.push(items.map((item) => item.id))
+      return verdict({
+        status: "blocked",
+        consequence: { allowMerge: false, allowNextBatch: false, reopen: ["a"], backlog: [], hypothesis: [] },
+      })
+    }
+    const result = await drainPending({ root, batchReview: blocking })
+    expect(seen).toEqual([["a", "b"]])
+    expect(result.ok).toBe(false)
+    expect(result.merged).toEqual([])
+    // A blocking verdict keeps the trunk clean: neither item merged.
+    expect(readFeatureStatus(root, "a")).not.toBe("merged")
+    expect(readFeatureStatus(root, "b")).not.toBe("merged")
+    expect(existsSync(path.join(root, "a.txt"))).toBe(false)
+    expect(existsSync(path.join(root, "b.txt"))).toBe(false)
   })
 
   it("runs merge-gate inside the merge and stops at merged, not done (completion-audit is the final gate)", async () => {

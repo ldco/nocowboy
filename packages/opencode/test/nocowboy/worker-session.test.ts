@@ -11,6 +11,7 @@ import {
   exhaustedTasks,
   hasApproval,
   nextTaskRecord,
+  parentAbortExempts,
   resetExhaustedTaskRecords,
   readTaskRecord,
   readWorkerSession,
@@ -217,5 +218,29 @@ describe("worker-session", () => {
     expect(shouldResumeRecorded({ recordedID: "ses_old", found: true, parentMatches: false })).toBe(false)
     expect(shouldResumeRecorded({ found: true, parentMatches: true })).toBe(false)
     expect(shouldResumeRecorded({ recordedID: "ses_old", found: true, parentMatches: true })).toBe(true)
+  })
+})
+
+describe("parentAbortExempts — a watchdog trip is a real failure (ADR-027)", () => {
+  it("a human abort (no trip) does not spend the budget", () => {
+    expect(parentAbortExempts(true, false)).toBe(true)
+  })
+
+  it("a watchdog trip counts even when the parent signal is also aborted", () => {
+    expect(parentAbortExempts(true, true)).toBe(false)
+    expect(parentAbortExempts(false, true)).toBe(false)
+    expect(parentAbortExempts(false, false)).toBe(false)
+  })
+
+  it("three watchdog trips exhaust the review budget and stop re-dispatch", () => {
+    let record: ReturnType<typeof nextTaskRecord> = { state: "interrupted", attempts: 0 }
+    for (let i = 0; i < MAX_TASK_ATTEMPTS; i++) {
+      // The parent signal is aborted on every trip; the trip must still count.
+      record = nextTaskRecord(false, parentAbortExempts(true, true), record)
+    }
+    expect(record).toEqual({ state: "interrupted", attempts: MAX_TASK_ATTEMPTS })
+    expect(
+      resumeDecision({ recordedID: "s", found: true, parentMatches: true, worktree: true, record }),
+    ).toBe("exhausted")
   })
 })

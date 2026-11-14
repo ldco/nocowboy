@@ -1,10 +1,11 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import {
   subagentMaxRuntimeMs,
   subagentStallTimeoutMs,
   streamFirstEventTimeoutMs,
   streamIdleTimeoutMs,
   toolHeartbeatIntervalMs,
+  toolHeartbeatMaxMs,
 } from "@/nocowboy/session/watchdog"
 
 const flags = {} as Parameters<typeof streamIdleTimeoutMs>[0]["flags"]
@@ -51,5 +52,39 @@ describe("toolHeartbeatIntervalMs", () => {
     // min(60000, floor(stall/3))
     expect(toolHeartbeatIntervalMs(180_000)).toBe(60_000)
     expect(toolHeartbeatIntervalMs(30_000)).toBe(10_000)
+  })
+})
+
+describe("toolHeartbeatMaxMs (ADR-027: a running tool is progress)", () => {
+  const saved = process.env.NOCOWBOY_TOOL_TIMEOUT_MS
+  afterEach(() => {
+    if (saved === undefined) delete process.env.NOCOWBOY_TOOL_TIMEOUT_MS
+    else process.env.NOCOWBOY_TOOL_TIMEOUT_MS = saved
+  })
+
+  test("is bounded by the tool deadline, not the stall window", () => {
+    delete process.env.NOCOWBOY_TOOL_TIMEOUT_MS
+    // A tool actively executing must not be cancelled at the subagent stall
+    // window: its own ToolDeadline is the runaway bound (merge verify, long build).
+    expect(toolHeartbeatMaxMs({ tool: "review_verdict", stallMs: 180_000 })).toBe(20 * 60 * 1000)
+    expect(toolHeartbeatMaxMs({ tool: "task", stallMs: 180_000 })).toBe(60 * 60 * 1000)
+  })
+
+  test("a tool without a deadline (interactive) keeps the stall window", () => {
+    delete process.env.NOCOWBOY_TOOL_TIMEOUT_MS
+    // Their wait belongs to the human; the historical stall bound stays.
+    expect(toolHeartbeatMaxMs({ tool: "question", stallMs: 180_000 })).toBe(180_000)
+    expect(toolHeartbeatMaxMs({ tool: "suggest", stallMs: 180_000 })).toBe(180_000)
+  })
+
+  test("a per-tool config override wins (and is env-independent)", () => {
+    delete process.env.NOCOWBOY_TOOL_TIMEOUT_MS
+    expect(
+      toolHeartbeatMaxMs({
+        tool: "review_verdict",
+        stallMs: 180_000,
+        sources: { experimental: { tool_timeout_by_tool: { review_verdict: 900_000 } } },
+      }),
+    ).toBe(900_000)
   })
 })

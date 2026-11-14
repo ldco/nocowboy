@@ -274,6 +274,20 @@ export function nextTaskRecord(exitOk: boolean, parentAborted: boolean, record?:
 }
 
 /**
+ * Whether an unsuccessful run is exempt from the attempt budget as a *parent*
+ * abort (the human ended it, so the budget must NOT be spent).
+ *
+ * ADR-027: a stall-watchdog cancellation is a REAL failed attempt even when the
+ * parent signal is also aborted — the item produced no verdict, and counting it
+ * is what bounds the conductor's re-dispatch loop (PM4 2026-11-14: a reviewer
+ * cancelled every ~6 minutes looped for hours because the trip was classified as
+ * a parent abort and the budget never advanced).
+ */
+export function parentAbortExempts(parentAborted: boolean, watchdogTripped: boolean): boolean {
+  return parentAborted && !watchdogTripped
+}
+
+/**
  * Give every exhausted item a fresh attempt budget.
  *
  * A roadmap arm is a human decision ("run it again"). Carrying an `exhausted`

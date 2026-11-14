@@ -323,10 +323,12 @@ export const ReviewVerdictTool = Tool.define(
             return failure(`the review was written, but the run record failed: ${recorded.error}`)
           }
 
-          // The verdict is the trigger. APPROVED goes straight into the global
-          // merge queue and the drain runs here, inside the reviewer's tool
-          // call: no conductor turn separates "review passed" from "merge
-          // started". REJECTED records the findings and queues nothing.
+          // The verdict is the trigger. APPROVED enters the durable global merge
+          // queue. ADR-027: inside a roadmap run the drain runs at the harness
+          // turn boundary, NOT inside this reviewer tool call — cancelling the
+          // reviewer (watchdog/Esc/restart) must never orphan a merge. A manual
+          // review outside a run keeps the historical inline drain.
+          // REJECTED records the findings and queues nothing.
           // A batch of two or more approved items gets the LLM integration
           // review inside the merge queue. A single item (or a batch with no
           // interaction surface) records a skip and spends nothing.
@@ -347,6 +349,8 @@ export const ReviewVerdictTool = Tool.define(
               verdict: params.verdict,
               findings: failedEvidence,
               sessionID: ctx.sessionID,
+              // In a roadmap run the harness turn boundary owns the drain (ADR-027).
+              drain: run === undefined,
               ...(batchReview ? { batchReview } : {}),
               ...(verdictRoadmap ? { roadmap: verdictRoadmap } : {}),
             }),

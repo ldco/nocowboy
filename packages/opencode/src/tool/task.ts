@@ -38,6 +38,7 @@ import {
   MAX_TASK_ATTEMPTS,
   directoryForSession,
   nextTaskRecord,
+  parentAbortExempts,
   readTaskRecord,
   readWorkerSession,
   recordWorkerSession,
@@ -534,6 +535,10 @@ export const TaskTool = Tool.define(
         | { kind: "failed"; cause: Cause.Cause<unknown> }
         | { kind: "stalled" }
         | { kind: "max" }
+      // ADR-027: a watchdog trip is a REAL failed attempt, not a parent abort.
+      // Without this the durable record never increments on a trip and the
+      // conductor re-dispatches the same reviewer forever (the PM4 6-hour loop).
+      let watchdogTripped = false
       const guardedRun = Effect.fn("TaskTool.guardedRun")(function* () {
         yield* activity.touch(nextSession.id)
         const startedAt = Date.now()
@@ -611,6 +616,9 @@ export const TaskTool = Tool.define(
         }
         if (settled.kind === "failed") return yield* Effect.failCause(settled.cause)
 
+        // The watchdog is cancelling a live attempt: mark it so the durable
+        // attempt record counts this as a failure (see the finalizers below).
+        watchdogTripped = true
         const idle = yield* activity.idleFor(nextSession.id)
         const idleMs = idle ? Duration.toMillis(idle) : stallMs
         yield* ops.cancel(nextSession.id).pipe(Effect.ignore)
@@ -742,7 +750,7 @@ export const TaskTool = Tool.define(
                 Effect.gen(function* () {
                   if (workerItem && isolation) {
                     // A parent abort (TUI restart, /stop) is not a failed attempt.
-                    const nextRecord = nextTaskRecord(Exit.isSuccess(exit), ctx.abort.aborted, record)
+                    const nextRecord = nextTaskRecord(Exit.isSuccess(exit), parentAbortExempts(ctx.abort.aborted, watchdogTripped), record)
                     yield* Effect.sync(() =>
                       writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, nextRecord),
                     )
@@ -802,7 +810,7 @@ export const TaskTool = Tool.define(
             // the next task call for this directory decides with this record.
             if (workerItem && isolation) {
               // A parent abort (TUI restart, /stop) is not a failed attempt.
-              const nextRecord = nextTaskRecord(Exit.isSuccess(exit), ctx.abort.aborted, record)
+              const nextRecord = nextTaskRecord(Exit.isSuccess(exit), parentAbortExempts(ctx.abort.aborted, watchdogTripped), record)
               yield* Effect.sync(() =>
                 writeTaskRecord(isolation.parent.directory, workerItem, params.subagent_type, nextRecord),
               )

@@ -16,7 +16,7 @@ import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_
 import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
 import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - abort reaches running tools
 import { ToolDeadline, ToolDeadlineError, isToolDeadlineError } from "@/nocowboy/session/tool-deadline" // nocowboy_change - per-tool wall-clock deadline
-import { subagentStallTimeoutMs, toolHeartbeatIntervalMs } from "@/nocowboy/session/watchdog" // nocowboy_change
+import { subagentStallTimeoutMs, toolHeartbeatIntervalMs, toolHeartbeatMaxMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
@@ -38,6 +38,8 @@ import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
 import { roadmapMetadataFromConfig, roadmapPipelineFromConfig } from "@/nocowboy/roadmap/metadata" // nocowboy_change - ADR-018 trunk metadata contract + ADR-026 pipeline activation
+import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring" // nocowboy_change - ADR-027 cross-item gate on the boundary drain
+import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -600,19 +602,22 @@ export const layer = Layer.effect(
       // nocowboy_change — keep the session heartbeat fresh while a tool call is
       // in flight. A running tool emits no stream events, so without this a
       // legitimately long tool (e.g. a shell command with a large timeout, or an
-      // MCP tool) would be mistaken for a stalled subagent and cancelled. The
-      // keep-alive is bounded by the stall window (Activity.keepAlive) so a
-      // genuinely runaway tool still trips the watchdog shortly after.
-      const withToolHeartbeat = (sessionID: SessionID) => <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      // MCP tool, or the merge queue running a feature's verify directives)
+      // would be mistaken for a stalled subagent and cancelled. ADR-027: the
+      // keep-alive is bounded by the TOOL'S OWN deadline, not the stall window —
+      // a tool actively executing is progress, and its deadline (ToolDeadline)
+      // is the runaway bound. Interactive tools keep the stall window.
+      const withToolHeartbeat = (sessionID: SessionID, tool: string) => <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         Effect.gen(function* () {
-          const stallMs = subagentStallTimeoutMs({ flags, config: yield* config.get() })
+          const cfg = yield* config.get()
+          const stallMs = subagentStallTimeoutMs({ flags, config: cfg })
           const intervalMs = toolHeartbeatIntervalMs(stallMs)
           if (intervalMs <= 0) return yield* effect
           return yield* Effect.raceFirst(
             effect,
             Activity.keepAlive(activity, sessionID, {
               intervalMs,
-              maxMs: stallMs,
+              maxMs: toolHeartbeatMaxMs({ tool, stallMs, sources: cfg }),
               // Refresh the bounded busy lease: a tool that stops heartbeating
               // must trip the watchdog instead of suppressing it forever.
               onTick: () => ToolBusy.touch(sessionID),
@@ -870,7 +875,7 @@ export const layer = Layer.effect(
                   }),
                 cancellation.signal,
               ).pipe(
-                withToolHeartbeat(input.session.id),
+                withToolHeartbeat(input.session.id, item.id),
                 Effect.ensuring(
                   Effect.sync(() => {
                     cancellation.release()
@@ -975,7 +980,7 @@ export const layer = Layer.effect(
               }),
               cancellation.signal,
             ).pipe(
-              withToolHeartbeat(input.session.id),
+              withToolHeartbeat(input.session.id, key),
               Effect.ensuring(
                 Effect.sync(() => {
                   cancellation.release()
@@ -3015,21 +3020,33 @@ export const layer = Layer.effect(
                 }
               }
 
-              // nocowboy_change — auto-merge on PASS. An APPROVED verdict already
-              // enqueued and merged its item inside the reviewer's tool call, so
-              // there is no model turn between review and merge. This boundary
-              // only consumes the durable outcome: a success is a report line
-              // (and bumps the goal counter), while a conflict, audit failure,
-              // isolated FAIL, rejection or stale verdict is a message the
-              // conductor must act on. It also recovers a queue left pending by
-              // a crash, with a short wait so a merge in flight is not stalled.
+              // nocowboy_change — auto-merge on PASS. ADR-027: an APPROVED verdict
+              // enqueues durably inside the reviewer's tool call; THIS boundary
+              // drains the queue (no reviewer fiber owns the merge, so a cancelled
+              // reviewer cannot orphan it). A success is a report line (and bumps
+              // the goal counter), while a conflict, audit failure, isolated FAIL,
+              // rejection or stale verdict is a message the conductor must act on.
+              // It also recovers a queue left pending by a crash, with a short wait
+              // so a merge in flight is not stalled.
               if (AutoMerge.readPending(root).length > 0) {
-                const mergeRoadmap = roadmapMetadataFromConfig(yield* config.get())
+                const mergeCfg = yield* config.get()
+                const mergeRoadmap = roadmapMetadataFromConfig(mergeCfg)
+                // ADR-027: the verdict only enqueues, so this boundary drain owns
+                // the merge — it must carry the cross-item batch-review gate the
+                // inline drain used. The gate is lazy: a single item, no interaction
+                // surface, or a cached verdict spends no token (see wiring.ts).
+                const batchReview = yield* Effect.promise(() =>
+                  createProjectBatchReviewGate({
+                    root,
+                    settings: semanticSettingsFromConfig(mergeCfg),
+                  }),
+                )
                 yield* Effect.promise(() =>
                   AutoMerge.drainPending({
                     root,
                     waitMs: 1_000,
                     sessionID,
+                    batchReview,
                     ...(mergeRoadmap ? { roadmap: mergeRoadmap } : {}),
                   }),
                 )

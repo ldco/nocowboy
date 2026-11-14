@@ -765,6 +765,12 @@ export async function enqueueApproved(input: {
   batchReview?: BatchReviewGate
   /** The project's trunk metadata contract (ADR-018). */
   roadmap?: RoadmapMetadataConfig
+  /**
+   * `false` ⇒ enqueue only, do not drain. ADR-027: inside a roadmap run the
+   * reviewer's verdict must not own the merge — the drain runs at the harness
+   * turn boundary, so cancelling the reviewer can never orphan a merge.
+   */
+  drain?: boolean
 }): Promise<AutoMergeResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, outcome: "rejected", merged: [], error: `invalid feature id: ${JSON.stringify(input.id)}` }
@@ -788,6 +794,11 @@ export async function enqueueApproved(input: {
 
   const queued = enqueuePending(input.root, id)
   if (!queued.ok) return { ok: false, outcome: "unknown", merged: [], error: queued.error }
+
+  // ADR-027: enqueue-only for a roadmap run's reviewer. The durable queue entry
+  // is drained by the harness turn boundary (`session/prompt.ts`), which owns the
+  // merge lock and cannot be interrupted by the subagent stall watchdog.
+  if (input.drain === false) return { ok: true, outcome: "queued", merged: [] }
 
   const drained = await drainPending({
     root: input.root,
@@ -846,6 +857,8 @@ export async function applyVerdict(input: {
   batchReview?: BatchReviewGate
   /** The project's trunk metadata contract (ADR-018). */
   roadmap?: RoadmapMetadataConfig
+  /** `false` ⇒ enqueue only (ADR-027): the harness turn boundary drains. */
+  drain?: boolean
 }): Promise<AutoMergeResult> {
   if (input.verdict === "REJECTED") {
     return recordRejection({ root: input.root, id: input.id, findings: input.findings ?? [] })
@@ -858,6 +871,7 @@ export async function applyVerdict(input: {
     ...(input.audit ? { audit: input.audit } : {}),
     ...(input.batchReview ? { batchReview: input.batchReview } : {}),
     ...(input.roadmap ? { roadmap: input.roadmap } : {}),
+    ...(input.drain === false ? { drain: false } : {}),
   })
 }
 
