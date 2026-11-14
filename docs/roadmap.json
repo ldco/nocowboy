@@ -306,6 +306,10 @@
       "description": "Harness: импорт бэклога только человеком (press-ownership, одноразовый approval-токен, CLI закрыт); самовосстанавливающийся ран (ADR-024: machine/human, три стратегии, структурная эскалация, исход human-blocked); точность аудита (Drizzle/W3 без ложных срабатываний, warning не блокирует merge, архивный drift, graph/self-reexport); worktree не теряет staged-работу и не считается «в работе» без запущенного агента"
     },
     {
+      "tag": "v1.27.6",
+      "description": "Harness: фича без runnable verify больше не получает слот — импортёр выводит verify из тикета, verify-stop даёт одну эскалацию без ретрая, добавлен human-triggered `roadmap backfill-verify` (ADR-025); per-item pipeline активируется конфигом `roadmap.pipeline` вместо содержимого чужой карты, drift стал детерминированным stop, health-гейт до claim (ADR-026)"
+    },
+    {
       "tag": "v1.28.0"
     },
     {

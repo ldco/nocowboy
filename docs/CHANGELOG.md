@@ -1681,3 +1681,9 @@ _No roadmap items in this release._
 _No roadmap items in this release._
 
 ---
+
+## v1.27.6 — Harness: фича без runnable verify больше не получает слот — импортёр выводит verify из тикета, verify-stop даёт одну эскалацию без ретрая, добавлен human-triggered `roadmap backfill-verify` (ADR-025); per-item pipeline активируется конфигом `roadmap.pipeline` вместо содержимого чужой карты, drift стал детерминированным stop, health-гейт до claim (ADR-026)
+
+_No roadmap items in this release._
+
+---
