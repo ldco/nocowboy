@@ -259,6 +259,20 @@ describe("drift fixtures", () => {
     expect(findings).toHaveLength(4)
   })
 
+  test("a done task whose feature is archived as done is settled history", () => {
+    // The active plan is empty once work ships; the item lives in
+    // docs/roadmap-finished.json. A `done` task there agrees with the roadmap.
+    const tasks: TaskLinkFact[] = [
+      { slug: "roadmap-archived", featureId: "archived-feature", kind: "internal", status: "done", completedAt: null },
+    ]
+    expect(detectTaskDrift([], tasks, [{ id: "archived-feature", status: "done" }])).toEqual([])
+    // An abandoned or removed item is not a merge: the task still claims work
+    // the roadmap deliberately dropped.
+    expect(detectTaskDrift([], tasks, [{ id: "archived-feature", status: "abandoned" }])).toHaveLength(1)
+    // Without the archive record the item is simply unknown — drift.
+    expect(detectTaskDrift([], tasks)).toHaveLength(1)
+  })
+
   test("a correctly linked roadmap has no drift", () => {
     const fixture = facts("task-drift-clean")
     expect(detectTaskDrift(fixture.features, fixture.tasks)).toEqual([])

@@ -421,7 +421,7 @@ function build(tree: ContractTree, options: ContractAuditOptions): ContractAudit
   }
 
   // ── roadmap ↔ NUTAUSIK task drift ─────────────────────────────────────
-  for (const drift of detectTaskDrift(roadmap.tracked, taskLinks.tasks)) {
+  for (const drift of detectTaskDrift(roadmap.tracked, taskLinks.tasks, roadmap.archived)) {
     emit({
       ruleId: CONTRACT_RULE_IDS.roadmapTaskDrift,
       target: drift.target,

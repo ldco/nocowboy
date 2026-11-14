@@ -89,6 +89,12 @@ export interface TrackedRoadmapFeature {
   reopenedAt: string | null
 }
 
+/** An archived roadmap item: only the status matters for task drift. */
+export interface ArchivedRoadmapFeature {
+  id: string
+  status: string
+}
+
 /** Timestamp helpers for the roadmap's own reopen record. */
 function parseIso(value: unknown): number | null {
   if (typeof value !== "string" || !value.trim()) return null
@@ -128,6 +134,8 @@ interface RoadmapFacts {
   features: RoadmapFeatureFact[]
   /** Every feature of the active plan, used by the task-link drift rule. */
   tracked: TrackedRoadmapFeature[]
+  /** Finished-archive items; a `done` one settles its task's `done`. */
+  archived: ArchivedRoadmapFeature[]
   parseErrors: string[]
 }
 
@@ -240,6 +248,7 @@ function directiveLabel(directive: unknown): string {
 export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
   const features: RoadmapFeatureFact[] = []
   const tracked: TrackedRoadmapFeature[] = []
+  const archived: ArchivedRoadmapFeature[] = []
   const parseErrors: string[] = []
   for (const file of roadmapFiles(tree)) {
     let data: unknown
@@ -260,6 +269,9 @@ export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
       const line = lineAt(file.source, at === -1 ? 0 : at)
       // The active plan is the source of truth for the task-link drift rule;
       // finished history is audited by the roadmap verify rule above.
+      if (file.path === "docs/roadmap-finished.json") {
+        archived.push({ id: feature.id, status: feature.status })
+      }
       if (file.path === "docs/roadmap.json") {
         tracked.push({
           id: feature.id,
@@ -284,5 +296,5 @@ export function analyzeRoadmap(tree: ContractTree): RoadmapFacts {
       })
     }
   }
-  return { features, tracked, parseErrors }
+  return { features, tracked, archived, parseErrors }
 }

@@ -11,6 +11,11 @@
  *   - two tasks linked to one feature (the second board that caused the
  *     2026-11-06 incident).
  *
+ * A feature archived in `docs/roadmap-finished.json` with status `done` is
+ * settled history: its task's `done` agrees with the roadmap, so the pair is
+ * not drift. Without the archive every archived item left a permanent finding
+ * (2026-11-14: 26 of them in this repository, whose active plan is empty).
+ *
  * A verification failure is not drift, it is the roadmap's own work queue: the
  * audit returns the item to `in_progress` while the task keeps the `done` of
  * the attempt that failed (nothing restarts it automatically — QG-0 would
@@ -25,7 +30,7 @@
 
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import type { TrackedRoadmapFeature } from "./roadmap"
+import type { ArchivedRoadmapFeature, TrackedRoadmapFeature } from "./roadmap"
 
 export interface TaskLinkFact {
   slug: string
@@ -121,7 +126,11 @@ export function loadTaskLinkFacts(root: string): TaskLinkFacts {
  * Pure drift computation: the roadmap's active features and NUTAUSIK's linked
  * tasks in, deterministic findings out. Fixtures and tests drive this directly.
  */
-export function detectTaskDrift(features: TrackedRoadmapFeature[], tasks: TaskLinkFact[]): TaskDriftFact[] {
+export function detectTaskDrift(
+  features: TrackedRoadmapFeature[],
+  tasks: TaskLinkFact[],
+  archived: readonly ArchivedRoadmapFeature[] = [],
+): TaskDriftFact[] {
   const findings: TaskDriftFact[] = []
   // Drift is only meaningful once a project actually uses task linking. Before
   // adoption (every task internal, no feature_id) an in-progress roadmap item
@@ -138,6 +147,7 @@ export function detectTaskDrift(features: TrackedRoadmapFeature[], tasks: TaskLi
   }
 
   const featureById = new Map(features.map((feature) => [feature.id, feature]))
+  const archivedById = new Map(archived.map((feature) => [feature.id, feature]))
 
   // 1. in_progress with no live task.
   for (const feature of features) {
@@ -171,6 +181,10 @@ export function detectTaskDrift(features: TrackedRoadmapFeature[], tasks: TaskLi
     if (task.status !== "done" && task.status !== "done_with_concerns") continue
     const feature = featureById.get(task.featureId)
     if (feature && MERGED_STATUSES.has(feature.status)) continue
+    // Archived as done: the task's `done` and the roadmap agree. Only `done`
+    // settles it — a task marked done for an abandoned or removed item is
+    // still a second board claiming work the roadmap does not have.
+    if (!feature && archivedById.get(task.featureId)?.status === "done") continue
     // The roadmap already rejected this completion: it is the previous attempt,
     // not a second done board. Only a completion newer than the reopen is a new
     // done that never reached a merge.
