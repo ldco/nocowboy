@@ -1675,3 +1675,9 @@ _No roadmap items in this release._
   `verify:cmd cd packages/opencode && bun test test/nocowboy/build-identity.test.ts`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/nutausik-mcp-inband.test.ts`
   `verify:typecheck`
+
+## v1.27.5 — Harness: импорт бэклога только человеком (press-ownership, одноразовый approval-токен, CLI закрыт); самовосстанавливающийся ран (ADR-024: machine/human, три стратегии, структурная эскалация, исход human-blocked); точность аудита (Drizzle/W3 без ложных срабатываний, warning не блокирует merge, архивный drift, graph/self-reexport); worktree не теряет staged-работу и не считается «в работе» без запущенного агента
+
+_No roadmap items in this release._
+
+---

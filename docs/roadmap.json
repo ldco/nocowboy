@@ -302,6 +302,10 @@
       "description": "Confinement командных инструментов и build-id демона MCP — демон не переживает апгрейд бинаря, lease закрывает background_process"
     },
     {
+      "tag": "v1.27.5",
+      "description": "Harness: импорт бэклога только человеком (press-ownership, одноразовый approval-токен, CLI закрыт); самовосстанавливающийся ран (ADR-024: machine/human, три стратегии, структурная эскалация, исход human-blocked); точность аудита (Drizzle/W3 без ложных срабатываний, warning не блокирует merge, архивный drift, graph/self-reexport); worktree не теряет staged-работу и не считается «в работе» без запущенного агента"
+    },
+    {
       "tag": "v1.28.0"
     },
     {
