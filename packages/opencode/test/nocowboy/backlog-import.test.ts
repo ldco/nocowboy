@@ -33,10 +33,13 @@ function tmpProject(): string {
   return root
 }
 
-function writeIdea(root: string, name: string, text: string): string {
+/** A ticket the importer will plan: without a runnable proof the import refuses it. */
+const PROOF = "\n## Проверка\n\n```bash\nbun test test/nocowboy/backlog-import.test.ts\n```\n"
+
+function writeIdea(root: string, name: string, text: string, options: { verify?: boolean } = {}): string {
   const file = path.join(root, "docs", "backlog", name)
   mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, text)
+  writeFileSync(file, options.verify === false ? text : text + PROOF)
   return file
 }
 
@@ -203,7 +206,8 @@ describe("mergeBacklogEntries", () => {
 describe("importBacklog", () => {
   it("plans the inbox, then moves the imported files to working/", () => {
     const root = tmpProject()
-    writeIdea(root, "new-feature.md", "# New feature\nDo the thing.\n")
+    const featureText = "# New feature\nDo the thing.\n"
+    writeIdea(root, "new-feature.md", featureText)
     writeIdea(root, "cm-01-ui.md", "# CM-01 — UI conformance\nNotes.\n")
 
     const first = importBacklog(root)
@@ -221,7 +225,7 @@ describe("importBacklog", () => {
     expect(readdirSync(path.join(root, "docs", "backlog")).filter((name) => name.endsWith(".md"))).toEqual([])
     expect(readdirSync(path.join(root, "docs", "backlog", "working")).sort()).toEqual(["cm-01-ui.md", "new-feature.md"])
     // Contents were not edited.
-    expect(readFileSync(path.join(root, "docs", "backlog", "working", "new-feature.md"), "utf-8")).toBe("# New feature\nDo the thing.\n")
+    expect(readFileSync(path.join(root, "docs", "backlog", "working", "new-feature.md"), "utf-8")).toBe(featureText + PROOF)
 
     const second = importBacklog(root)
     expect(second.added).toBe(0)
@@ -280,7 +284,7 @@ describe("importBacklog", () => {
     // A human's new uncommitted idea must never be swept into a harness commit.
     writeIdea(root, "human-private.md", "# private\n")
     expect(commitBacklogImport(root, [])).toEqual({ committed: false })
-    expect(readFileSync(path.join(root, "docs", "backlog", "human-private.md"), "utf-8")).toBe("# private\n")
+    expect(readFileSync(path.join(root, "docs", "backlog", "human-private.md"), "utf-8")).toBe("# private\n" + PROOF)
   })
 
   it("is a silent no-op outside git", () => {
@@ -435,21 +439,4 @@ describe("verify derivation at import (ADR-025)", () => {
     expect(merged.added[0]?.verify).toBeUndefined()
   })
 
-  it("names the unverifiable imports in the result text", () => {
-    const text = formatImportResult({
-      ok: true,
-      added: 2,
-      skipped: 0,
-      moved: 2,
-      sources: ["docs/backlog/a.md", "docs/backlog/b.md"],
-      movedSources: ["docs/backlog/a.md", "docs/backlog/b.md"],
-      features: ["A", "B"],
-      unverifiable: ["b"],
-      releases: [],
-      warnings: [],
-      message: "ok",
-    })
-    expect(text).toContain("1 imported without a runnable verify directive: b")
-    expect(text).toContain("roadmap backfill-verify")
-  })
 })

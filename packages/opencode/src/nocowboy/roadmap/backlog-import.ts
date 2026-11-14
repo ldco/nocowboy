@@ -22,7 +22,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync
 import { spawnSync } from "node:child_process"
 import path from "node:path"
 import { BACKLOG_SCOPE_ALL, RELEASE_FOLDER, type BacklogImportScope } from "./backlog-scope"
-import { deriveVerify, hasRunnableVerify, type VerifyDef } from "./verify"
+import { deriveVerify, type VerifyDef } from "./verify"
+import { refusalForUnverifiable } from "./backlog-import-refusal"
+import { loadRoadmapForImport } from "./roadmap-read"
 
 export const BACKLOG_DIR = "docs/backlog"
 export const BACKLOG_WORKING = "docs/backlog/working"
@@ -424,11 +426,6 @@ export function formatImportResult(result: ImportResult): string {
       lines.push("", `  releases: ${result.releases.map((release) => `${release.tag} (${release.count})`).join(", ")}`)
     }
     if (result.skipped > 0) lines.push("", `  skipped ${result.skipped} already present (left in ${BACKLOG_DIR}/)`)
-    if (result.unverifiable.length > 0) {
-      lines.push("")
-      lines.push(`  ⚠️  ${result.unverifiable.length} imported without a runnable verify directive: ${result.unverifiable.join(", ")}`)
-      lines.push("      Author the proof in the backlog ticket, then run `nocowboy roadmap backfill-verify`.")
-    }
     lines.push("", `Sources: ${result.sources.join(", ")}. Contents were not edited.`)
   }
   for (const warning of result.warnings) lines.push("", `⚠️  ${warning}`)
@@ -508,19 +505,9 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
     message: "",
   }
   const dataPath = path.join(root, "docs", "roadmap.json")
-  if (!existsSync(dataPath)) {
-    return { ...empty, message: `docs/roadmap.json not found at ${dataPath}. Run \`nocowboy roadmap init\` first.` }
-  }
-
-  let data: RoadmapData
-  try {
-    data = JSON.parse(readFileSync(dataPath, "utf-8")) as RoadmapData
-  } catch (error: any) {
-    return { ...empty, message: `docs/roadmap.json is not valid JSON: ${error?.message ?? error}` }
-  }
-  if (!Array.isArray(data.features)) {
-    return { ...empty, message: "docs/roadmap.json has no features array." }
-  }
+  const loaded = loadRoadmapForImport(root)
+  if (!loaded.ok) return { ...empty, message: loaded.message }
+  const data = loaded.data as RoadmapData
 
   const warnings = legacyWarnings(root)
   const { entries, sources, skippedDirs } = readInbox(root, scope)
@@ -541,6 +528,8 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
   }
 
   const merged = mergeBacklogEntries(data, entries, archived)
+  const refusal = refusalForUnverifiable(merged.added)
+  if (refusal) return { ...empty, ...refusal, warnings }
 
   // 1. The roadmap is written BEFORE any file moves. If this throws, the inbox
   //    is untouched and the next click retries the same batch.
@@ -589,7 +578,7 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
     sources,
     movedSources,
     features: merged.added.map((feature) => feature.title),
-    unverifiable: merged.added.filter((feature) => !hasRunnableVerify(feature)).map((feature) => feature.id),
+    unverifiable: [],
     releases: [...counts].map(([tag, count]) => ({ tag, count })),
     warnings,
     message: "ok",
