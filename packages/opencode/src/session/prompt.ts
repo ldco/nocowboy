@@ -37,7 +37,7 @@ import { clearApproval, exhaustedTasks, hasApproval } from "@/nocowboy/roadmap/w
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { resumeState } from "@/nocowboy/roadmap/resume-state"
 import * as AutoMerge from "@/nocowboy/roadmap/auto-merge" // nocowboy_change - APPROVED verdict auto-merges
-import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata" // nocowboy_change - ADR-018 trunk metadata contract
+import { roadmapMetadataFromConfig, roadmapPipelineFromConfig } from "@/nocowboy/roadmap/metadata" // nocowboy_change - ADR-018 trunk metadata contract + ADR-026 pipeline activation
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
@@ -3053,10 +3053,13 @@ export const layer = Layer.effect(
               // The batch stays the selection + width mechanism, never a review
               // barrier. Only compact events reach the conductor; it never polls
               // the roadmap or the worktrees for stage state.
+              // ADR-026: activation is explicit project config, not the roadmap.
+              const pipelineEnabled = roadmapPipelineFromConfig(yield* config.get())
               const pipeline = yield* Effect.promise(() =>
                 ItemPipeline.drive({
                   root,
                   width: roadmapParallel(liveGoal.parallel),
+                  enabled: pipelineEnabled,
                   // Entering the reviewer stage is the harness's transition:
                   // `review` commits the worker's worktree and the roadmap
                   // metadata, then the conductor only spawns that item's

@@ -587,7 +587,9 @@ describe("trunk drift stop (ADR-018)", () => {
       const first = await drainPending({ root, waitMs: 1_000 })
 
       expect(first.stopped?.reason).toBe("drift")
-      expect(first.stopped?.repeat ?? false).toBe(false)
+      // ADR-026: drift is a deterministic stop — it repeats from the FIRST attempt,
+      // because a merge retry cannot fix a trunk that moved.
+      expect(first.stopped?.repeat ?? false).toBe(true)
       expect(first.merged).toEqual([])
       // The blocker is the trunk: the worktree, the branch and the verdict stay.
       expect(existsSync(directory)).toBe(true)
@@ -596,18 +598,19 @@ describe("trunk drift stop (ADR-018)", () => {
       const firstDigest = digestEvents(root, takeMergeEvents(root))
       expect(firstDigest.text).toContain("TRUNK, not in the worktree")
       expect(firstDigest.text).toContain("foreign.txt")
+      expect(firstDigest.text).toContain("deterministic stop")
       expect(firstDigest.text).not.toContain("Resolve the blocker above inside the worktree")
+      expect(firstDigest.text).not.toContain("re-run the reviewer only if")
 
-      // The conductor retries the same approval. The blocker is unchanged, so
-      // the conductor must escalate instead of looping.
+      // The conductor retries the same approval. The blocker is unchanged and the
+      // harness already escalated once instead of looping.
       expect(enqueuePending(root, "a").ok).toBe(true)
       const second = await drainPending({ root, waitMs: 1_000 })
       expect(second.stopped?.reason).toBe("drift")
       expect(second.stopped?.repeat).toBe(true)
 
       const secondDigest = digestEvents(root, takeMergeEvents(root))
-      expect(secondDigest.text).toContain("SAME blocker")
-      expect(secondDigest.text).toContain("escalate to the human")
+      expect(secondDigest.text).toContain("escalated this once")
     } finally {
       await lease.release()
     }

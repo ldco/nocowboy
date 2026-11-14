@@ -33,6 +33,8 @@ export interface RoadmapMetadataSource {
     | {
         metadata_paths?: readonly string[] | null
         metadata_generate?: string | null
+        /** Per-item pipeline activation; absent or true = enabled (ADR-026). */
+        pipeline?: boolean | null
       }
     | null
 }
@@ -81,6 +83,16 @@ export function roadmapMetadataFromConfig(config: RoadmapMetadataSource | undefi
   const generate = typeof block.metadata_generate === "string" ? block.metadata_generate.trim() : ""
   if (paths.length === 0 && !generate) return undefined
   return { paths, ...(generate ? { generate } : {}) }
+}
+
+/**
+ * Whether the per-item pipeline is active. ADR-026: this is an explicit project
+ * setting, default true — never derived from the roadmap's contents (the old
+ * `PIPELINE_PREREQUISITES` gate made one binary behave two ways based on a
+ * foreign roadmap).
+ */
+export function roadmapPipelineFromConfig(config: RoadmapMetadataSource | undefined): boolean {
+  return config?.roadmap?.pipeline !== false
 }
 
 /** True when the project declared this path as its own generated metadata. */

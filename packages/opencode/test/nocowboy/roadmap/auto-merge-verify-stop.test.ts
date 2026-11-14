@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { escalateMergeStop, stopRepeats } from "@/nocowboy/roadmap/auto-merge"
+import { deterministicStop, escalateMergeStop, stopRepeats } from "@/nocowboy/roadmap/auto-merge"
 
 const roots: string[] = []
 
@@ -38,10 +38,10 @@ describe("stopRepeats", () => {
     expect(stopRepeats("verify", true)).toBe(true)
   })
 
-  it("needs a second identical stop for every other reason", () => {
+  it("needs a second identical stop for every non-deterministic reason", () => {
     expect(stopRepeats("conflict", false)).toBe(false)
     expect(stopRepeats("conflict", true)).toBe(true)
-    expect(stopRepeats("drift", false)).toBe(false)
+    expect(stopRepeats("audit", false)).toBe(false)
   })
 })
 
@@ -86,6 +86,58 @@ describe("escalateMergeStop", () => {
       return { ok: true, text: "" }
     }) as any
     expect(escalateMergeStop(root, undefined, stopped({ reason: "conflict" }), file)).toBe(false)
+    expect(calls).toBe(0)
+  })
+})
+
+describe("deterministicStop (ADR-026)", () => {
+  it("treats verify and drift as deterministic", () => {
+    expect(deterministicStop("verify")).toBe(true)
+    expect(deterministicStop("drift")).toBe(true)
+  })
+
+  it("keeps conflict, audit and blocked non-deterministic", () => {
+    expect(deterministicStop("conflict")).toBe(false)
+    expect(deterministicStop("audit")).toBe(false)
+    expect(deterministicStop("blocked")).toBe(false)
+  })
+
+  it("repeats drift from the FIRST stop, like verify", () => {
+    expect(stopRepeats("drift", false)).toBe(true)
+    expect(stopRepeats("drift", true)).toBe(true)
+    // A conflict is still fixable in the worktree: it needs a second identical stop.
+    expect(stopRepeats("conflict", false)).toBe(false)
+    expect(stopRepeats("conflict", true)).toBe(true)
+  })
+})
+
+describe("escalateMergeStop — drift (ADR-026)", () => {
+  it("files exactly one escalation for a drift stop", async () => {
+    const root = tmpRoot()
+    const calls: Array<{ args: unknown }> = []
+    const file = (async (_name: string, args: unknown) => {
+      calls.push({ args })
+      return { ok: true, text: "" }
+    }) as any
+
+    expect(escalateMergeStop(root, "ses_test", stopped({ reason: "drift", error: "trunk drift outside metadata" }), file)).toBe(true)
+    await Promise.resolve()
+    expect(calls.length).toBe(1)
+    // Idempotent by item+error.
+    expect(escalateMergeStop(root, "ses_test", stopped({ reason: "drift", error: "trunk drift outside metadata" }), file)).toBe(false)
+    await Promise.resolve()
+    expect(calls.length).toBe(1)
+  })
+
+  it("does nothing for a non-deterministic stop", () => {
+    const root = tmpRoot()
+    let calls = 0
+    const file = (async () => {
+      calls += 1
+      return { ok: true, text: "" }
+    }) as any
+    expect(escalateMergeStop(root, undefined, stopped({ reason: "conflict" }), file)).toBe(false)
+    expect(escalateMergeStop(root, undefined, stopped({ reason: "audit" }), file)).toBe(false)
     expect(calls).toBe(0)
   })
 })

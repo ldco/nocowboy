@@ -223,7 +223,7 @@ export function escalateMergeStop(
   /** Test seam: the escalation transport. Defaults to the NUTAUSIK tool. */
   file: typeof callTool = callTool,
 ): boolean {
-  if (stopped.reason !== "verify") return false
+  if (!deterministicStop(stopped.reason)) return false
   const key = `${stopped.id}|${Bun.hash(stopped.error).toString(16)}`
   const fresh = withStateLock(root, () => {
     const seen = readJSON<string[]>(escalatedPath(root)) ?? []
@@ -232,12 +232,20 @@ export function escalateMergeStop(
     return true
   })
   if (!fresh.ok || !fresh.value) return false
-  const reason = [
-    `Merge refused "${stopped.id}": its roadmap feature has no runnable verify directive.`,
-    stopped.error,
-    "The harness stopped retrying — a merge retry cannot author the proof.",
-    "Cure: author the proof in the backlog ticket and run `nocowboy roadmap backfill-verify`, or add a runnable \"verify\" to docs/roadmap.json, then re-review the item.",
-  ].join("\n")
+  const reason =
+    stopped.reason === "drift"
+      ? [
+          `Merge refused "${stopped.id}": the trunk drifted outside the roadmap metadata.`,
+          stopped.error,
+          "This blocker lives in the TRUNK, not in the item's code — a merge retry drifts again.",
+          "Cure: restore the stage anchor, or move the foreign commits to their own branch. Do not reset the worktree; the review verdict is still valid.",
+        ].join("\n")
+      : [
+          `Merge refused "${stopped.id}": its roadmap feature has no runnable verify directive.`,
+          stopped.error,
+          "The harness stopped retrying — a merge retry cannot author the proof.",
+          "Cure: author the proof in the backlog ticket and run `nocowboy roadmap backfill-verify`, or add a runnable \"verify\" to docs/roadmap.json, then re-review the item.",
+        ].join("\n")
   file("nutausik_escalate", { severity: "P1", agent: "harness", reason }, { projectDir: root, sessionID })
     .then((result) => {
       if (!result.ok) log.warn("failed to record verify-stop escalation", { code: result.error.code })
@@ -247,12 +255,23 @@ export function escalateMergeStop(
 }
 
 /**
- * Whether a stop must be treated as a repeat: a `verify` refusal is deterministic
- * (a merge retry cannot author the proof), so it repeats from the FIRST stop for
- * every other reason the second identical stop is the loop signal.
+ * A deterministic stop is one whose cause is in the roadmap data or the trunk
+ * state, so a merge retry cannot fix it: `verify` (the feature has no proof) and
+ * `drift` (the trunk moved outside the metadata contract). Item-code-remediable
+ * reasons (conflict, audit) and the ambiguous `blocked` stay non-deterministic
+ * and keep the second-stop signal plus the remediation ladder (ADR-024).
+ */
+export function deterministicStop(reason: MergeStopReason): boolean {
+  return reason === "verify" || reason === "drift"
+}
+
+/**
+ * Whether a stop must be treated as a repeat: a deterministic stop repeats from
+ * the FIRST attempt; for every other reason the second identical stop is the
+ * loop signal.
  */
 export function stopRepeats(reason: MergeStopReason, repeated: boolean): boolean {
-  return reason === "verify" ? true : repeated
+  return deterministicStop(reason) || repeated
 }
 
 /** A merge (or a different next state) ends the streak. */
@@ -901,10 +920,8 @@ export function digestEvents(root: string, events: MergeEvent[]): ConductorDiges
       lines.push(
         `Auto-merge stopped on "${event.id}": the trunk drifted outside the roadmap metadata; nothing was merged and the worktree is untouched.`,
         event.error,
-        "This blocker lives in the TRUNK, not in the worktree: do not edit or reset the worktree, and re-run the reviewer only if the reviewed code itself changed (the verdict is otherwise still valid).",
-        event.repeat
-          ? "This is the SAME blocker as the previous attempt. A retry cannot fix it: stop the loop and escalate to the human with the files above."
-          : "Fix the trunk (restore the stage anchor, or move those commits to their own branch), then the queued merge can proceed.",
+        "This blocker lives in the TRUNK, not in the worktree: do not edit or reset the worktree, and do NOT re-run the reviewer — the verdict is still valid.",
+        "A retry cannot fix it (a deterministic stop). Fix the trunk (restore the stage anchor, or move the foreign commits to their own branch); the harness has escalated this once.",
       )
       continue
     }

@@ -572,6 +572,10 @@ export const Info = Schema.Struct({
         description:
           "Project command that regenerates the derived docs from docs/roadmap.json, run before the stage metadata commit (e.g. \"bun run docs:generate\"). A failure is a warning, never a lost metadata commit.",
       }),
+      pipeline: Schema.optional(Schema.Boolean).annotate({
+        description:
+          "Per-item pipeline (worker -> reviewer -> review_verdict -> merge) on the harness turn boundary. Default true; set false to drive review and merge from the conductor instead. This is an explicit project setting — it never depends on the contents of docs/roadmap.json (ADR-026).",
+      }),
     }),
   ).annotate({
     description:

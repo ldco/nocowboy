@@ -405,6 +405,11 @@ export interface DriveInput {
   width: number
   /** Injected clock; tests pass a fixed date. */
   now?: Date
+  /**
+   * Per-item pipeline activation (ADR-026). Default true; the caller passes
+   * `roadmapPipelineFromConfig` so a project opts out via `nocowboy.json`.
+   */
+  enabled?: boolean
   /** Start the reviewer stage (in_review). Default: markFeatureInReview. */
   beginReview?: (id: string) => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>
   /** Block an item that exhausted the review budget. Default: markFeatureBlocked. */
@@ -440,9 +445,10 @@ function managedStatus(status: string | undefined): boolean {
  */
 export async function drive(input: DriveInput): Promise<DriveResult> {
   const now = (input.now ?? new Date()).toISOString()
-  const readiness = readPipelineReadiness(input.root)
-  if (!readiness.ready) {
-    return { ready: false, missing: readiness.missing, states: [], events: [], started: [], blocked: [], text: "" }
+  // ADR-026: activation is project config, not the roadmap's contents. `missing`
+  // is kept in the result for callers but is always empty now.
+  if (input.enabled === false) {
+    return { ready: false, missing: [], states: [], events: [], started: [], blocked: [], text: "" }
   }
   const roadmap = readRoadmapMerged(input.root)
   if (!roadmap.data) {

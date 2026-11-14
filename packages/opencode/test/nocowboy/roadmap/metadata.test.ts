@@ -16,6 +16,7 @@ import {
   isHarnessStatePath,
   normalizeMetadataPaths,
   roadmapMetadataFromConfig,
+  roadmapPipelineFromConfig,
 } from "@/nocowboy/roadmap/metadata"
 
 describe("roadmap metadata contract", () => {
@@ -91,5 +92,28 @@ describe("roadmap metadata contract", () => {
     expect(isHarnessStatePath(".nocowboy/rules/rule.md")).toBe(false)
     expect(HARNESS_RUNTIME_DIRS).toContain(".nocowboy/audit")
     expect(HARNESS_RUNTIME_DIRS).toContain(".nocowboy/worktrees")
+  })
+})
+
+// ADR-026 — the per-item pipeline is activated by explicit project config, never
+// by the contents of docs/roadmap.json.
+describe("roadmapPipelineFromConfig", () => {
+  it("defaults to enabled when the project says nothing", () => {
+    expect(roadmapPipelineFromConfig(undefined)).toBe(true)
+    expect(roadmapPipelineFromConfig({})).toBe(true)
+    expect(roadmapPipelineFromConfig({ roadmap: {} })).toBe(true)
+    expect(roadmapPipelineFromConfig({ roadmap: { pipeline: null } })).toBe(true)
+  })
+
+  it("honours an explicit flag", () => {
+    expect(roadmapPipelineFromConfig({ roadmap: { pipeline: true } })).toBe(true)
+    expect(roadmapPipelineFromConfig({ roadmap: { pipeline: false } })).toBe(false)
+  })
+
+  it("is independent of metadata_paths / metadata_generate", () => {
+    // A project with no metadata contract still gets the pipeline by default…
+    expect(roadmapPipelineFromConfig({ roadmap: { metadata_paths: [] } })).toBe(true)
+    // …and an explicit opt-out wins even with a full metadata contract.
+    expect(roadmapPipelineFromConfig({ roadmap: { pipeline: false, metadata_paths: ["docs/README.md"] } })).toBe(false)
   })
 })

@@ -128,19 +128,31 @@ describe("activation gate: merge queue + auto-merge must be green", () => {
     expect(readPipelineReadiness(root)).toEqual({ ready: true, missing: [] })
   })
 
-  it("refuses to advance any item while the gate is closed", async () => {
+  it("refuses to advance any item when the project disables the pipeline", async () => {
+    const root = tmpRepo({ prereqs: false })
+    await startItem(root, "a")
+    workerState(root, "a", "completed")
+
+    // ADR-026: activation is explicit config. `enabled: false` is the opt-out.
+    const result = await drive({ root, width: 4, now: fixed, enabled: false })
+
+    expect(result.ready).toBe(false)
+    expect(result.missing).toEqual([])
+    expect(result.started).toEqual([])
+    // Nothing was moved into review or cached: the pipeline did not activate.
+    expect(readFeatureStatus(root, "a")).toBe("in_progress")
+    expect(readPipelineState(root, "a")).toBeUndefined()
+  })
+
+  it("activates by default even when the roadmap lacks the harness feature ids", async () => {
+    // The old gate required two harness features to be `done` in THIS roadmap;
+    // ADR-026 decouples activation from the roadmap's contents.
     const root = tmpRepo({ prereqs: false })
     await startItem(root, "a")
     workerState(root, "a", "completed")
 
     const result = await drive({ root, width: 4, now: fixed })
-
-    expect(result.ready).toBe(false)
-    expect(result.missing).toEqual([...PIPELINE_PREREQUISITES])
-    expect(result.started).toEqual([])
-    // Nothing was moved into review or cached: the pipeline did not activate.
-    expect(readFeatureStatus(root, "a")).toBe("in_progress")
-    expect(readPipelineState(root, "a")).toBeUndefined()
+    expect(result.ready).toBe(true)
   })
 })
 
