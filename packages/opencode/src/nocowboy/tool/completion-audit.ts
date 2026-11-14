@@ -26,6 +26,7 @@ import {
   type AuditAttempt,
   type AuditState,
 } from "@/nocowboy/roadmap/audit-attempts"
+import { resolveAuditMode } from "@/nocowboy/roadmap/audit-scope"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { recordAuditOutcome } from "@/nocowboy/roadmap/metrics"
 import { formatResumeState, resumeState } from "@/nocowboy/roadmap/resume-state"
@@ -51,18 +52,21 @@ A pending audit blocks starting new work; items already in flight may finish
 and merge, and the next audit covers all their merges. Pass only when the
 verifier exits 0.
 
-The default run is the COMPLETION audit: it verifies the merged work in flight
-plus its one-hop dependents and promotes the passing ones to done. It never
-sweeps the finished archive, so resuming or finishing a run costs the size of
-the work in flight instead of the whole plan.
+The mode is resolved from the plan, not from this call alone: while any item is
+still startable the run is the SCOPED boundary check (merged-since-last plus
+one-hop dependents), whose PASS is an early signal and never promotes. Only when
+the run has drained (nothing startable) does the default run become the
+COMPLETION audit, which verifies every merged row and promotes the passing ones
+to done. It never sweeps the finished archive, so finishing a run costs the size
+of the work in flight instead of the whole plan.
 
-scope="scoped" runs only the cheap dependency-boundary check (merged-since-last
-+ one-hop dependents); its PASS is an early signal and never promotes.
-
-scope="full" is the explicit whole-roadmap sweep (--all): every done and
-merged feature, active plan and archive. Ask for it deliberately (a release
-audit) — it is minutes of work, and it is the only mode that re-checks the
-finished archive.
+scope="completion" and scope="full" are refused while startable work remains
+unless force=true: a manual call must not promote merged rows mid-plan (that is
+how 37 rows left "Awaiting completion audit" while 87 items were startable).
+scope="full" is the explicit whole-roadmap sweep (--all): every done and merged
+feature, active plan and archive. Ask for it deliberately (a release audit) —
+it is minutes of work, and it is the only mode that re-checks the finished
+archive.
 
 Default command (override with command=...), used by scope="full" only:
 - bun run scripts/verify-roadmap.ts --all, when the project ships it (the full
@@ -82,13 +86,14 @@ const Parameters = Schema.Struct({
   ),
   force: Schema.optional(
     Schema.Boolean.annotate({
-      description: "Run even when an item is still in_progress. Normally refused: its verify directives would be skipped.",
+      description:
+        "Deliberate override: run even when an item is still in_progress (its verify directives would be skipped) and run a promoting scope while startable work remains. A normal run refuses both.",
     }),
   ),
   scope: Schema.optional(
     Schema.Literals(["full", "scoped", "completion"]).annotate({
       description:
-        "completion (default): verify the merged work in flight + one-hop dependents and promote the passing ones to done. scoped: dependency-boundary check only; PASS is an early signal and never promotes. full: the explicit whole-roadmap sweep (--all) over the active plan and the finished archive.",
+        "default: resolved from the plan — scoped (dependency boundary, never promotes) while any item is actionable, completion (verify every merged row and promote the passing ones) only when the run has drained. Explicit completion/full are refused while work is startable unless force=true. full: the explicit whole-roadmap sweep (--all) over the active plan and the finished archive.",
     }),
   ),
 })
@@ -186,10 +191,29 @@ export const CompletionAuditTool = Tool.define(
             }
           }
 
+          // The drain gate: the canon fixes the promotion moment ("when the
+          // roadmap run has drained"), and every entry point enforces it through
+          // one resolver. A manual call used to promote 37 merged rows while 87
+          // items were startable (PM4, 2026-11-14).
+          const decision = resolveAuditMode({
+            requested: params.scope,
+            force: params.force === true,
+            actionable: summary.actionable,
+          })
+          if (!decision.ok) {
+            return {
+              title: "Completion audit refused",
+              output: [
+                decision.reason,
+                `roadmap: ${summary.done}/${summary.total} done, startable: ${summary.actionable.length}, merged: ${summary.merged.length}`,
+              ].join("\n"),
+              metadata: { ok: false, refused: true, startable: decision.startable },
+            }
+          }
           // Three interruptions at one state made no progress: re-running the
           // same audit unchanged is the spin itself. `force` is the deliberate
           // override, the same flag the in-progress refusal uses.
-          const guardMode = params.scope ?? "completion"
+          const guardMode = decision.mode
           const guardHead = head(root)
           const guardState: AuditState = { head: guardHead, done: summary.done, mode: guardMode }
           const guardLast = effectiveLast({
@@ -243,7 +267,7 @@ export const CompletionAuditTool = Tool.define(
             run({
               root,
               command: params.command,
-              mode: params.scope ?? "completion",
+              mode: decision.mode,
               timeoutMs: params.timeout_ms,
               signal: ctx.abort,
               ...(metricsRun ? { run: metricsRun } : {}),
@@ -258,7 +282,7 @@ export const CompletionAuditTool = Tool.define(
           }
 
           if (goal?.roadmap) {
-            const ranMode = result.mode ?? (params.scope ?? "completion")
+            const ranMode = result.mode ?? decision.mode
             const lastForState = effectiveLast({
               root,
               goalLast: goal.audit,
@@ -300,6 +324,7 @@ export const CompletionAuditTool = Tool.define(
           return {
             title: result.ok ? "Completion audit passed" : "Completion audit failed",
             output: [
+              ...(decision.note ? [decision.note, ""] : []),
               // The audit is a resume: print the stop state before the verdict,
               // so a resumed run never has to rediscover it from the verdict.
               formatResumeState(resumeState(root)),

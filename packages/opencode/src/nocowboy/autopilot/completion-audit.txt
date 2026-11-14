@@ -1,10 +1,13 @@
-Run completion-audit for the whole roadmap in the merged trunk.
+Run completion-audit for the merged trunk.
 
-Call `completion_audit(action="run")` now. It executes the project's full roadmap
-verifier, including the verify directives of every merged item. Do not skip
-it, do not mark items done yourself, and do not start a new worktree while the
-audit is pending.
+Call `completion_audit(action="run")` now. Do not pass a scope and do not force
+it: the tool reads the plan and picks the mode. While any item is still
+startable it runs the scoped dependency-boundary check (an early signal that
+promotes nothing); the promoting completion audit runs only when the run has
+drained. Do not mark items done yourself and do not start a new worktree while
+the audit is pending.
 
-PASS promotes merged items to done and archives them. FAIL returns them to
-in_progress with the failure recorded in the review trail: fix the trunk, then
-run the audit again.
+PASS in completion mode promotes merged items to done and archives them. FAIL
+returns them to in_progress with the failure recorded in the review trail: fix
+the trunk, then run the audit again. A scoped PASS proves the boundary only —
+the merged items stay awaiting completion-audit until the run drains.

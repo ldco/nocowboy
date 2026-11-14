@@ -12,6 +12,7 @@ import { Autopilot } from "../../src/nocowboy/session/autopilot"
 import {
   computeAuditScope,
   countDirectives,
+  resolveAuditMode,
   type ScopeFeature,
 } from "../../src/nocowboy/roadmap/audit-scope"
 import {
@@ -639,5 +640,67 @@ describe("progress resets the no-progress guard", () => {
     expect(nextInterruptedStreak({ last, head: "abc", done: 2, mode: "completion", interrupted: true })).toBe(1)
     expect(nextInterruptedStreak({ last, head: "abc", done: 1, mode: "completion", interrupted: true })).toBe(4)
     expect(nextInterruptedStreak({ last, head: "abc", done: 1, mode: "completion", interrupted: false })).toBe(0)
+  })
+})
+
+// The PM4 incident (2026-11-14): an agent called `completion_audit(action="run")`
+// while 87 items were startable, and 37 merged rows were promoted mid-plan. The
+// rule below is the canon's "completion-audit runs when the run has drained"
+// (`docs/reference/audit-terminology.md`), and every entry point shares it.
+describe("resolveAuditMode — the drain gate", () => {
+  test("a drained plan runs the requested mode, completion by default", () => {
+    expect(resolveAuditMode({ actionable: [] })).toEqual({ ok: true, mode: "completion" })
+    expect(resolveAuditMode({ actionable: [], requested: "full" })).toEqual({ ok: true, mode: "full" })
+    expect(resolveAuditMode({ actionable: [], requested: "scoped" })).toEqual({ ok: true, mode: "scoped" })
+  })
+
+  test("the boundary check is always allowed and never promotes", () => {
+    expect(resolveAuditMode({ actionable: ["b"], requested: "scoped" })).toEqual({ ok: true, mode: "scoped" })
+  })
+
+  test("a default run mid-plan downgrades to the boundary check with a note", () => {
+    const decision = resolveAuditMode({ actionable: ["b", "c"] })
+    expect(decision.ok).toBe(true)
+    if (!decision.ok) return
+    expect(decision.mode).toBe("scoped")
+    expect(decision.downgradedFrom).toBe("completion")
+    expect(decision.note).toContain("2 startable item(s)")
+    expect(decision.note).toContain("b, c")
+    expect(decision.note).toContain("drained")
+  })
+
+  test("an explicit promoting scope is refused while work is startable", () => {
+    for (const requested of ["completion", "full"] as const) {
+      const decision = resolveAuditMode({ actionable: ["a", "b"], requested })
+      expect(decision.ok).toBe(false)
+      if (decision.ok) continue
+      expect(decision.startable).toEqual(["a", "b"])
+      expect(decision.reason).toContain("refused")
+      expect(decision.reason).toContain("a, b")
+      expect(decision.reason).toContain("only when the run has drained")
+      expect(decision.reason).toContain("force=true")
+    }
+  })
+
+  test("force is the deliberate override", () => {
+    expect(resolveAuditMode({ actionable: ["a"], requested: "completion", force: true })).toEqual({
+      ok: true,
+      mode: "completion",
+    })
+    expect(resolveAuditMode({ actionable: ["a"], requested: "full", force: true })).toEqual({
+      ok: true,
+      mode: "full",
+    })
+    expect(resolveAuditMode({ actionable: ["a"], force: true })).toEqual({ ok: true, mode: "completion" })
+  })
+
+  test("a long startable list is sampled, not printed in full", () => {
+    const ids = ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9"]
+    const decision = resolveAuditMode({ actionable: ids })
+    expect(decision.ok).toBe(true)
+    if (!decision.ok) return
+    expect(decision.note).toContain("9 startable item(s)")
+    expect(decision.note).toContain("+1 more")
+    expect(decision.note).not.toContain("f9")
   })
 })

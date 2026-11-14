@@ -386,3 +386,35 @@ describe("trunk lock", () => {
     expect(status.trunk.held).toBe(false)
   })
 })
+
+// The drain audit used to call `RoadmapAudit.run({ root })`, which resolves to
+// the FULL whole-archive sweep and promotes merged rows. That emptied
+// "Awaiting completion audit" after every merge (PM4, 2026-11-14). The drain
+// now resolves the mode from the plan: a boundary check while work is
+// startable, the completion sweep only when the plan has drained.
+describe("the post-drain audit mode", () => {
+  const writeRoadmap = (root: string, features: Array<{ id: string; status: string }>) => {
+    writeFileSync(path.join(root, "docs", "roadmap.json"), `${JSON.stringify({ features }, null, 2)}\n`)
+  }
+
+  it("runs the boundary check while the plan still has startable work", () => {
+    const root = repo([])
+    writeRoadmap(root, [
+      { id: "a", status: "merged" },
+      { id: "b", status: "planned" },
+    ])
+    expect(MultiRunner.drainAuditMode(root)).toBe("scoped")
+  })
+
+  it("runs the completion sweep when the plan has drained", () => {
+    const root = repo([])
+    writeRoadmap(root, [{ id: "a", status: "merged" }])
+    expect(MultiRunner.drainAuditMode(root)).toBe("completion")
+  })
+
+  it("falls back to the boundary check when the roadmap is unreadable", () => {
+    const root = repo([])
+    rmSync(path.join(root, "docs", "roadmap.json"))
+    expect(MultiRunner.drainAuditMode(root)).toBe("scoped")
+  })
+})

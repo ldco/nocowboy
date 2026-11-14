@@ -24,7 +24,9 @@ import { LockTimeout } from "@/nocowboy/workspace/file-lock"
 import { clearPipelineState } from "./item-pipeline"
 import * as RunnerQueue from "./runner-queue"
 import { abort as abortTaskWorktree, finishQueue } from "./task-worktree"
+import { Autopilot } from "@/nocowboy/session/autopilot"
 import * as RoadmapAudit from "./audit"
+import { resolveAuditMode, type AuditMode } from "./audit-scope"
 import { FOREIGN_SECTION_WAIT_MS, trunkLockAvailable, trunkLockStatus, withTrunkLock } from "./trunk-lock"
 import { clearWorkerSession } from "./worker-session"
 
@@ -407,6 +409,25 @@ export interface DrainResult {
 const EMPTY: DrainResult = { drained: false, ok: true, merged: [], failed: [], failures: [], conflicts: [] }
 
 /**
+ * Mode for the audit that runs after a merge-queue drain.
+ *
+ * A drain can leave startable work, so the boundary check is the default: it
+ * covers every branch merged in this drain (an unaudited merged row is always
+ * in the scoped set) and never promotes. Promotion belongs to the drained-run
+ * completion audit. The old default — `run({ root })` resolves to `full` —
+ * promoted merged rows after every merge and emptied "Awaiting completion
+ * audit" mid-plan (PM4, 2026-11-14), while paying for the whole archive sweep
+ * on every drain.
+ */
+export function drainAuditMode(root: string): AuditMode {
+  const roadmap = RoadmapAudit.readRoadmapFile(root)
+  if (roadmap.error) return "scoped"
+  const summary = Autopilot.roadmapSummaryFrom(roadmap.json)
+  const decision = resolveAuditMode({ actionable: summary.actionable })
+  return decision.ok ? decision.mode : "scoped"
+}
+
+/**
  * Drain the one global merge queue under the trunk writer lock.
  *
  * Every runner enqueues into the same FIFO; the queue order is the merge order
@@ -420,7 +441,7 @@ export async function drainMerges(input: DrainInput): Promise<DrainResult> {
   const runAudit =
     input.audit ??
     (async (root: string) => {
-      const result = await RoadmapAudit.run({ root })
+      const result = await RoadmapAudit.run({ root, mode: drainAuditMode(root) })
       return result.ok ? { ok: true } : { ok: false, ...(result.error ? { error: result.error } : {}) }
     })
   const finishStack =

@@ -46,7 +46,13 @@ never written again.
    "Item review started", never "worktree review".
 3. `completion-audit` does not run per feature. It runs when `merged > 0`,
    `in_review = 0`, `in_progress = 0`, `ready = 0` (or at a boundary or in the
-   preflight of a new run).
+   preflight of a new run). A manual call — the `completion_audit` tool,
+   `/completion-audit`, `nocowboy completion-audit`, the merge-queue drain —
+   obeys the same rule through `resolveAuditMode`: while `actionable > 0` it
+   downgrades to the scoped boundary check (which never promotes), and an
+   explicit promoting scope (`completion`/`full`) is refused without `force`.
+   `ready` decides when the audit is due; `actionable` decides whether it may
+   promote, so a dependency boundary (ready = 0, actionable > 0) runs scoped.
 4. `project-audit` never changes the roadmap. `completion-audit` is the only
    thing that promotes `merged` to `done`.
 5. `completion-audit` makes no new LLM pass. The batch semantics come from

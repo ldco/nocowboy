@@ -43,6 +43,7 @@ import {
   countDirectives,
   depsOf,
   idOf as scopeId,
+  resolveAuditMode,
   statusOf,
   type AuditMode,
   type AuditScope,
@@ -2715,7 +2716,10 @@ export async function runIfDue(input: {
   // when nothing is actionable the completion audit verifies every merged row
   // plus its one-hop dependents and promotes the passing ones. Both are bounded
   // by the work in flight, not by the 321-feature history.
-  const mode: AuditMode = summary.actionable.length > 0 ? "scoped" : "completion"
+  // The same gate the manual entry points use: a promoting mode only when the
+  // run has drained. `resolveAuditMode` is the single copy of that rule.
+  const decision = resolveAuditMode({ actionable: summary.actionable })
+  const mode: AuditMode = decision.ok ? decision.mode : "scoped"
   const headNow = head(input.root)
   // One verdict per (HEAD, done, mode). `done` must be the PLAIN done count —
   // exactly what `setAudit` stores via `result.done` — otherwise a merged item

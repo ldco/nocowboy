@@ -11,8 +11,10 @@
  *     `docs/audit/<date>-project-audit.md` and never touches the roadmap: an
  *     audit is a measurement, not a state transition.
  *   - `completion` (strictly 0 LLM) — the scan-only full audit, the roadmap
- *     verifier (`verify-roadmap --all`), the aggregate of every recorded
- *     batch-review verdict, and the only place `merged` becomes `done`. It writes
+ *     verifier, the aggregate of every recorded batch-review verdict, and the
+ *     only place `merged` becomes `done`. The roadmap half obeys the drain gate:
+ *     `verify-roadmap --all` runs only when the plan has nothing left to start;
+ *     mid-plan it is the scoped boundary check and promotes nothing. It writes
  *     `docs/audit/<date>-completion-audit.md`.
  *
  * Neither domain is reimplemented here. Both call their real entry point —
@@ -57,6 +59,8 @@ import type { SemanticAgent } from "./semantic/runner"
 import type { AuditWorkflowResult } from "./workflow"
 import * as RoadmapAudit from "../roadmap/audit"
 import type { AuditRun } from "../roadmap/audit"
+import { resolveAuditMode } from "../roadmap/audit-scope"
+import { Autopilot } from "../session/autopilot"
 import { listReviewQualityRuns, loadReviewQuality, summarizeReviewQuality } from "../roadmap/review-quality"
 
 // ── Domains ────────────────────────────────────────────────────────────────
@@ -451,13 +455,20 @@ function defaultRunRoadmapAudit(input: {
   signal: AbortSignal
   onProgress?: (line: string) => void
 }): Promise<AuditRun> {
-  // `codeAudit: false`: the orchestrator already ran the full scan through the
-  // completion artifact and folds its verdict in. Without this the completion
-  // audit would pay for two scans. `fullReport: false`: this run writes the
-  // orchestrator's artifact, not a second one.
+  // The completion domain is a promotion path, so it obeys the same drain gate
+  // as every other entry point: the whole-roadmap sweep runs only when the plan
+  // has nothing left to start; otherwise this is the scoped boundary check and
+  // promotes nothing. `codeAudit: false`: the orchestrator already ran the full
+  // scan through the completion artifact and folds its verdict in. Without this
+  // the completion audit would pay for two scans. `fullReport: false`: this run
+  // writes the orchestrator's artifact, not a second one.
+  const roadmap = RoadmapAudit.readRoadmapFile(input.root)
+  const decision = roadmap.error
+    ? ({ ok: true, mode: "scoped" } as const)
+    : resolveAuditMode({ requested: "full", actionable: Autopilot.roadmapSummaryFrom(roadmap.json).actionable })
   return RoadmapAudit.run({
     root: input.root,
-    mode: "full",
+    mode: decision.ok ? decision.mode : "scoped",
     codeAudit: false,
     fullReport: false,
     signal: input.signal,

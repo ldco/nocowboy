@@ -41,6 +41,7 @@ import { roadmapMetadataFromConfig, roadmapPipelineFromConfig } from "@/nocowboy
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline" // nocowboy_change - per-item review/merge pipeline
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import * as RoadmapAudit from "@/nocowboy/roadmap/audit"
+import { resolveAuditMode } from "@/nocowboy/roadmap/audit-scope"
 import * as FullAudit from "@/nocowboy/audit/full-report" // nocowboy_change - project audit report
 import { archiveTerminalFeatures } from "@/nocowboy/roadmap/archive" // nocowboy_change - finish roadmap creates the finished archive
 import { formatRoadmapHealth, readRoadmapHealth } from "@/nocowboy/roadmap/health" // nocowboy_change - preflight gate
@@ -4627,6 +4628,17 @@ export const layer = Layer.effect(
           sessionID: input.sessionID,
         }
         yield* sessions.updateMessage(msg)
+        // `/completion-audit` used to call the low-level runner, which defaults
+        // to the FULL whole-archive sweep and promotes merged rows at any point
+        // in the plan. Resolve the mode from the plan first: the manual command
+        // is the re-run path, not a licence to promote mid-plan.
+        const auditSummary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
+        const auditDecision = resolveAuditMode({ actionable: auditSummary.actionable })
+        // Nothing is requested here, so the resolver never refuses: it either
+        // runs the completion sweep (drained) or downgrades to the boundary
+        // check and says why.
+        const auditMode = auditDecision.ok ? auditDecision.mode : "scoped"
+        const auditNote = auditDecision.ok ? auditDecision.note : undefined
         let live = (input.command === "roadmap-audit" ? "▶ deprecated alias: use /completion-audit (removed after v1.27.0)\n" : "") + "▶ Completion audit: подготовка…\n"
         let part: MessageV2.ToolPart = yield* sessions.updatePart({
           id: PartID.ascending(),
@@ -4670,6 +4682,7 @@ export const layer = Layer.effect(
           try {
             return await RoadmapAudit.run({
               root: roadmapRoot,
+              mode: auditMode,
               signal,
               onProgress: (chunk) => {
                 live += chunk
@@ -4728,7 +4741,7 @@ export const layer = Layer.effect(
         }
         const output = result.error
           ? `Completion audit недоступен: ${result.error}`
-          : RoadmapAudit.formatResult(result, { root: roadmapRoot })
+          : [...(auditNote ? [auditNote, ""] : []), RoadmapAudit.formatResult(result, { root: roadmapRoot })].join("\n")
         const finalText = `${live.replace(/\n+$/, "")}\n\n${output}`
         msg.time.completed = Date.now()
         yield* sessions.updateMessage(msg)
@@ -4746,6 +4759,7 @@ export const layer = Layer.effect(
                     progress: finalText,
                     ok: true,
                     elapsedMs,
+                    mode: auditMode,
                     promoted: result.promoted,
                     returned: result.returned,
                     ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),

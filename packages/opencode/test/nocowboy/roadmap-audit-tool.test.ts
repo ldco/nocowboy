@@ -700,7 +700,7 @@ describe("completion_audit tool", () => {
   it.live("runs the full roadmap verifier in the trunk and records a passing audit", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
-      setup(root, [{ id: "a", status: "done" }, { id: "b", status: "planned" }])
+      setup(root, [{ id: "a", status: "done" }])
       const session = "audit-pass"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
@@ -724,11 +724,11 @@ describe("completion_audit tool", () => {
     }),
   )
 
-  it.live("defaults to the completion audit and never shells out to --all", () =>
+  it.live("downgrades the default run to the boundary check while work is startable", () =>
     Effect.gen(function* () {
       const root = yield* tmpdirScoped({ git: true })
       setup(root, [{ id: "a", status: "merged", verify: ["true"] }, { id: "b", status: "planned" }])
-      const session = "audit-default-completion"
+      const session = "audit-default-boundary"
       GoalService.clear(session)
       GoalService.set(session, "roadmap", 0, true, true)
 
@@ -739,11 +739,62 @@ describe("completion_audit tool", () => {
       )
 
       expect(result.metadata.ok).toBe(true)
-      expect(result.output).toContain("Completion audit")
+      // A manual call is not a licence to promote merged rows mid-plan: the
+      // scoped boundary check runs and the row stays awaiting completion-audit.
+      expect(result.output).toContain("Scoped completion audit")
+      expect(result.output).toContain("startable item")
+      expect(GoalService.get(session)?.audit?.mode).toBe("scoped")
       // The whole-archive sweep is an explicit request only.
       expect(result.output).not.toContain("--all")
-      expect(existsSync(path.join(root, "verifier-ran"))).toBe(false)
+      const row = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
+      expect(row.status).toBe("merged")
+    }),
+  )
+
+  it.live("promotes merged work only when nothing is startable", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }])
+      const session = "audit-drained"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const info = yield* CompletionAuditTool
+      const tool = yield* Tool.init(info)
+      const result = yield* tool.execute({ action: "run" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+
+      expect(result.metadata.ok).toBe(true)
+      expect(result.output).toContain("Completion audit (scoped promotion)")
       expect(GoalService.get(session)?.audit?.mode).toBe("completion")
+      expect(JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features).toEqual([])
+    }),
+  )
+
+  it.live("refuses an explicit completion sweep while work is startable", () =>
+    Effect.gen(function* () {
+      const root = yield* tmpdirScoped({ git: true })
+      setup(root, [{ id: "a", status: "merged", verify: ["true"] }, { id: "b", status: "planned" }])
+      const session = "audit-mid-plan-refusal"
+      GoalService.clear(session)
+      GoalService.set(session, "roadmap", 0, true, true)
+
+      const info = yield* CompletionAuditTool
+      const tool = yield* Tool.init(info)
+      const result = yield* tool.execute({ action: "run", scope: "completion" }, context(session)).pipe(
+        Effect.provideService(InstanceRef, instance(root)),
+      )
+
+      expect(result.metadata.ok).toBe(false)
+      expect(result.metadata.refused).toBe(true)
+      expect(result.output).toContain("completion audit refused")
+      expect(result.output).toContain("startable item")
+      expect(result.output).toContain("force=true")
+      // A refusal must not record an audit or move the row.
+      expect(GoalService.get(session)?.audit).toBeUndefined()
+      const row = JSON.parse(readFileSync(path.join(root, "docs", "roadmap.json"), "utf-8")).features[0]
+      expect(row.status).toBe("merged")
     }),
   )
 

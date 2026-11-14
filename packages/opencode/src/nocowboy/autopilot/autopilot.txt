@@ -118,9 +118,13 @@ conductor has completed **(b)**:
   worktree**, and returns evidence.
 - **(b) the roadmap is up to date for it and the whole roadmap still works** —
   after the worktree is merged into the trunk: `worktree finish` has moved the
-  item to `merged`, `completion_audit(action="run")` (which runs
-  `bun run scripts/verify-roadmap.ts --all` and therefore every done **and merged**
-  feature, active plan and finished archive) PASSES **in the trunk**, and only that passing audit sets `done`.
+  item to `merged`; when the run drains (nothing in progress, nothing startable)
+  `completion_audit(action="run")` verifies every merged row plus its one-hop
+  dependents **in the trunk**, and only its PASS sets `done`. While work is still
+  startable the same call is the scoped boundary check and promotes nothing — do
+  not pass `scope="completion"` or `force` to promote early. The whole-archive
+  sweep (`bun run scripts/verify-roadmap.ts --all`, `scope="full"`) is the
+  explicit release audit, not this gate.
   There are no stale or false `done` entries left by this stage, and no item is
   ever edited to `done` by hand.
 
@@ -215,12 +219,13 @@ work in the current workspace for that stage and record why in the task log.
 2. **Completion audit — the whole roadmap really works.** It is part of the merge
    cycle, not a separate step you schedule. When the merge queue drains (every
    approved item merged or isolated, nothing in progress and nothing ready to
-   start), the drain runs the whole-roadmap audit synchronously and appends its
-   verdict to the tool result. It runs the project's full roadmap verifier
-   against **every done and merged feature**, covering every merge the drain
-   landed, not just the last one. On PASS the audit promotes the reviewed items
-   to `done` and archives them; on FAIL it returns them to `in_progress` and
-   records the failure in their review trail.
+   start), the drain runs the audit synchronously and appends its verdict to the
+   tool result. It verifies every merged row plus its one-hop dependents —
+   covering every merge the drain landed, not just the last one — and a boundary
+   check it may also run mid-plan never promotes. On completion PASS it promotes
+   the merged items to `done` and archives them; on FAIL it returns them to
+   `in_progress` and records the failure in their review trail. `scope="full"`
+   (`--all`) is the explicit release audit and is never implicit.
    Report exactly the verdict the tool returned — never "audit pending": if the
    tool did not run it, the turn boundary backstop will, and calling it
    "pending" while the roadmap is drained is a false status.

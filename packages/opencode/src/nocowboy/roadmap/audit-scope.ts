@@ -185,3 +185,73 @@ export function computeAuditScope(features: readonly ScopeFeature[], options: { 
         ` + ${dependents.length} one-hop dependent(s) (${listed(dependents)})`,
   }
 }
+
+
+/**
+ * Decide which audit mode may run now.
+ *
+ * The completion audit is the only promotion path, and its moment is fixed by
+ * the canon: it runs "when the roadmap run has drained"
+ * (`docs/reference/audit-terminology.md`). This function is the ONE gate every
+ * entry point calls — the agent tool, the CLI, the `/completion-audit` slash
+ * command, the merge-queue drain and `runIfDue` — because a rule repeated at
+ * five call sites is exactly how the PM4 incident of 2026-11-14 happened: an
+ * agent called `completion_audit(action="run")` while 87 items were startable
+ * and 37 merged rows were promoted mid-plan.
+ *
+ * - drained (`actionable` empty): the requested mode runs; the default is
+ *   `completion`.
+ * - not drained: `scoped` always runs — it is the dependency-boundary check
+ *   and it never promotes.
+ * - not drained + `completion`/`full` requested: refused unless `force`.
+ * - not drained + nothing requested: downgraded to `scoped` with a note.
+ */
+interface AuditModeRequest {
+  /** Mode the caller asked for; `undefined` lets the plan decide. */
+  requested?: AuditMode
+  /** Deliberate override of the drain gate (the tool's `force`). */
+  force?: boolean
+  /** Ids the run can start right now (`RoadmapSummary.actionable`). */
+  actionable: readonly string[]
+}
+
+type AuditModeDecision =
+  | { ok: true; mode: AuditMode; downgradedFrom?: AuditMode; note?: string }
+  | { ok: false; reason: string; startable: string[] }
+
+/** How many startable ids a decision names before eliding the rest. */
+const STARTABLE_SAMPLE = 8
+
+function startableList(ids: readonly string[]): string {
+  if (ids.length === 0) return "none"
+  if (ids.length <= STARTABLE_SAMPLE) return ids.join(", ")
+  return `${ids.slice(0, STARTABLE_SAMPLE).join(", ")} … +${ids.length - STARTABLE_SAMPLE} more`
+}
+
+export function resolveAuditMode(input: AuditModeRequest): AuditModeDecision {
+  const startable = [...input.actionable]
+  const requested = input.requested
+  // Drained: the promotion moment the canon names.
+  if (startable.length === 0) return { ok: true, mode: requested ?? "completion" }
+  // The boundary check never promotes, so it is always allowed mid-plan.
+  if (requested === "scoped") return { ok: true, mode: "scoped" }
+  if (input.force) return { ok: true, mode: requested ?? "completion" }
+  if (requested === undefined) {
+    return {
+      ok: true,
+      mode: "scoped",
+      downgradedFrom: "completion",
+      note:
+        `mode scoped: ${startable.length} startable item(s) remain (${startableList(startable)}); ` +
+        `the completion audit that promotes merged rows runs only when the run has drained`,
+    }
+  }
+  return {
+    ok: false,
+    startable,
+    reason:
+      `completion audit refused: the plan still has ${startable.length} startable item(s) (${startableList(startable)}). ` +
+      `The ${requested === "full" ? "full sweep" : "completion audit"} promotes merged rows and runs only when the run has drained. ` +
+      `Run with scope="scoped" for the dependency-boundary check, or force=true to override deliberately.`,
+  }
+}

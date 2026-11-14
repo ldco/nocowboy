@@ -15,7 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { compileVerify, deriveVerify, hasRunnableVerify, type VerifyDef } from "./verify"
 
-export interface BackfillResult {
+interface BackfillResult {
   /** Features that gained a runnable `verify` this call (or would, under `--dry-run`). */
   filled: Array<{ id: string; verify: VerifyDef[] }>
   /** Features left untouched, with the reason. */
