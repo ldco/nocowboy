@@ -36,7 +36,7 @@ import {
   type ReviewAudit,
   type RoadmapFeature,
 } from "@/nocowboy/roadmap/archive"
-import { escalationPendingOf, parseFailureBlocks, planRemediation, remediationOf, type FailedDirective } from "@/nocowboy/roadmap/remediation"
+import { escalatedAtOf, escalationPendingOf, type EscalationPending, parseFailureBlocks, planRemediation, remediationOf, type FailedDirective } from "@/nocowboy/roadmap/remediation"
 import { compileVerify, hasRunnableVerify } from "@/nocowboy/roadmap/verify"
 import {
   computeAuditScope,
@@ -2602,10 +2602,32 @@ export async function escalateRemediationPending(
   file: typeof callTool = callTool,
 ): Promise<void> {
   const merged = readRoadmapMerged(root)
-  const pending = (merged.data?.features ?? []).flatMap((feature) => {
+  const pending: Array<{ id: string; marker: EscalationPending; record: ReturnType<typeof remediationOf> }> = (
+    merged.data?.features ?? []
+  ).flatMap((feature) => {
     const id = typeof feature?.id === "string" ? feature.id : ""
-    const marker = id ? escalationPendingOf(feature) : undefined
-    return id && marker ? [{ id, marker, record: remediationOf(feature) }] : []
+    if (!id) return []
+    const record = remediationOf(feature)
+    const marker = escalationPendingOf(feature)
+    if (marker) return [{ id, marker, record }]
+    // Backfill (AC7): a row blocked before ADR-024 carries a remediation record
+    // and prose, but no marker. File it once, then the stamp keeps it silent.
+    if (feature.status === "blocked" && record && !escalatedAtOf(feature)) {
+      const kind = record.kind === "human" ? "human" : "machine"
+      return [
+        {
+          id,
+          marker: {
+            kind,
+            severity: kind === "human" ? "P0" : "P1",
+            at: new Date().toISOString(),
+            ...(typeof record.attempts === "number" ? { attempts: record.attempts } : {}),
+          },
+          record,
+        },
+      ]
+    }
+    return []
   })
   if (pending.length === 0) return
   const stamped: Array<{ id: string; at: string; escalationId?: string }> = []

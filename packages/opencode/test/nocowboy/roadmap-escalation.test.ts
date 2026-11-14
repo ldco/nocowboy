@@ -109,6 +109,33 @@ describe("escalateRemediationPending", () => {
     expect(String(calls[0]!.args.reason)).toContain("will not retry")
   })
 
+  it("backfills a legacy blocked row once, then stays silent (AC7)", async () => {
+    // A row blocked before ADR-024: a remediation record and prose, no marker.
+    const root = project({
+      id: "legacy",
+      status: "blocked",
+      notes: "COMPLETION AUDIT failed 3 times — blocked for a human: budget",
+      remediation: { kind: "machine", attempts: 3, reason: "budget", why: "build-failure", failed: [], agents: [] },
+    })
+    const { calls, file } = fakeFiler()
+
+    await escalateRemediationPending(root, "ses_test", file)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.args.severity).toBe("P1")
+    expect(escalatedAtOf(read(root))).toBeTruthy()
+
+    await escalateRemediationPending(root, "ses_test", file)
+    expect(calls).toHaveLength(1)
+  })
+
+  it("does not escalate a blocked row that has no remediation record", async () => {
+    // `blocked` for unmet dependencies is a scheduling state, not an audit failure.
+    const root = project({ id: "waiting", status: "blocked", depends_on: ["x"] })
+    const { calls, file } = fakeFiler()
+    await escalateRemediationPending(root, "ses_test", file)
+    expect(calls).toEqual([])
+  })
+
   it("does nothing when no row asks for an escalation", async () => {
     const root = project({ id: "fine", status: "planned" })
     const { calls, file } = fakeFiler()
