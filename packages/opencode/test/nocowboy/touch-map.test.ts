@@ -193,12 +193,15 @@ describe("declared zone parsing", () => {
 })
 
 describe("Autopilot batch selection uses the declared zone", () => {
+  // ADR-025: a startable feature must carry a runnable verify or it is never
+  // claimed, so the scheduling fixture rows carry one.
+  const VERIFIED = [{ type: "cmd", command: "true" }]
   const summaryWithZones = () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
-        { id: "a", status: "planned" },
-        { id: "b", status: "planned" },
-        { id: "c", status: "planned" },
+        { id: "a", status: "planned", verify: VERIFIED },
+        { id: "b", status: "planned", verify: VERIFIED },
+        { id: "c", status: "planned", verify: VERIFIED },
       ],
     })
     return {
@@ -225,8 +228,8 @@ describe("Autopilot batch selection uses the declared zone", () => {
   it("keeps the old full-width behaviour when no item declares a zone", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
-        { id: "a", status: "planned" },
-        { id: "b", status: "planned" },
+        { id: "a", status: "planned", verify: VERIFIED },
+        { id: "b", status: "planned", verify: VERIFIED },
       ],
     })
     expect(Autopilot.batch(summary, 2)).toEqual(["a", "b"])

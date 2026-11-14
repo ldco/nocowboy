@@ -13,6 +13,7 @@
  */
 import path from "path"
 import { readRoadmapMerged } from "@/nocowboy/roadmap/archive"
+import { hasRunnableVerify } from "@/nocowboy/roadmap/verify"
 import { MessageID, PartID, type SessionID } from "@/session/schema"
 import type { MessageV2 } from "@/session/message-v2"
 import { ROADMAP_PARALLEL_MAX, formatMaxTurns, type Goal } from "./goal"
@@ -255,6 +256,12 @@ export namespace Autopilot {
      * it grants a slot, so a selector regression cannot violate ordering.
      */
     satisfied?: string[]
+    /**
+     * Features with no runnable `verify` directive (ADR-025). The merge gate
+     * refuses such a feature, so the harness must not grant it a slot: the batch
+     * selector excludes these and the slot pool re-checks them.
+     */
+    unverifiable?: string[]
   }
 
   const EMPTY_ROADMAP: RoadmapSummary = {
@@ -450,6 +457,20 @@ export namespace Autopilot {
     })
     const dependencies: Record<string, string[]> = {}
     for (const row of rows) if (row.deps.length > 0) dependencies[row.id] = [...row.deps]
+    // Computed from the raw feature rows: `RoadmapRow` keeps only scheduling
+    // facts, and a feature with no runnable proof cannot merge (ADR-025). Only
+    // STARTABLE work is listed: a done/blocked/merged row is not a claim
+    // candidate, so it must not be reported as work a human owes proof for.
+    const rawById = new Map<string, unknown>()
+    for (const feature of features) {
+      if (feature && typeof feature === "object" && typeof (feature as { id?: unknown }).id === "string") {
+        rawById.set((feature as { id: string }).id, feature)
+      }
+    }
+    const unverifiable = rows
+      .filter((row) => runnable(row))
+      .filter((row) => !hasRunnableVerify(rawById.get(row.id)))
+      .map((row) => row.id)
     return {
       hasFeatures: true,
       inProgress: byStatus("in_progress"),
@@ -471,6 +492,7 @@ export namespace Autopilot {
       ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
       order: rows.map((row) => row.id),
       satisfied: rows.filter((row) => satisfiedIDs.has(row.id)).map((row) => row.id),
+      ...(unverifiable.length > 0 ? { unverifiable } : {}),
     }
   }
 
@@ -487,27 +509,44 @@ export namespace Autopilot {
    */
   export function batch(summary: RoadmapSummary, width: number): string[] {
     const w = batchWidth(width)
+    // An unverifiable feature cannot merge, so a slot spent on it is pure cost
+    // (ADR-025). Excluded here at the admission source; the slot pool re-checks
+    // the same set, so a selector regression cannot claim it either.
+    const ineligible = new Set(summary.unverifiable ?? [])
+    // The touch map is built from `summary.ready`/`summary.unblock`, so the
+    // exclusions must live on the summary the window sees, not only on the
+    // candidate list passed alongside it.
+    const eligibleSummary: RoadmapSummary =
+      ineligible.size === 0
+        ? summary
+        : {
+            ...summary,
+            ready: summary.ready.filter((id) => !ineligible.has(id)),
+            unblock: summary.unblock.filter((id) => !ineligible.has(id)),
+          }
     // Blocked work gates the queue: start only the ready dependencies that
     // unblock it, never unrelated planned work. A blocked item with no
     // unfinished dependency needs a decision, not a worker.
     if (summary.blocked.length > 0) {
-      const window = firstTouchWindow(summary.unblock, summary, w)
+      const window = firstTouchWindow(eligibleSummary.unblock, eligibleSummary, w)
       if (window.length > 0) return window
       // ADR-024: when every remaining blocker is escalated, a human owes the
       // next move and the machine frontier must keep moving — otherwise one
       // human-blocked item stops the whole roadmap.
       const escalated = new Set(summary.escalated ?? [])
       if (!summary.blocked.every((id) => escalated.has(id))) return []
-      const candidates = [...(summary.rework ?? []), ...summary.ready.filter((id) => !(summary.rework ?? []).includes(id))]
-      return candidates.length > 0 ? firstTouchWindow(candidates, summary, w) : []
+      const rework = (summary.rework ?? []).filter((id) => !ineligible.has(id))
+      const candidates = [...rework, ...eligibleSummary.ready.filter((id) => !rework.includes(id))]
+      return candidates.length > 0 ? firstTouchWindow(candidates, eligibleSummary, w) : []
     }
     // Rework leads: a failed completion-audit is a regression in the trunk, and
     // it must not wait behind fresh planned items. `ready` follows; an item in
     // both sets appears once.
-    const rework = summary.rework ?? []
-    const candidates = rework.length > 0 ? [...rework, ...summary.ready.filter((id) => !rework.includes(id))] : summary.ready
-    if (candidates.length > 0) return firstTouchWindow(candidates, summary, w)
-    return summary.actionable.slice(0, 1)
+    const rework = (summary.rework ?? []).filter((id) => !ineligible.has(id))
+    const candidates =
+      rework.length > 0 ? [...rework, ...eligibleSummary.ready.filter((id) => !rework.includes(id))] : eligibleSummary.ready
+    if (candidates.length > 0) return firstTouchWindow(candidates, eligibleSummary, w)
+    return summary.actionable.filter((id) => !ineligible.has(id)).slice(0, 1)
   }
 
   /**
@@ -688,6 +727,7 @@ export namespace Autopilot {
       ...(input.summary.order ? { known: input.summary.order } : {}),
       ...(input.summary.dependencies ? { deps: input.summary.dependencies } : {}),
       ...(input.summary.satisfied ? { satisfied: input.summary.satisfied } : {}),
+      ...(input.summary.unverifiable ? { ineligible: input.summary.unverifiable } : {}),
       ...(input.fill === false || stuck.length > 0 ? { fill: false } : {}),
       ...(input.worktreeEvidence === true ? { reconcileClaims: true } : {}),
       now: input.now ?? new Date().toISOString(),
@@ -765,23 +805,37 @@ export namespace Autopilot {
    * instead of spinning until the turn budget or reporting "done".
    */
   export function humanBlockedStop(summary: RoadmapSummary): { stop: boolean; items: string[]; text?: string } {
-    if (!summary.hasFeatures || summary.blocked.length === 0) return { stop: false, items: [] }
+    if (!summary.hasFeatures) return { stop: false, items: [] }
     const escalated = new Set(summary.escalated ?? [])
-    if (!summary.blocked.every((id) => escalated.has(id))) return { stop: false, items: [] }
+    const unverifiable = summary.unverifiable ?? []
+    // An unescalated blocker still needs the harness to try a machine fix first.
+    if (summary.blocked.some((id) => !escalated.has(id))) return { stop: false, items: [] }
+    // In-flight and merged work is machine work even when its feature lacks a
+    // runnable proof: an in_progress/in_review worker is doing real work, so the
+    // run must not stop while it is active. Unverifiable only removes the work
+    // the run may START (the actionable/unblock/rework frontier), not the work
+    // already claimed.
+    const blockedSet = new Set(summary.blocked)
+    const unverifiableSet = new Set(unverifiable)
     const machineWork = [
-      ...summary.actionable,
       ...summary.inProgress,
       ...summary.inReview,
       ...summary.merged,
-      ...summary.unblock,
-      ...(summary.rework ?? []),
-    ].filter((id) => !summary.blocked.includes(id))
+      ...summary.actionable.filter((id) => !unverifiableSet.has(id)),
+      ...summary.unblock.filter((id) => !unverifiableSet.has(id)),
+      ...(summary.rework ?? []).filter((id) => !unverifiableSet.has(id)),
+    ].filter((id) => !blockedSet.has(id))
     if (machineWork.length > 0) return { stop: false, items: [] }
-    const items = [...summary.blocked]
+    const items = [...summary.blocked, ...unverifiable.filter((id) => !summary.blocked.includes(id))]
+    if (items.length === 0) return { stop: false, items: [] }
+    const verifyNote =
+      unverifiable.length > 0
+        ? ` ${unverifiable.length} ready item(s) lack a runnable verify directive: ${unverifiable.join(", ")}. Author the proof in the backlog ticket and run \`nocowboy roadmap backfill-verify\`.`
+        : ""
     return {
       stop: true,
       items,
-      text: `Roadmap run paused: ${items.length} item(s) need a human — ${items.join(", ")}. The rest of the roadmap has no machine work left.`,
+      text: `Roadmap run paused: ${items.length} item(s) need a human — ${items.join(", ")}. The rest of the roadmap has no machine work left.${verifyNote}`,
     }
   }
 

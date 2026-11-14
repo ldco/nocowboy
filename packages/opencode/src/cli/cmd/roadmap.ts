@@ -22,6 +22,8 @@ import { closeTasksForFinishedFeatures } from "@/nocowboy/roadmap/task-link"
 import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { runMetricsCli } from "@/nocowboy/roadmap/metrics"
 import { runWidthBenchmarkCli } from "@/nocowboy/roadmap/width-benchmark"
+import { backfillVerify } from "@/nocowboy/roadmap/backlog-verify"
+import type { VerifyDef } from "@/nocowboy/roadmap/verify"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
@@ -85,7 +87,6 @@ const PACKAGE_DIR = detectPackageDir()
 
 // ── Schema (inline, not from scripts/lib to keep it portable) ──────────────
 
-interface VerifyDef { type: string; path?: string; pattern?: string; command?: string }
 interface AcceptanceCriterion { check: string; verify: string; critical: boolean }
 interface Feature { id: string; title: string; status: string; version?: string; changelog?: string; notes?: string; blocker?: string; subfeatures?: string[]; verify?: VerifyDef[]; acceptance_criteria?: AcceptanceCriterion[]; review?: { started_at?: string; completed_at?: string; failed_at?: string; audit?: { ok?: boolean; at?: string } } }
 interface Version { tag: string; date?: string; description: string }
@@ -640,6 +641,29 @@ export const RoadmapCommand = cmd({
               describe: "level-A audit: only features whose directives intersect these comma-separated paths",
             }),
         handler: (args: any) => { process.exit(verifyRoadmap({ all: args.all, changed: args.changed })) },
+      })
+      .command({
+        command: "backfill-verify",
+        describe:
+          "derive runnable verify directives for roadmap features that have none (from each source ticket); safe to re-run",
+        builder: (y: any) =>
+          y.option("dry-run", {
+            type: "boolean",
+            default: false,
+            describe: "report what would be filled, write nothing",
+          }),
+        handler: (args: any) => {
+          const dryRun = args["dry-run"] === true
+          const result = backfillVerify(PROJECT_ROOT, { dryRun })
+          for (const item of result.filled) {
+            process.stdout.write(`${dryRun ? "Would fill" : "Filled"} ${item.id} (${item.verify.length} directive(s))${EOL}`)
+          }
+          for (const item of result.skipped) {
+            process.stdout.write(`Left unverifiable ${item.id}: ${item.reason}${EOL}`)
+          }
+          process.stdout.write(`${dryRun ? "Would fill" : "Filled"} ${result.filled.length}, skipped ${result.skipped.length}.${EOL}`)
+          process.exit(0)
+        },
       })
       .command({
         command: "import",

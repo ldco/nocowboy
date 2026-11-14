@@ -192,3 +192,217 @@ export function compileVerify(
   if (commands.length === 0) return { ok: false, error: "the feature has no runnable verify directives" }
   return { ok: true, commands }
 }
+
+// ── Derivation: a ticket's own proof becomes the feature's proof ──────────────
+
+/**
+ * The canonical shape of one roadmap `verify` directive. Declared here so the
+ * importer, the backfill and the CLI share ONE type instead of a local copy per
+ * consumer.
+ */
+export interface VerifyDef {
+  type: string
+  path?: string
+  pattern?: string
+  command?: string
+}
+
+/**
+ * Programs a ticket's verification line may start with. Anything else is not
+ * treated as proof: an invented command turns the merge gate into noise, and a
+ * wrong proof is worse than none.
+ */
+const RUNNABLE_COMMAND_PREFIXES: readonly string[] = [
+  "pnpm",
+  "npm",
+  "npx",
+  "node",
+  "bun",
+  "bunx",
+  "deno",
+  "yarn",
+  "bash",
+  "sh",
+  "git",
+  "make",
+  "cargo",
+  "go",
+  "rustc",
+  "python",
+  "python3",
+  "sqlite3",
+  "docker",
+  "terraform",
+  "ansible",
+  "rg",
+  "grep",
+]
+
+/** Shell metacharacters that would make one "line" several commands (outside quotes). */
+const SHELL_SEQUENCE = ";&|<>$()`"
+
+/**
+ * True when the line has a shell sequencing operator OUTSIDE a quoted segment.
+ * A `;` inside `sqlite3 "SELECT 1;"` is part of the argument, not a second
+ * command; a `|` between two unquoted words is sequencing.
+ */
+function hasShellSequence(text: string): boolean {
+  let quote: string | undefined
+  for (const char of text) {
+    if (quote) {
+      if (char === quote) quote = undefined
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      continue
+    }
+    if (SHELL_SEQUENCE.includes(char)) return true
+  }
+  return false
+}
+
+/** A heading that carries runnable proof. */
+const VERIFICATION_HEADING = /^#{1,6}[ \t]+.*(verification|проверка)/i
+/** A heading that carries a suggested roadmap-metadata JSON block. */
+const METADATA_HEADING = /^#{1,6}[ \t]+.*(предлагаем|suggested roadmap)/i
+/** A fenced code block opening or closing line: ``` or ```lang */
+const FENCE = /^\s*```([A-Za-z0-9_+-]*)\s*$/
+
+interface MarkdownSection {
+  heading: string
+  lines: string[]
+}
+
+interface MarkdownFence {
+  lang: string
+  lines: string[]
+}
+
+/**
+ * A single line that is a runnable proof command: a known program, no shell
+ * sequencing, not a comment or an `echo`. Conservative by design — when nothing
+ * qualifies the feature imports unverifiable instead of guessing.
+ */
+export function isRunnableCommandLine(line: string): boolean {
+  const trimmed = line.trim()
+  if (!trimmed) return false
+  if (trimmed.startsWith("#")) return false
+  if (trimmed.startsWith("echo ")) return false
+  if (hasShellSequence(trimmed)) return false
+  const first = trimmed.split(/\s+/)[0] ?? ""
+  const program = first.replace(/^\.\//, "")
+  return RUNNABLE_COMMAND_PREFIXES.includes(program)
+}
+
+/** Split a markdown body into sections by heading, keeping fenced blocks intact. */
+function markdownSections(body: string): MarkdownSection[] {
+  const out: MarkdownSection[] = []
+  let current: MarkdownSection | undefined
+  let inFence = false
+  for (const line of body.split(/\r?\n/)) {
+    if (FENCE.test(line)) {
+      inFence = !inFence
+      if (current) current.lines.push(line)
+      continue
+    }
+    if (!inFence && /^#{1,6}[ \t]+/.test(line)) {
+      current = { heading: line, lines: [] }
+      out.push(current)
+      continue
+    }
+    if (!current) {
+      current = { heading: "", lines: [] }
+      out.push(current)
+    }
+    current.lines.push(line)
+  }
+  return out
+}
+
+/** The fenced blocks of a set of lines, with their language tag. */
+function markdownFences(lines: readonly string[]): MarkdownFence[] {
+  const out: MarkdownFence[] = []
+  let open: string | undefined
+  let buffer: string[] = []
+  for (const line of lines) {
+    const match = FENCE.exec(line)
+    if (match) {
+      if (open === undefined) {
+        open = match[1] ?? ""
+        buffer = []
+      } else {
+        out.push({ lang: open, lines: buffer })
+        open = undefined
+        buffer = []
+      }
+      continue
+    }
+    if (open !== undefined) buffer.push(line)
+  }
+  return out
+}
+
+/** Parse a suggested roadmap-metadata JSON block; accept only runnable proof. */
+function parseVerifyJson(text: string): VerifyDef[] {
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    return []
+  }
+  const raw = (json as { verify?: unknown } | undefined)?.verify
+  if (!Array.isArray(raw)) return []
+  const defs: VerifyDef[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const value = item as { type?: unknown; path?: unknown; pattern?: unknown; command?: unknown }
+    if (typeof value.type !== "string") continue
+    defs.push({
+      type: value.type,
+      ...(typeof value.path === "string" ? { path: value.path } : {}),
+      ...(typeof value.pattern === "string" ? { pattern: value.pattern } : {}),
+      ...(typeof value.command === "string" ? { command: value.command } : {}),
+    })
+  }
+  // The same fail-closed gate that guards a merge guards the derivation: a
+  // block naming an unknown or non-runnable type is not proof.
+  return compileVerify({ id: "derived", verify: defs }).ok ? defs : []
+}
+
+/**
+ * Derive a feature's `verify` directives from the ticket body.
+ *
+ * Precedence:
+ *   1. a fenced `json` block under a "Предлагаемые roadmap-метаданные" /
+ *      "Suggested roadmap metadata" heading whose `verify` is runnable;
+ *   2. the fenced `bash`/`sh` lines under a "Verification" / "Проверка" heading,
+ *      one runnable command per line, mapped to `{ type: "cmd" }`.
+ * Nothing runnable → `[]`: the caller imports the feature unverifiable and the
+ * human authors the proof, rather than the harness inventing one.
+ */
+export function deriveVerify(ticketBody: string): VerifyDef[] {
+  if (!ticketBody || !ticketBody.trim()) return []
+  const sections = markdownSections(ticketBody)
+
+  for (const section of sections) {
+    if (!METADATA_HEADING.test(section.heading)) continue
+    for (const block of markdownFences(section.lines)) {
+      if (block.lang !== "json" && block.lang !== "") continue
+      const defs = parseVerifyJson(block.lines.join("\n"))
+      if (defs.length > 0) return defs
+    }
+  }
+
+  const defs: VerifyDef[] = []
+  for (const section of sections) {
+    if (!VERIFICATION_HEADING.test(section.heading)) continue
+    for (const block of markdownFences(section.lines)) {
+      if (block.lang !== "" && block.lang !== "bash" && block.lang !== "sh" && block.lang !== "shell") continue
+      for (const line of block.lines) {
+        if (isRunnableCommandLine(line)) defs.push({ type: "cmd", command: line.trim() })
+      }
+    }
+  }
+  return defs
+}

@@ -42,6 +42,8 @@ import { GoalService } from "@/nocowboy/session/goal"
 import { releaseClaim } from "./slot-pool"
 import { clearApproval } from "./worker-session"
 import { currentReview, finishQueue, worktreePath } from "./task-worktree"
+import { callTool } from "@/nocowboy/nutausik-client"
+import * as Log from "@nocowboy/core/util/log"
 import type { RoadmapMetadataConfig } from "./metadata"
 import type { BatchReviewGate } from "@/nocowboy/audit/batch-review/production"
 
@@ -52,6 +54,9 @@ const EVENTS_FILE = "merge-events.json"
 /** Durable fingerprint of the previous stop: the same blocker twice is a loop. */
 const STREAK_FILE = "merge-stop-streak.json"
 const STATE_LOCK = "merge-queue-state.lock"
+/** Durable record of verify-stop escalations already filed (id + error hash). */
+const ESCALATED_FILE = "merge-escalated.json"
+const log = Log.create({ service: "roadmap.auto-merge" })
 const DRAIN_LOCK = "merge-queue-drain.lock"
 
 /** The longest a caller waits for the queue to become free before giving up. */
@@ -183,16 +188,71 @@ function stopKey(stopped: Extract<MergeEvent, { kind: "stopped" }>): string {
   return `${stopped.id}|${stopped.reason}|${Bun.hash(stopped.error).toString(16)}`
 }
 
-/** Record a stop; true when it repeats the previous stop of the same shape. */
-function noteStop(root: string, stopped: Extract<MergeEvent, { kind: "stopped" }>): boolean {
+/** Record a stop; `repeat` is true when it repeats the previous stop of the same shape. */
+function noteStop(
+  root: string,
+  stopped: Extract<MergeEvent, { kind: "stopped" }>,
+): { repeat: boolean; count: number } {
   const locked = withStateLock(root, () => {
     const key = stopKey(stopped)
     const previous = readJSON<StopStreak>(streakPath(root))
     const count = previous && previous.key === key ? previous.count + 1 : 1
     writeJSON(streakPath(root), { id: stopped.id, reason: stopped.reason, key, count, at: stopped.at } satisfies StopStreak)
-    return count >= 2
+    return { repeat: count >= 2, count }
   })
-  return locked.ok ? locked.value : false
+  return locked.ok ? locked.value : { repeat: false, count: 0 }
+}
+
+function escalatedPath(root: string): string {
+  return path.join(stateDir(root), ESCALATED_FILE)
+}
+
+/**
+ * File ONE escalation for a verify-refused merge (ADR-025).
+ *
+ * A missing `verify` directive is a deterministic human blocker: a merge retry
+ * cannot author the proof. The harness therefore escalates on the first stop and
+ * stops retrying instead of burning a slot on the same refusal (PM4 refused
+ * `ops-03` four times). Idempotent per (item, error): the key is persisted before
+ * the call, so a dead memory daemon cannot turn "escalate once" into every pass.
+ */
+export function escalateMergeStop(
+  root: string,
+  sessionID: string | undefined,
+  stopped: Extract<MergeEvent, { kind: "stopped" }>,
+  /** Test seam: the escalation transport. Defaults to the NUTAUSIK tool. */
+  file: typeof callTool = callTool,
+): boolean {
+  if (stopped.reason !== "verify") return false
+  const key = `${stopped.id}|${Bun.hash(stopped.error).toString(16)}`
+  const fresh = withStateLock(root, () => {
+    const seen = readJSON<string[]>(escalatedPath(root)) ?? []
+    if (seen.includes(key)) return false
+    writeJSON(escalatedPath(root), [...seen, key].slice(-200))
+    return true
+  })
+  if (!fresh.ok || !fresh.value) return false
+  const reason = [
+    `Merge refused "${stopped.id}": its roadmap feature has no runnable verify directive.`,
+    stopped.error,
+    "The harness stopped retrying — a merge retry cannot author the proof.",
+    "Cure: author the proof in the backlog ticket and run `nocowboy roadmap backfill-verify`, or add a runnable \"verify\" to docs/roadmap.json, then re-review the item.",
+  ].join("\n")
+  file("nutausik_escalate", { severity: "P1", agent: "harness", reason }, { projectDir: root, sessionID })
+    .then((result) => {
+      if (!result.ok) log.warn("failed to record verify-stop escalation", { code: result.error.code })
+    })
+    .catch((error) => log.warn("verify-stop escalation rejected", { error: String(error) }))
+  return true
+}
+
+/**
+ * Whether a stop must be treated as a repeat: a `verify` refusal is deterministic
+ * (a merge retry cannot author the proof), so it repeats from the FIRST stop for
+ * every other reason the second identical stop is the loop signal.
+ */
+export function stopRepeats(reason: MergeStopReason, repeated: boolean): boolean {
+  return reason === "verify" ? true : repeated
 }
 
 /** A merge (or a different next state) ends the streak. */
@@ -624,7 +684,11 @@ export async function drainPending(input: {
         conflicts,
         at: at(),
       }
-      if (noteStop(root, stopped)) stopped = { ...stopped, repeat: true }
+      const streak = noteStop(root, stopped)
+      if (stopRepeats(stopped.reason, streak.repeat)) stopped = { ...stopped, repeat: true }
+      // Deterministic: no retry can fix a missing proof, so surface it once and
+      // let the conductor escalate instead of looping on the refusal.
+      if (stopped.reason === "verify") escalateMergeStop(root, input.sessionID, stopped)
       break
     }
   } finally {

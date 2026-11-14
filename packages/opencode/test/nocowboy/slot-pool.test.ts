@@ -54,10 +54,15 @@ interface Row {
   depends_on?: string[]
   notes?: string
   review?: { audit?: { ok?: boolean } }
+  verify?: Array<{ type: string; command?: string }>
 }
 
 function summaryOf(rows: Row[]): Autopilot.RoadmapSummary {
-  return Autopilot.roadmapSummaryFrom({ features: rows })
+  // ADR-025: a feature with no runnable verify cannot merge, so a scheduling
+  // fixture row carries one unless the test is explicitly about the
+  // unverifiable case (which then passes `unverifiable` itself).
+  const features = rows.map((row) => (row.verify ? row : { ...row, verify: [{ type: "cmd", command: "true" }] }))
+  return Autopilot.roadmapSummaryFrom({ features })
 }
 
 function ids(count: number): string[] {
@@ -979,5 +984,36 @@ describe("stepSlots — durable wrapper errors stay non-fatal", () => {
     })
     expect(plan.active).toEqual(["a"])
     clearSlotPool(root)
+  })
+})
+
+describe("planSlots ineligible (ADR-025)", () => {
+  const at = "2026-01-02T00:00:00.000Z"
+  const statuses = { a: "planned", b: "planned", c: "planned" } as const
+
+  it("never grants a slot to an ineligible id", () => {
+    const plan = planSlots({
+      state: emptySlotPool(4, at),
+      order: ["a", "b", "c"],
+      admission: ["a", "b", "c"],
+      statuses,
+      ineligible: ["b"],
+      now: at,
+    })
+    expect(plan.claimed).toEqual(["a", "c"])
+    expect(plan.active).toEqual(["a", "c"])
+  })
+
+  it("claims nothing when every admissible item is ineligible", () => {
+    const plan = planSlots({
+      state: emptySlotPool(4, at),
+      order: ["a", "b"],
+      admission: ["a", "b"],
+      statuses,
+      ineligible: ["a", "b"],
+      now: at,
+    })
+    expect(plan.claimed).toEqual([])
+    expect(plan.free).toBe(4)
   })
 })

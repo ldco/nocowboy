@@ -92,6 +92,13 @@ interface SlotPlanInput {
   deps?: Readonly<Record<string, readonly string[]>>
   /** Ids a dependency is satisfied for: done plus audited merged. */
   satisfied?: readonly string[]
+  /**
+   * Ids that must never be granted a slot. A feature with no runnable verify
+   * directive cannot merge (ADR-025), so spending a slot on it is pure cost:
+   * the admission source already filters it, and this is the defense-in-depth
+   * re-check at the one place that actually grants a slot.
+   */
+  ineligible?: readonly string[]
   /** Items with durable in-flight work (an `in_progress` row or an open worktree). */
   inFlight?: readonly string[]
   /** Exact release reason per blocked/abandoned id; the status is the fallback. */
@@ -286,9 +293,11 @@ export function planSlots(input: SlotPlanInput): SlotPlan {
   const claimed: string[] = []
   if (input.fill !== false) {
     const satisfied = input.satisfied ? new Set(input.satisfied) : undefined
+    const ineligible = input.ineligible ? new Set(input.ineligible) : undefined
     for (const id of input.admission) {
       if (claims.size >= width) break
       if (claims.has(id)) continue
+      if (ineligible?.has(id)) continue
       if (outcomeOf(input.statuses[id])) continue
       // Defense in depth: the batch selector already filters on readiness, and
       // the pool re-checks it so a selector regression can never violate

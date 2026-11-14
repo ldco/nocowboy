@@ -101,3 +101,108 @@ describe("compileVerify", () => {
     expect(result.error).toContain('verify[0] has unknown type "telepathy"')
   })
 })
+
+// ADR-025: a ticket's own proof becomes the feature's proof. The derivation is
+// conservative by design — a wrong invented command is worse than none.
+import { deriveVerify, isRunnableCommandLine } from "../../../src/nocowboy/roadmap/verify"
+
+function body(lines: string[]): string {
+  return lines.join("\n")
+}
+
+describe("isRunnableCommandLine", () => {
+  it("accepts a single runnable command from a known program", () => {
+    expect(isRunnableCommandLine("pnpm run test:contract")).toBe(true)
+    expect(isRunnableCommandLine("bash -n scripts/backup-db.sh")).toBe(true)
+    expect(isRunnableCommandLine("node scripts/check-doc-entrypoints.mjs")).toBe(true)
+    expect(isRunnableCommandLine("  bun test test/x.test.ts  ")).toBe(true)
+  })
+
+  it("keeps a quoted shell metacharacter inside a single command", () => {
+    expect(isRunnableCommandLine('sqlite3 "file:data/sqlite.db?mode=ro" "SELECT COUNT(*) FROM consent_records;"')).toBe(true)
+    expect(isRunnableCommandLine('rg -n "services/consent" src tests')).toBe(true)
+  })
+
+  it("rejects comments, echo, shell sequencing and env-prefixed fragments", () => {
+    expect(isRunnableCommandLine("")).toBe(false)
+    expect(isRunnableCommandLine("# not a command")).toBe(false)
+    expect(isRunnableCommandLine('echo "exit=$?"')).toBe(false)
+    expect(isRunnableCommandLine("pnpm run test:contract; echo done")).toBe(false)
+    expect(isRunnableCommandLine("pnpm a | tee out.log")).toBe(false)
+    expect(isRunnableCommandLine("PATH=/tmp/fakebin:$PATH scripts/backup-db.sh --remote")).toBe(false)
+  })
+})
+
+describe("deriveVerify", () => {
+  it("maps each runnable line of a Verification bash block to a cmd directive", () => {
+    const ticket = body([
+      "# OPS-03",
+      "",
+      "## 4. Verification",
+      "",
+      "```bash",
+      "bash -n scripts/backup-db.sh",
+      'echo "exit=$?"',
+      "pnpm run test:contract",
+      "```",
+    ])
+    expect(deriveVerify(ticket)).toEqual([
+      { type: "cmd", command: "bash -n scripts/backup-db.sh" },
+      { type: "cmd", command: "pnpm run test:contract" },
+    ])
+  })
+
+  it("uses a suggested roadmap-metadata JSON verify block verbatim", () => {
+    const ticket = body([
+      "# C0-05",
+      "",
+      "## 7. Предлагаемые roadmap-метаданные",
+      "",
+      "```json",
+      JSON.stringify({
+        id: "c0-05",
+        verify: [
+          { type: "file", path: "./docs/architecture/core-diff.md" },
+          { type: "cmd", command: "node scripts/core-diff-check.mjs" },
+        ],
+      }),
+      "```",
+    ])
+    expect(deriveVerify(ticket)).toEqual([
+      { type: "file", path: "./docs/architecture/core-diff.md" },
+      { type: "cmd", command: "node scripts/core-diff-check.mjs" },
+    ])
+  })
+
+  it("prefers the metadata JSON over the verification bash block", () => {
+    const ticket = body([
+      "# T",
+      "## 4. Verification",
+      "```bash",
+      "pnpm run from-bash",
+      "```",
+      "## 7. Suggested roadmap metadata",
+      "```json",
+      JSON.stringify({ verify: [{ type: "cmd", command: "pnpm run from-json" }] }),
+      "```",
+    ])
+    expect(deriveVerify(ticket)).toEqual([{ type: "cmd", command: "pnpm run from-json" }])
+  })
+
+  it("returns nothing when the ticket carries no runnable proof", () => {
+    expect(deriveVerify("")).toEqual([])
+    expect(deriveVerify(body(["# X", "## Verification", "see the reviewer, no commands"]))).toEqual([])
+    expect(deriveVerify(body(["# X", "## Verification", "```bash", 'echo "ok"', "```"]))).toEqual([])
+  })
+
+  it("rejects a JSON block that names a non-runnable type", () => {
+    const ticket = body([
+      "# X",
+      "## Suggested roadmap metadata",
+      "```json",
+      JSON.stringify({ verify: [{ type: "agent", path: "./whatever" }] }),
+      "```",
+    ])
+    expect(deriveVerify(ticket)).toEqual([])
+  })
+})

@@ -388,3 +388,68 @@ describe("commit only moved files", () => {
     expect(new TextDecoder().decode(status.stdout)).toContain("docs/backlog/dup.md")
   })
 })
+
+describe("verify derivation at import (ADR-025)", () => {
+  const ticket = (extra: string[]) =>
+    ["# OPS-03", "", "## 4. Verification", "", "```bash", ...extra, "```"].join("\n")
+
+  it("carries a runnable verification block onto the parsed entry", () => {
+    const entry = parseBacklogFile({
+      name: "ops-03.md",
+      source: "docs/backlog/ops-03.md",
+      text: ticket(["bash -n scripts/backup-db.sh", "pnpm run test:contract"]),
+    })
+    expect(entry?.verify).toEqual([
+      { type: "cmd", command: "bash -n scripts/backup-db.sh" },
+      { type: "cmd", command: "pnpm run test:contract" },
+    ])
+  })
+
+  it("leaves verify undefined when the ticket has no runnable proof", () => {
+    const entry = parseBacklogFile({
+      name: "idea.md",
+      source: "docs/backlog/idea.md",
+      text: ticket(['echo "done"']),
+    })
+    expect(entry?.verify).toBeUndefined()
+  })
+
+  it("copies the entry verify onto the roadmap feature", () => {
+    const entry = parseBacklogFile({
+      name: "ops-03.md",
+      source: "docs/backlog/ops-03.md",
+      text: ticket(["pnpm run test:contract"]),
+    })
+    expect(entry).toBeDefined()
+    const merged = mergeBacklogEntries({ features: [] }, [entry!])
+    expect(merged.added[0]?.verify).toEqual([{ type: "cmd", command: "pnpm run test:contract" }])
+  })
+
+  it("omits verify on a feature whose ticket has none", () => {
+    const entry = parseBacklogFile({
+      name: "idea.md",
+      source: "docs/backlog/idea.md",
+      text: ticket(['echo "x"']),
+    })
+    const merged = mergeBacklogEntries({ features: [] }, [entry!])
+    expect(merged.added[0]?.verify).toBeUndefined()
+  })
+
+  it("names the unverifiable imports in the result text", () => {
+    const text = formatImportResult({
+      ok: true,
+      added: 2,
+      skipped: 0,
+      moved: 2,
+      sources: ["docs/backlog/a.md", "docs/backlog/b.md"],
+      movedSources: ["docs/backlog/a.md", "docs/backlog/b.md"],
+      features: ["A", "B"],
+      unverifiable: ["b"],
+      releases: [],
+      warnings: [],
+      message: "ok",
+    })
+    expect(text).toContain("1 imported without a runnable verify directive: b")
+    expect(text).toContain("roadmap backfill-verify")
+  })
+})

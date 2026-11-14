@@ -6,6 +6,10 @@ import type { Goal } from "@/nocowboy/session/goal"
 import { UNBOUNDED_MAX_TURNS } from "@/nocowboy/session/goal"
 import { tmpdir } from "../fixture/fixture"
 
+// ADR-025: a startable feature with no runnable verify cannot be claimed, so a
+// scheduling fixture row carries one unless a test is explicitly about that case.
+const VERIFIED = [{ type: "cmd", command: "true" }]
+
 const goal: Goal = {
   condition: "all tests pass",
   react: 3,
@@ -675,8 +679,8 @@ describe("Autopilot stage gate", () => {
       Autopilot.roadmapSummaryFrom({
         features: [
           { id: "a", status: "done" },
-          { id: "b", status: "in_progress" },
-          { id: "c", status: "planned" },
+          { id: "b", status: "in_progress", verify: VERIFIED },
+          { id: "c", status: "planned", verify: VERIFIED },
           { id: "d", status: "blocked" },
         ],
       }),
@@ -749,7 +753,7 @@ describe("Autopilot stage gate", () => {
   it("marks escalated blockers and keeps the machine frontier moving (ADR-024)", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
-        { id: "a", status: "planned" },
+        { id: "a", status: "planned", verify: VERIFIED },
         {
           id: "b",
           status: "blocked",
@@ -896,7 +900,7 @@ describe("Autopilot stage gate", () => {
       init: async (dir) => {
         await Bun.write(
           path.join(dir, "docs", "roadmap.json"),
-          JSON.stringify({ features: [{ id: "x", status: "in_progress" }, { id: "y", status: "done" }] }),
+          JSON.stringify({ features: [{ id: "x", status: "in_progress", verify: VERIFIED }, { id: "y", status: "done" }] }),
         )
       },
     })
@@ -974,9 +978,9 @@ describe("Autopilot roadmap batch", () => {
       Autopilot.batch(
         Autopilot.roadmapSummaryFrom({
           features: [
-            { id: "a", status: "planned", depends_on: [] },
-            { id: "b", status: "planned", depends_on: ["a"] },
-            { id: "c", status: "planned", depends_on: ["a", "b"] },
+            { id: "a", status: "planned", depends_on: [], verify: VERIFIED },
+            { id: "b", status: "planned", depends_on: ["a"], verify: VERIFIED },
+            { id: "c", status: "planned", depends_on: ["a", "b"], verify: VERIFIED },
           ],
         }),
         4,
@@ -988,9 +992,9 @@ describe("Autopilot roadmap batch", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
         { id: "base", status: "done" },
-        { id: "a", status: "planned", depends_on: ["base"] },
-        { id: "b", status: "planned", depends_on: ["base"] },
-        { id: "c", status: "planned", depends_on: ["base"] },
+        { id: "a", status: "planned", depends_on: ["base"], verify: VERIFIED },
+        { id: "b", status: "planned", depends_on: ["base"], verify: VERIFIED },
+        { id: "c", status: "planned", depends_on: ["base"], verify: VERIFIED },
       ],
     })
     expect(summary.ready).toEqual(["a", "b", "c"])
@@ -1004,8 +1008,8 @@ describe("Autopilot roadmap batch", () => {
         Autopilot.roadmapSummaryFrom({
           features: [
             { id: "a", status: "done" },
-            { id: "b", status: "planned", dependsOn: ["a"] },
-            { id: "c", status: "planned", dependsOn: ["a"] },
+            { id: "b", status: "planned", dependsOn: ["a"], verify: VERIFIED },
+            { id: "c", status: "planned", dependsOn: ["a"], verify: VERIFIED },
           ],
         }),
         4,
@@ -1030,10 +1034,10 @@ describe("Autopilot roadmap batch", () => {
   it("works the ready dependency that unblocks a blocked item, and nothing else", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
-        { id: "root", status: "planned" },
+        { id: "root", status: "planned", verify: VERIFIED },
         { id: "base", status: "blocked", depends_on: ["root"] },
-        { id: "after", status: "planned", depends_on: ["base"] },
-        { id: "other", status: "planned" },
+        { id: "after", status: "planned", depends_on: ["base"], verify: VERIFIED },
+        { id: "other", status: "planned", verify: VERIFIED },
       ],
     })
     expect(summary.blocked).toEqual(["base"])
@@ -1052,9 +1056,9 @@ describe("Autopilot roadmap batch", () => {
   it("falls back to ONE item when nothing is ready, so a cycle can never wedge or fan out", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
-        { id: "a", status: "planned", depends_on: ["b"] },
-        { id: "b", status: "planned", depends_on: ["a"] },
-        { id: "c", status: "planned", depends_on: ["b"] },
+        { id: "a", status: "planned", depends_on: ["b"], verify: VERIFIED },
+        { id: "b", status: "planned", depends_on: ["a"], verify: VERIFIED },
+        { id: "c", status: "planned", depends_on: ["b"], verify: VERIFIED },
       ],
     })
     expect(summary.ready).toEqual([])
@@ -1064,8 +1068,8 @@ describe("Autopilot roadmap batch", () => {
   it("clamps the width and yields no batch for an unreadable roadmap", () => {
     const summary = Autopilot.roadmapSummaryFrom({
       features: [
-        { id: "a", status: "planned" },
-        { id: "b", status: "planned" },
+        { id: "a", status: "planned", verify: VERIFIED },
+        { id: "b", status: "planned", verify: VERIFIED },
       ],
     })
     expect(Autopilot.batch(summary, 0)).toEqual(["a"])
@@ -1598,5 +1602,24 @@ describe("Autopilot preflight/resume carry escalations", () => {
       worktrees: [],
     })
     expect(preflight).not.toContain("<open-escalations>")
+  })
+})
+
+describe("Autopilot human-blocked vs unverifiable (ADR-025)", () => {
+  it("keeps an in-progress unverifiable item as machine work — the run does not stop", () => {
+    const summary = Autopilot.roadmapSummaryFrom({ features: [{ id: "a", status: "in_progress" }] })
+    // A startable feature with no proof is unverifiable, but it is already in
+    // flight: an active worker is machine work, not a human blocker.
+    expect(summary.unverifiable).toEqual(["a"])
+    expect(Autopilot.humanBlockedStop(summary).stop).toBe(false)
+  })
+
+  it("stops human-blocked when the only remaining frontier is unverifiable planned work", () => {
+    const summary = Autopilot.roadmapSummaryFrom({ features: [{ id: "a", status: "planned" }] })
+    const verdict = Autopilot.humanBlockedStop(summary)
+    expect(verdict.stop).toBe(true)
+    expect(verdict.items).toEqual(["a"])
+    expect(verdict.text).toContain("lack a runnable verify directive")
+    expect(verdict.text).toContain("roadmap backfill-verify")
   })
 })

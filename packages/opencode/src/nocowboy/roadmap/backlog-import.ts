@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync
 import { spawnSync } from "node:child_process"
 import path from "node:path"
 import { BACKLOG_SCOPE_ALL, RELEASE_FOLDER, type BacklogImportScope } from "./backlog-scope"
+import { deriveVerify, hasRunnableVerify, type VerifyDef } from "./verify"
 
 export const BACKLOG_DIR = "docs/backlog"
 export const BACKLOG_WORKING = "docs/backlog/working"
@@ -45,6 +46,8 @@ export interface BacklogEntry {
   /** Roadmap version tag this idea belongs to (`v1.8.6`). */
   version?: string
   notes?: string
+  /** Runnable proof derived from the ticket body (ADR-025); empty = unverifiable. */
+  verify?: VerifyDef[]
   /** Repo-relative inbox path the file had before the import. */
   originalSource: string
   /** Repo-relative path the file will have in `working/` after the import. */
@@ -58,6 +61,7 @@ export interface RoadmapFeature {
   version?: string
   notes?: string
   source?: string
+  verify?: VerifyDef[]
   [key: string]: unknown
 }
 
@@ -78,6 +82,8 @@ interface ImportResult {
   /** Only the inbox paths that were actually moved into `working/`. */
   movedSources: string[]
   features: string[]
+  /** Imported feature ids whose ticket carried no runnable verify directive. */
+  unverifiable: string[]
   /** Imported ideas per release tag, in first-seen order. */
   releases: Array<{ tag: string; count: number }>
   warnings: string[]
@@ -187,6 +193,9 @@ export function parseBacklogFile(input: {
   // roadmap saw a truncated plan with no way to notice. The source file stays
   // in `working/`, but the roadmap entry must be complete on its own.
   const notes = h1 ? input.text.replace(H1, "").trim() : input.text.trim()
+  // The ticket's own proof (ADR-025). A ticket without a runnable verification
+  // line imports unverifiable instead of the harness guessing a command.
+  const verify = deriveVerify(input.text)
   const id = slugifyTitle(stem) || slugifyTitle(title)
   if (!id) return undefined
   const releaseDir = input.version ? `${releaseDirName(input.version)}/` : ""
@@ -195,6 +204,7 @@ export function parseBacklogFile(input: {
     title,
     ...(input.version ? { version: input.version } : {}),
     ...(notes ? { notes } : {}),
+    ...(verify.length > 0 ? { verify } : {}),
     originalSource: input.source,
     // readInbox overrides this with a collision-free name; the slug is the
     // right default for a direct parse.
@@ -261,6 +271,7 @@ export function mergeBacklogEntries(
       ...(item.version ? { version: item.version } : {}),
       notes,
       source: item.source,
+      ...(item.verify && item.verify.length > 0 ? { verify: item.verify } : {}),
     }
     features.push(feature)
     ids.add(id)
@@ -413,6 +424,11 @@ export function formatImportResult(result: ImportResult): string {
       lines.push("", `  releases: ${result.releases.map((release) => `${release.tag} (${release.count})`).join(", ")}`)
     }
     if (result.skipped > 0) lines.push("", `  skipped ${result.skipped} already present (left in ${BACKLOG_DIR}/)`)
+    if (result.unverifiable.length > 0) {
+      lines.push("")
+      lines.push(`  ⚠️  ${result.unverifiable.length} imported without a runnable verify directive: ${result.unverifiable.join(", ")}`)
+      lines.push("      Author the proof in the backlog ticket, then run `nocowboy roadmap backfill-verify`.")
+    }
     lines.push("", `Sources: ${result.sources.join(", ")}. Contents were not edited.`)
   }
   for (const warning of result.warnings) lines.push("", `⚠️  ${warning}`)
@@ -486,6 +502,7 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
     sources: [],
     movedSources: [],
     features: [],
+    unverifiable: [],
     releases: [],
     warnings: [],
     message: "",
@@ -572,6 +589,7 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
     sources,
     movedSources,
     features: merged.added.map((feature) => feature.title),
+    unverifiable: merged.added.filter((feature) => !hasRunnableVerify(feature)).map((feature) => feature.id),
     releases: [...counts].map(([tag, count]) => ({ tag, count })),
     warnings,
     message: "ok",

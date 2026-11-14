@@ -955,14 +955,14 @@ async function startInternal(input: StartInput & WorktreeRunOptions): Promise<St
     return { ok: false, error: `sandbox policy refused "${id}": ${sandbox.error}`, logPath: ctx.log.path }
   }
   warnings.push(...sandbox.warnings)
-  // An item without a runnable verify directive cannot merge: `finish` refuses
-  // it. Say so at start, so the worker authors the proof while implementing
-  // instead of meeting the refusal at merge time.
   const roadmapFeature = readRoadmapMerged(root).data?.features?.find((entry) => entry.id === id)
+  // An item without a runnable verify directive cannot merge: `finish` refuses
+  // it and the run's admission never claims it (ADR-025). Say so at a manual
+  // start so an override knows the merge will refuse until the proof exists.
   if (roadmapFeature && !hasRunnableVerify(roadmapFeature)) {
     warnings.push(
-      `"${id}" has no runnable verify directive: finish will refuse the merge. ` +
-        `Add at least the project build+test to its "verify" in docs/roadmap.json before finishing.`,
+      `"${id}" has no runnable verify directive: the merge gate will refuse it. ` +
+        `Author the proof in the backlog ticket and run \`nocowboy roadmap backfill-verify\`, or add a runnable "verify" to docs/roadmap.json.`,
     )
   }
   const recordedProfile = writeSandboxRecord(root, sandbox.record)
