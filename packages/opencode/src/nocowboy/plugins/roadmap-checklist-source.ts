@@ -42,6 +42,28 @@ export interface RoadmapChecklistRead {
  * is fine at the 2s polling cadence. `git worktree list` would spawn a process
  * on every refresh for the same information.
  */
+/**
+ * A worktree is "running" only when a worker or reviewer session was recorded
+ * for it.
+ *
+ * A directory with `.git` is not evidence of work: a crashed `start` (mkdir,
+ * `git worktree add`, then a dead process) leaves exactly that, and the sidebar
+ * showed "in progress 1" for a worktree nobody was working in (PM4, 2026-11-14).
+ * The session record is written when an agent is actually dispatched, so it is
+ * the honest signal; the item itself still shows its roadmap status.
+ */
+function hasWorkerSession(root: string, item: string): boolean {
+  const sessions = path.join(root, WORKTREE_DIR, ".sessions")
+  let entries: string[]
+  try {
+    entries = readdirSync(sessions)
+  } catch {
+    return false
+  }
+  const prefix = `${item}.`
+  return entries.some((entry) => entry.startsWith(prefix) && entry.endsWith(".id"))
+}
+
 export function readRunningWorktrees(root: string): string[] {
   const directory = path.join(root, WORKTREE_DIR)
   let entries
@@ -54,6 +76,7 @@ export function readRunningWorktrees(root: string): string[] {
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
     if (!existsSync(path.join(directory, entry.name, ".git"))) continue
+    if (!hasWorkerSession(root, entry.name)) continue
     running.push(entry.name)
   }
   return running

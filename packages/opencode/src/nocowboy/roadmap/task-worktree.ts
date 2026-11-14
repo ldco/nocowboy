@@ -3410,7 +3410,9 @@ async function finishQueueUnlocked(input: FinishQueueInput): Promise<FinishQueue
   }
 }
 
-async function abortInternal(input: { root: string; id: string; reason?: string } & WorktreeRunOptions): Promise<AbortResult> {
+async function abortInternal(
+  input: { root: string; id: string; reason?: string; force?: boolean } & WorktreeRunOptions,
+): Promise<AbortResult> {
   const id = normalizeID(input.id)
   if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
   const provisional = makeContext(input.root, input, id)
@@ -3428,6 +3430,37 @@ async function abortInternal(input: { root: string; id: string; reason?: string 
     // Crash between mkdir and `git worktree add` leaves a directory git does
     // not know about; `worktree remove` cannot clean it, so remove it directly.
     rmSync(info.directory, { recursive: true, force: true })
+  }
+  // Never silently destroy work someone prepared for a commit. The 2026-11-14
+  // incident: a `git add`-ed stage was wiped by a force removal before anyone
+  // noticed. Unstaged edits are reported (abort is still a discard); a STAGED
+  // change needs an explicit `force`.
+  if (registered && existsSync(info.directory)) {
+    const dirty = await git(ctx, info.directory, ["status", "--porcelain"], "Проверка незакоммиченных изменений", {
+      quiet: true,
+      cleanup: true,
+    })
+    if (dirty.ok) {
+      const entries = parseStatus(dirty.stdout)
+      const staged = entries.filter((entry) => entry.code[0] !== " " && entry.code[0] !== "?")
+      if (staged.length > 0 && input.force !== true) {
+        return {
+          ok: false,
+          error: [
+            `worktree "${info.directory}" has ${staged.length} staged change(s): ${staged.slice(0, 8).map((entry) => entry.path).join(", ")}`,
+            "Commit them (or pass force=true to discard them deliberately) before aborting.",
+          ].join("\n"),
+          logPath: ctx.log.path,
+        }
+      }
+      if (entries.length > 0) {
+        warnings.push(
+          `discarded uncommitted changes in ${info.directory}: ${entries.slice(0, 10).map((entry) => entry.path).join(", ")}`,
+        )
+      }
+    } else {
+      warnings.push(`could not inspect uncommitted changes before aborting: ${failure(dirty, "git status failed")}`)
+    }
   }
   for (const step of planAbort({ root, id })) {
     const result = await git(ctx, root, step.args, step.args[0] === "worktree" ? "Удаление worktree" : "Удаление ветки", {
@@ -3451,7 +3484,9 @@ async function abortInternal(input: { root: string; id: string; reason?: string 
   return { ok: true, info, warnings, logPath: ctx.log.path }
 }
 
-export async function abort(input: { root: string; id: string; reason?: string } & WorktreeRunOptions): Promise<AbortResult> {
+export async function abort(
+  input: { root: string; id: string; reason?: string; force?: boolean } & WorktreeRunOptions,
+): Promise<AbortResult> {
   const item = normalizeID(input.id)
   let result: AbortResult
   try {

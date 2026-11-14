@@ -793,6 +793,45 @@ describe("task worktree lifecycle", () => {
     expect(existsSync(leftover)).toBe(false)
   })
 
+  it("refuses to abort over a STAGED change and names the files", async () => {
+    // 2026-11-14: a `git add`-ed stage was wiped by a force removal. Abort is
+    // still a discard, but prepared work needs an explicit force.
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "prepared.ts"), "export const x = 1\n")
+    git(started.info.directory, "add", "prepared.ts")
+
+    const result = await abort({ root, id: "item-1" })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error).toContain("staged")
+      expect(result.error).toContain("prepared.ts")
+      expect(result.error).toContain("force=true")
+    }
+    expect(existsSync(started.info.directory)).toBe(true)
+    expect(existsSync(path.join(started.info.directory, "prepared.ts"))).toBe(true)
+
+    const forced = await abort({ root, id: "item-1", force: true })
+    expect(forced.ok).toBe(true)
+    if (forced.ok) expect((forced.warnings ?? []).join("\n")).toContain("discarded uncommitted changes")
+    expect(existsSync(started.info.directory)).toBe(false)
+  })
+
+  it("aborts an unstaged edit but reports what it discarded", async () => {
+    const root = tmpRepo()
+    const started = await startReviewed(root)
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    writeFileSync(path.join(started.info.directory, "scratch.ts"), "scratch\n")
+
+    const result = await abort({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    if (result.ok) expect((result.warnings ?? []).join("\n")).toContain("scratch.ts")
+    expect(existsSync(started.info.directory)).toBe(false)
+  })
+
   it("refuses to finish over unrelated trunk changes and leaves the worktree intact", async () => {
     const root = tmpRepo()
     const started = await startReviewed(root)

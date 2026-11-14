@@ -11,6 +11,7 @@ import {
 import {
   markRoadmapItemDone,
   readRoadmapChecklist,
+  readRunningWorktrees,
 } from "@/nocowboy/plugins/roadmap-checklist-source"
 import { settleReviews } from "@/nocowboy/roadmap/archive"
 import { MERGE_ARTIFACT_VERSION, writeMergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
@@ -541,7 +542,7 @@ describe("roadmap checklist source", () => {
     expect(feature.notes).toContain("boom")
   })
 
-  it("reads task worktrees as running and ignores a crash remnant", () => {
+  it("reads a worktree with a dispatched worker as running and ignores remnants", () => {
     const root = tmpProject([
       { id: "b-52", title: "cache", status: "planned" },
       { id: "b-53", title: "store", status: "planned" },
@@ -549,6 +550,9 @@ describe("roadmap checklist source", () => {
     const worktrees = path.join(root, ".nocowboy", "worktrees")
     mkdirSync(path.join(worktrees, "b-52"), { recursive: true })
     writeFileSync(path.join(worktrees, "b-52", ".git"), "gitdir: /tmp/repo/.git/worktrees/b-52\n")
+    // A dispatched agent writes its session record; that is the running signal.
+    mkdirSync(path.join(worktrees, ".sessions"), { recursive: true })
+    writeFileSync(path.join(worktrees, ".sessions", "b-52.worker.id"), "ses_52\n")
     // `mkdir` before a failed `git worktree add` leaves a directory with no
     // `.git` marker. It is not an active worker.
     mkdirSync(path.join(worktrees, "stale"), { recursive: true })
@@ -567,5 +571,38 @@ describe("roadmap checklist source", () => {
     expect(marked.ok).toBe(false)
     expect(marked.error).toContain("missing")
     expect(readJSON(path.join(root, "docs", "roadmap.json")).features.map((f: any) => f.id)).toEqual(["A"])
+  })
+})
+
+
+describe("readRunningWorktrees: a directory is not a worker", () => {
+  it("ignores a worktree left behind before any agent was dispatched", () => {
+    // The PM4 phantom: `start` created the directory and `.git`, then the
+    // process died. Nothing was ever worked on, but the sidebar said
+    // "In progress 1".
+    const root = tmpProject([{ id: "ghost", status: "planned" }])
+    mkdirSync(path.join(root, ".nocowboy", "worktrees", "ghost"), { recursive: true })
+    writeFileSync(path.join(root, ".nocowboy", "worktrees", "ghost", ".git"), "gitdir: /nowhere\n")
+
+    expect(readRunningWorktrees(root)).toEqual([])
+
+    // A dispatched worker writes its session record; that is the evidence.
+    mkdirSync(path.join(root, ".nocowboy", "worktrees", ".sessions"), { recursive: true })
+    writeFileSync(path.join(root, ".nocowboy", "worktrees", ".sessions", "ghost.worker.id"), "ses_1\n")
+    expect(readRunningWorktrees(root)).toEqual(["ghost"])
+  })
+
+  it("counts a reviewer session too, and ignores a non-worktree directory", () => {
+    const root = tmpProject([{ id: "a", status: "planned" }, { id: "b", status: "planned" }])
+    const worktrees = path.join(root, ".nocowboy", "worktrees")
+    mkdirSync(path.join(worktrees, ".sessions"), { recursive: true })
+    mkdirSync(path.join(worktrees, "a"), { recursive: true })
+    writeFileSync(path.join(worktrees, "a", ".git"), "gitdir: /nowhere\n")
+    writeFileSync(path.join(worktrees, ".sessions", "a.reviewer.id"), "ses_2\n")
+    // A bare directory without `.git` is not a worktree at all.
+    mkdirSync(path.join(worktrees, "b"), { recursive: true })
+    writeFileSync(path.join(worktrees, ".sessions", "b.worker.id"), "ses_3\n")
+
+    expect(readRunningWorktrees(root)).toEqual(["a"])
   })
 })

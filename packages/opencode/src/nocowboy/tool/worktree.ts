@@ -93,6 +93,12 @@ export const Parameters = Schema.Struct({
   base: Schema.optional(
     Schema.String.annotate({ description: "Branch to base a new worktree on. Defaults to the trunk's current branch." }),
   ),
+  force: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "abort only: discard a worktree that has STAGED (git add-ed) changes. Without it, abort refuses and names the staged files, so prepared work cannot be wiped silently.",
+    }),
+  ),
   sandbox: Schema.optional(
     Schema.Literals(["auto", "git", "docker", "off"]).annotate({
       description:
@@ -642,7 +648,13 @@ export const WorktreeTool = Tool.define(
 
           if (params.action === "abort") {
             const { result, logPath, live } = yield* runStreaming(ctx.directory, id, _ctx, (options) =>
-              abort({ root: ctx.directory, id, ...(params.message ? { reason: params.message } : {}), ...options }),
+              abort({
+                root: ctx.directory,
+                id,
+                ...(params.message ? { reason: params.message } : {}),
+                ...(params.force === true ? { force: true } : {}),
+                ...options,
+              }),
             )
             if (!result.ok) {
               return {
