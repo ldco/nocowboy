@@ -87,12 +87,12 @@ response, stop: the answer is in this table, a rule file, or a command output.
 
 `#route` hands the NEXT turn of THIS session to another agent. The agent switches in place: the user sees worker / reviewer / architect in the UI, and the turn runs with that agent's own system prompt, model and permissions. `task` spawns an isolated subagent session instead: it is slower, it can hang, and the visible agent never changes. Never use `task` to "switch agent".
 
-Directive format — its own line, first line of the reply, followed by the task body:
+Directive format — its own line, first line of the reply, followed by the task body.
+Never wrap the directive in a code fence or inline code: a fenced block is read as
+an example, not a handoff, and the chain stops silently.
 
-```
 #route: <agent> <short reason>
 <what the next agent must do: paths, acceptance criteria, how to verify>
-```
 
 ## The agent set
 

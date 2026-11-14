@@ -9,6 +9,10 @@
  * and `parseHandoffAny` prefers a structured `handoff` block when present.
  */
 
+import * as Log from "@nocowboy/core/util/log"
+import { fencedLineIndices, unwrapControlLine } from "./router-directive"
+export { fencedLineIndices, unwrapControlLine } from "./router-directive"
+
 export interface RouteDirective {
   agent: string
   description: string
@@ -24,75 +28,7 @@ function agentName(token: string): string {
   return token.trim().replace(/:+$/, "").trim()
 }
 
-/** Markdown markers a model wraps a control line in: `#route: x`, **#route: x**. */
-const WRAP_MARKERS = ["`", "*", "_"] as const
 
-/** Longest-first so `**` wins over a lone `*`. */
-const OPEN_MARKERS = ["```", "**", "__", "`", "*", "_"] as const
-
-/** Punctuation a model puts between an inline directive and its explanation. */
-const TAIL_SEPARATORS = /^[\s:—–\-,.;]+/
-
-/**
- * Unwrap one line from a symmetric markdown emphasis or inline-code marker.
- *
- * Models style control lines: a reviewer wrote `` `#route: auto ...` `` and the
- * literal backtick defeated the parser, so the session stayed on the reviewer
- * instead of returning to auto (2026-11-12). Only a symmetric wrapper is
- * removed and only whole-marker pairs match, so ordinary prose is untouched.
- * Fenced blocks are handled separately: a directive shown there is an example.
- */
-export function unwrapControlLine(line: string): string {
-  let text = line.trim()
-  for (;;) {
-    const marker = WRAP_MARKERS.find(
-      (candidate) => text.length >= candidate.length * 2 && text.startsWith(candidate) && text.endsWith(candidate),
-    )
-    if (!marker) break
-    text = text.slice(marker.length, -marker.length).trim()
-  }
-
-  // Inline control line with trailing prose: "`#route: worker` — do it".
-  // The symmetric loop above only matches a line that ENDS with the marker, so
-  // a styled directive followed by an explanation stayed invisible and the
-  // chain silently stopped (2026-11-12, third occurrence in one session). The
-  // wrapped `#route:` prefix is still the control line; the explanation after
-  // the closing marker becomes its description.
-  for (const marker of OPEN_MARKERS) {
-    if (!text.startsWith(marker)) continue
-    const inner = text.slice(marker.length)
-    if (!inner.startsWith("#route:")) continue
-    const close = inner.indexOf(marker)
-    if (close === -1) return text
-    const header = inner.slice(0, close).trim()
-    const tail = inner.slice(close + marker.length).trim().replace(TAIL_SEPARATORS, "")
-    return tail ? `${header} ${tail}` : header
-  }
-  return text
-}
-
-/**
- * Indices of lines inside a fenced code block. A `#route:` line shown inside a
- * fence is documentation, not a handoff — removing or executing it would make
- * an example act as a real directive.
- */
-export function fencedLineIndices(lines: readonly string[]): Set<number> {
-  const fenced = new Set<number>()
-  let marker: string | undefined
-  for (let i = 0; i < lines.length; i++) {
-    const fence = /^\s{0,3}(`{3,}|~{3,})/.exec(lines[i] ?? "")?.[1]
-    if (marker === undefined) {
-      if (fence) {
-        marker = fence
-        fenced.add(i)
-      }
-      continue
-    }
-    fenced.add(i)
-    if (fence && fence[0] === marker[0] && fence.length >= marker.length) marker = undefined
-  }
-  return fenced
-}
 
 /**
  * Parse a #route: directive from assistant text.
@@ -114,6 +50,37 @@ export function fencedLineIndices(lines: readonly string[]): Set<number> {
  * tried to route" and "the assistant routed somewhere valid" are different
  * facts, and the chain has to tell them apart.
  */
+const log = Log.create({ service: "session.router" })
+
+/**
+ * A directive that OPENS the reply inside a fence is still a handoff.
+ *
+ * The fence rule exists so an example is never executed. But the hub routinely
+ * wraps its whole reply in a block, so the directive arrives as the first inner
+ * line and the chain stops silently — twenty times, last on 2026-11-15. The
+ * inversion is narrow: only a fence that starts the reply counts, only when its
+ * first line is the directive, and only after no line outside a fence matched.
+ */
+function recoveredFencedHeader(
+  lines: readonly string[],
+  fenced: ReadonlySet<number>,
+): { index: number; header: string; lines: string[] } | null {
+  const opener = lines.findIndex((line) => line.trim() !== "")
+  if (opener === -1 || !fenced.has(opener)) return null
+  const index = opener + 1
+  if (!fenced.has(index)) return null
+  const header = unwrapControlLine(lines[index] ?? "")
+  if (!header.startsWith("#route:")) return null
+  // An example is a directive alone in a block: a real handoff carries the body
+  // it hands over. Blank lines and the closing fence do not count as a body.
+  const body = lines.findIndex(
+    (line, i) => i > index && fenced.has(i) && line.trim() !== "" && !/^\s*(`{3,}|~{3,})/.test(line),
+  )
+  if (body === -1) return null
+  log.warn("route directive recovered from a leading fenced block", { header: header.slice(0, 120) })
+  return { index, header, lines: [...lines] }
+}
+
 function routeHeaderLine(text: string): { index: number; header: string; lines: string[] } | null {
   const lines = text.split("\n")
   const fenced = fencedLineIndices(lines)
@@ -122,7 +89,7 @@ function routeHeaderLine(text: string): { index: number; header: string; lines: 
     const header = unwrapControlLine(lines[i] ?? "")
     if (header.startsWith("#route:")) return { index: i, header, lines }
   }
-  return null
+  return recoveredFencedHeader(lines, fenced)
 }
 
 /** Whether the assistant WROTE a `#route:` line, valid target or not. */
@@ -147,7 +114,11 @@ export function parseRoute(text: string): RouteDirective | null {
   const agent = agentName(rest.slice(0, spaceIdx))
   if (!agent) return null
   const description = rest.slice(spaceIdx + 1)
-  const prompt = lines.slice(routeIdx + 1).join("\n").trim()
+  const prompt = lines
+    .slice(routeIdx + 1)
+    .join("\n")
+    .replace(/\n\s*(`{3,}|~{3,})\s*$/, "")
+    .trim()
 
   // If no body lines, use the description itself as the prompt
   if (!prompt) {
@@ -219,8 +190,19 @@ export function stripRouteDirective(text: string): string {
     .replace(/^[ \t]*#handoff:\s*\{[\s\S]*?\}[ \t]*$/gm, "")
   const lines = withoutHandoff.split("\n")
   const fenced = fencedLineIndices(lines)
+  const recovered = routeHeaderLine(withoutHandoff)
+  const drop = new Set<number>()
+  if (recovered && fenced.has(recovered.index)) {
+    // The directive opened a fenced reply: remove it and the block markers so the
+    // routed body is prose, not a stray code fence.
+    drop.add(recovered.index)
+    const last = lines.length - 1
+    if (/^\s*(`{3,}|~{3,})\s*$/.test(lines[last] ?? "")) drop.add(last)
+    const opener = lines.findIndex((line) => line.trim() !== "")
+    if (opener !== -1 && opener < recovered.index) drop.add(opener)
+  }
   return lines
-    .filter((line, i) => fenced.has(i) || !unwrapControlLine(line).startsWith("#route:"))
+    .filter((line, i) => !drop.has(i) && (fenced.has(i) || !unwrapControlLine(line).startsWith("#route:")))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
