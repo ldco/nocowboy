@@ -365,6 +365,7 @@ describe("SessionPrompt compaction safety", () => {
 
         const result = yield* prompt.loop({ sessionID: chat.id })
 
+        // One request for the compaction summary, one for the final answer.
         expect(yield* llm.calls).toBe(2)
         expect(result.parts.some((part) => part.type === "text" && part.text === "final answer")).toBe(true)
         const inputs = yield* llm.inputs
@@ -502,10 +503,9 @@ describe("SessionPrompt recovery", () => {
         const first = yield* user(chat.id, "Before the crash")
         const stale = yield* dangling(chat.id, first.id)
 
-        // The addressed role answers first; the hub then closes the turn (only
-        // `auto` routes), so the mock needs one reply per turn.
+        // ADR-022: a non-pipeline role ends its own turn, so one reply is all
+        // the mock needs.
         yield* llm.text("recovered")
-        yield* llm.text("hub ack")
 
         const result = yield* prompt.prompt({
           sessionID: chat.id,
@@ -515,7 +515,8 @@ describe("SessionPrompt recovery", () => {
 
         expect(result.info.role).toBe("assistant")
         expect(result.info.id).not.toBe(stale.id)
-        expect(yield* llm.calls).toBe(2)
+        // ADR-022: the non-pipeline role answers in its own turn — one request.
+        expect(yield* llm.calls).toBe(1)
 
         const msgs = yield* sessions.messages({ sessionID: chat.id })
         expect(

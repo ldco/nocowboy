@@ -637,14 +637,13 @@ describe("session prompt queue", () => {
             await injected.promise
             const two = await second
 
-            // Two user prompts × two turns each: the addressed role answers,
-            // then the hub takes the turn back (only `auto` routes). The hub's
-            // answer is not a third user prompt — it is the tail of each turn.
-            expect(calls).toHaveLength(4)
+            // ADR-022 routes by stage, and `auto` is only the entry and the
+            // exit: `code` is not a pipeline stage, so each prompt is one turn.
+            // This test owns the queue, not a hub hop.
+            expect(calls).toHaveLength(2)
 
             // The in-flight stream must complete; no aborted error on either
-            // turn. `prompt.prompt` returns the LAST turn of the chain (the hub
-            // hop), so the per-prompt content is asserted on the stored messages.
+            // turn. `prompt.prompt` returns that prompt's own answer.
             expect(one.info.role).toBe("assistant")
             if (one.info.role === "assistant") expect(one.info.error).toBeUndefined()
             expect(two.info.role).toBe("assistant")
@@ -660,8 +659,8 @@ describe("session prompt queue", () => {
               msg.parts.filter((part) => part.type === "text").map((part) => part.text),
             )
             expect(users).toHaveLength(2)
-            // worker + hub per prompt: the hub hop is what closes each turn.
-            expect(assistants).toHaveLength(4)
+            // One answer per prompt: no hub turn closes the chain (ADR-022).
+            expect(assistants).toHaveLength(2)
             expect(prompts).toContain("first prompt")
             expect(prompts).toContain("second prompt")
             expect(text).toContain("first reply")
@@ -697,10 +696,11 @@ describe("session prompt queue", () => {
             // Anthropic's API rejects requests whose final message is assistant
             // (prefill), and scope() is supposed to partition the queued target
             // turn to the end before the model request is built.
-            // One request per turn: bodies[0] is the first prompt, bodies[1] is
-            // the hub hop that closed it, bodies[2] is the queued prompt.
-            expect(bodies).toHaveLength(4)
-            const second2 = bodies[2]
+            // One request per prompt: bodies[0] is the first, bodies[1] is the
+            // queued one. The guard is that the queued request ends with the
+            // user prompt, not with an assistant tail from the prior turn.
+            expect(bodies).toHaveLength(2)
+            const second2 = bodies[1]
             expect(JSON.stringify(second2)).toContain("second prompt")
             const tail = lastConversational(second2)
             expect(tail?.role).toBe("user")
@@ -775,10 +775,9 @@ describe("session prompt queue", () => {
         ).pipe(Effect.provideService(InstanceRef, ctx)),
       )
 
-      // Two prompts × two turns each: the addressed role answers, then the hub
-      // closes the turn. `prompt.prompt` returns the hub hop, so the per-prompt
-      // answers are read from the stored session instead.
-      expect(calls).toHaveLength(4)
+      // ADR-022: one turn per prompt for a non-pipeline agent; the per-prompt
+      // answers are read from the stored session.
+      expect(calls).toHaveLength(2)
       expect(first.info.role).toBe("assistant")
       expect(second.info.role).toBe("assistant")
       const stored = await AppRuntime.runPromise(
