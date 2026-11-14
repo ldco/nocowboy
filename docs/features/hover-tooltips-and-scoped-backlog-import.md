@@ -80,8 +80,13 @@ docs/backlog/working/<name>.md  → docs/backlog/finished/<name>.md
   живёт в памяти процесса); RPC `workspace.import-backlog` без валидного
   токена отвечает отказом и **не читает файловую систему** — вызов из агента
   или SDK ничего не меняет;
-- CLI `nocowboy roadmap import` отказывает, если stdin не TTY, и спрашивает
-  подтверждение `[y/N]`; флага обхода нет.
+- CLI `nocowboy roadmap import` **закрыт полностью**: команда отвечает отказом
+  и указывает на кнопку в TUI. Проверки TTY оказалось недостаточно —
+  `script -qec '<cmd>' /dev/null` выделяет псевдотерминал, `isTTY` становится
+  `true`, а `printf 'y\n'` отвечает на подтверждение. Именно так 2026-11-14
+  агент импортировал 47 тикетов без человека. Регресс-тест
+  `test/nocowboy/roadmap/backlog-import-cli-closed.test.ts` воспроизводит этот
+  обход и требует отказа без единой записи на диск.
 
 Проверка: `test/nocowboy/backlog-import-guard.test.ts`,
 `test/nocowboy/hover-tip.test.tsx` (три теста владения нажатием),

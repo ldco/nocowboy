@@ -142,6 +142,24 @@ describe("runMergeGate", () => {
     expect(result.text).not.toContain("nothing changed since the merge base")
   })
 
+  test("the gate blocks on errors only: warnings are reported, not enforced", async () => {
+    const root = fixture("repo-clean")
+    let seen: Parameters<typeof runAuditWorkflow>[0] | undefined
+    const result = await runMergeGate({
+      root,
+      changed: [DEFECT_FILE],
+      runWorkflow: ((input: Parameters<typeof runAuditWorkflow>[0]) => {
+        seen = input
+        return runAuditWorkflow(input)
+      }) as typeof runAuditWorkflow,
+    })
+
+    // A rule that declares `warning` must not stop a merge, or the severity is
+    // decorative and a real-but-minor finding gets "fixed" into the baseline.
+    expect(seen?.blockingSeverity).toBe("error")
+    expect(result.ok).toBe(true)
+  })
+
   test("an audit-scope change still runs the workflow", async () => {
     const root = fixture("repo-clean")
     let calls = 0

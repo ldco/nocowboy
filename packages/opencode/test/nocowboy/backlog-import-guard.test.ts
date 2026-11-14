@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from "bun:test"
 import {
   BACKLOG_APPROVAL_TTL_MS,
   consumeBacklogImportApproval,
-  interactiveImportRefusal,
+  cliImportRefusal,
   issueBacklogImportApproval,
   resetBacklogImportApprovals,
 } from "@/nocowboy/roadmap/backlog-import-guard"
@@ -57,14 +57,12 @@ describe("backlog import approval", () => {
   })
 })
 
-describe("CLI import requires an interactive terminal", () => {
-  it("names the refusal for a non-interactive caller", () => {
-    const refusal = interactiveImportRefusal(false)
-    expect(refusal).toContain("not an interactive terminal")
-    expect(refusal).toContain("human inbox")
-  })
-
-  it("lets a person at a terminal through to the confirmation", () => {
-    expect(interactiveImportRefusal(true)).toBeUndefined()
+describe("CLI import is closed", () => {
+  it("refuses every caller and points at the TUI control", () => {
+    // A TTY check was bypassable with `script -qec '<cmd>' /dev/null`: the pty
+    // answers the confirmation. The CLI now refuses unconditionally.
+    const refusal = cliImportRefusal()
+    expect(refusal).toContain("not available from the command line")
+    expect(refusal).toContain("TUI")
   })
 })

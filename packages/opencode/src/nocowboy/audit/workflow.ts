@@ -43,7 +43,7 @@ import {
   type ConfidenceSections,
   type UncheckedZone,
 } from "./confidence"
-import { dedupeFindings, type AuditFinding } from "./finding"
+import { dedupeFindings, type AuditFinding, type FindingSeverity } from "./finding"
 import { buildGraphIndex, incrementalTargets } from "./incremental"
 import { detectProjectLanguages, fileLanguage } from "./languages/detect"
 import { createLanguagePackRegistry, scanSource } from "./languages/registry"
@@ -169,6 +169,13 @@ interface AuditWorkflowOptions {
    * flag closes; plain `audit diff` keeps the informational behaviour.
    */
   failOnUncoveredChanged?: boolean
+  /**
+   * Lowest severity that blocks. Defaults to `info` (every new confirmed
+   * finding blocks). The merge gate passes `error`: a rule that declares
+   * `warning` must not stop a merge, or the severity field is decorative and a
+   * true-but-minor finding is "fixed" by accepting it into the baseline.
+   */
+  blockingSeverity?: FindingSeverity
   /**
    * Run the code-quality domain pass (structure, reliability, types, tests,
    * documentation, cleanliness, per-language). Off by default so a merge gate
@@ -960,6 +967,7 @@ export async function runAuditWorkflow(options: AuditWorkflowOptions): Promise<A
   const targetScope = options.mode === "diff" ? new Set(computed.targets) : undefined
   const ratchet = evaluateRatchet(contained, baseline, {
     incomplete,
+    ...(options.blockingSeverity ? { minSeverity: options.blockingSeverity } : {}),
     ...(targetScope ? { inScope: (path: string) => targetScope.has(normalizePath(path)) } : {}),
     ...(precisionReport ? { blocks: createRatchetGate(precisionReport) } : {}),
   })

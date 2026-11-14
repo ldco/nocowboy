@@ -10,8 +10,8 @@
  *    `workspace.import-backlog` RPC refuses without it — so a bare
  *    `session.command` from an agent or an SDK cannot import, and a model has no
  *    endpoint to mint one.
- * 2. The CLI refuses unless stdin is an interactive terminal, because an agent
- *    tool call never has one. There is no bypass flag.
+ * 2. The CLI refuses unconditionally: a pty wrapper defeats a TTY check, so the
+ *    command stays only to explain where the control lives.
  *
  * Why this exists: on 2026-11-13 a stray mouse-up on the import glyph imported
  * 84 tickets (an entire release) with no dialog, no confirmation and no human
@@ -50,14 +50,18 @@ export function resetBacklogImportApprovals(): void {
 }
 
 /**
- * Why a non-interactive caller may not run `nocowboy roadmap import`, or
- * `undefined` when the caller is a human terminal.
+ * Why the CLI cannot import at all.
+ *
+ * A terminal check was not enough: `script -qec '<cmd>' /dev/null` allocates a
+ * pty, so `process.stdin.isTTY` is true and a piped "y" answers the prompt. An
+ * agent with a shell imported 47 tickets that way (2026-11-14). The CLI path is
+ * therefore closed: the TUI control is the only entry point, and it mints the
+ * one-shot approval the RPC requires.
  */
-export function interactiveImportRefusal(isTTY: boolean): string | undefined {
-  if (isTTY) return undefined
+export function cliImportRefusal(): string {
   return [
-    "Backlog import refused: stdin is not an interactive terminal.",
-    "docs/backlog/ is a human inbox — run `nocowboy roadmap import` yourself, or press the import control in the TUI.",
+    "Backlog import is not available from the command line.",
+    "docs/backlog/ is a human inbox: press the import control in the TUI and choose the unit to move.",
   ].join("\n")
 }
 

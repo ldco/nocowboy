@@ -121,11 +121,17 @@ export function compileVerify(
   feature: unknown,
   workspaceDirs: readonly string[] = DEFAULT_WORKSPACE_DIRS,
 ): { ok: true; commands: CompiledVerify[] } | { ok: false; error: string } {
-  if (!feature || typeof feature !== "object") {
-    return { ok: false, error: "the feature has no verify directives" }
+  const fallback = (value: unknown, problem: string) => {
+    const id = value && typeof value === "object" ? (value as { id?: unknown }).id : undefined
+    const name = typeof id === "string" && id ? `"${id}"` : "this feature"
+    return {
+      ok: false as const,
+      error: `${name} ${problem}; add at least the project build+test to its "verify" in docs/roadmap.json before finishing.`,
+    }
   }
+  if (!feature || typeof feature !== "object") return fallback(feature, "has no verify directives")
   const verify = (feature as { verify?: unknown }).verify
-  if (!Array.isArray(verify)) return { ok: false, error: "the feature has no verify directives (verify is not an array)" }
+  if (!Array.isArray(verify)) return fallback(feature, "has no verify directives (verify is not an array)")
   const commands: CompiledVerify[] = []
   for (const [index, directive] of verify.entries()) {
     const at = `verify[${index}]`

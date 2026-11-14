@@ -76,6 +76,8 @@ const FEATURE = {
   id: "item-1",
   title: "Linked item",
   status: "in_progress",
+  // A runnable directive: start warns (not blocks) when an item has none.
+  verify: ["bun test x"],
   acceptance_criteria: [{ check: "the link works", verify: "bun test x", critical: true }],
 }
 
@@ -120,6 +122,15 @@ describe("auto-link on roadmap worktree start", () => {
     expect(second.created).toBe(false)
     expect(second.task?.slug).toBe(first.task?.slug)
     expect(linkedRows(root, "item-1")).toHaveLength(1)
+  })
+
+  test("start warns when the item has no runnable verify directive", async () => {
+    const root = tmpRepo([{ ...FEATURE, verify: undefined }])
+    const result = await start({ root, id: "item-1" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // Not a refusal — finish will refuse, so the worker must author the proof.
+    expect((result.warnings ?? []).join("\n")).toContain("has no runnable verify directive")
   })
 
   test("a project without .nutausik is not forced into a task", async () => {

@@ -5,9 +5,8 @@ import { join, dirname } from "path"
 import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync, copyFileSync } from "fs"
 import { execSync, spawnSync } from "child_process"
 import { runShellCommand } from "@/nocowboy/roadmap/shell"
-import { createInterface } from "node:readline/promises"
 import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
-import { interactiveImportRefusal } from "@/nocowboy/roadmap/backlog-import-guard"
+import { cliImportRefusal } from "@/nocowboy/roadmap/backlog-import-guard"
 import {
   archiveTerminalFeatures,
   batchEvidencePassed,
@@ -610,20 +609,6 @@ async function repairInflight(options: { apply: boolean }): Promise<number> {
 
 // ── Command registrations ──────────────────────────────────────────────────
 
-/**
- * Ask the person at the terminal before moving files out of the human inbox.
- * Returns false on anything that is not an explicit yes — including EOF.
- */
-async function confirmBacklogImport(): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stderr })
-  try {
-    const answer = await rl.question("Import docs/backlog/ into docs/roadmap.json? [y/N] ")
-    return /^(y|yes)$/i.test(answer.trim())
-  } finally {
-    rl.close()
-  }
-}
-
 export const RoadmapCommand = cmd({
   command: "roadmap",
   describe: "manage project roadmap (docs/roadmap.json)",
@@ -659,36 +644,13 @@ export const RoadmapCommand = cmd({
       .command({
         command: "import",
         describe: "add new items from docs/backlog/ to docs/roadmap.json and move them to backlog/working/",
-        handler: async () => {
-          // The backlog is a human inbox. An agent tool call has no terminal, so
-          // it is refused before a single file is read; a person gets an explicit
-          // confirmation. There is no bypass flag on purpose.
-          const refusal = interactiveImportRefusal(process.stdin.isTTY === true)
-          if (refusal) {
-            process.stderr.write(refusal + EOL)
-            process.exit(1)
-          }
-          // The import mutates the trunk. While a roadmap run owns it, a second
-          // process must not append to the same roadmap.
-          try {
-            WorkspaceLease.assertCommandAllowed(PROJECT_ROOT, "roadmap import")
-          } catch (error) {
-            process.stderr.write(`${error instanceof Error ? error.message : String(error)}${EOL}`)
-            process.exit(1)
-          }
-          if (!(await confirmBacklogImport())) {
-            process.stderr.write(`Cancelled — nothing was imported.${EOL}`)
-            process.exit(1)
-          }
-          const result = importBacklog(PROJECT_ROOT)
-          process.stdout.write(formatImportResult(result) + EOL)
-          if (!result.ok) process.exit(1)
-          if (result.added > 0) {
-            generateDocs()
-            const commit = commitBacklogImport(PROJECT_ROOT, result.movedSources)
-            if (commit.error) process.stderr.write(`⚠️  ${commit.error}${EOL}`)
-          }
-          process.exit(0)
+        handler: () => {
+          // The CLI path is closed, not gated: a pty wrapper defeats a TTY
+          // check (`script -qec …`), so a scripted caller could answer the
+          // confirmation. The TUI control is the only entry point, and it mints
+          // the one-shot approval the RPC requires.
+          process.stderr.write(cliImportRefusal() + EOL)
+          process.exit(1)
         },
       })
       .command({

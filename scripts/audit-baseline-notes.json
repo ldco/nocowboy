@@ -1703,12 +1703,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_2013e16cab8b4229b6e705fb716f9376": {
-      "owner": "ldco",
-      "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
-      "expires": "2026-12-14",
-      "introduced": "2026-11-14"
-    },
     "af_2015add1cc4bc03012301d83af4496b7": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -4955,12 +4949,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_6046e1ccf8d66b9f282db0620a97c359": {
-      "owner": "ldco",
-      "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
-      "expires": "2026-12-14",
-      "introduced": "2026-11-14"
-    },
     "af_605963d06f8ad0f0a874e965f50f0b0b": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5291,12 +5279,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_6704b06918b0b04227d4b04669abfde4": {
-      "owner": "ldco",
-      "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
-      "expires": "2026-12-14",
-      "introduced": "2026-11-14"
-    },
     "af_672649f6249883cc152ab32c5a4de6c7": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5536,12 +5518,6 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_6c64ca30f0554057168da480b7b4db36": {
-      "owner": "ldco",
-      "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
-      "expires": "2026-12-14",
-      "introduced": "2026-11-14"
     },
     "af_6c69970c9b9d4e9c12e5955d5e06f4f7": {
       "owner": "nocowboy-core",
@@ -11513,12 +11489,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_ea04ecb24f53d2fed3a9b026fcca592f": {
-      "owner": "ldco",
-      "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
-      "expires": "2026-12-14",
-      "introduced": "2026-11-14"
-    },
     "af_ea24e0133ba3dc06e64982d7db3140fb": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -12256,12 +12226,6 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_f9ef75dfe589efa724999e1aff01e26b": {
-      "owner": "ldco",
-      "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
-      "expires": "2026-12-14",
-      "introduced": "2026-11-14"
     },
     "af_fa4dd2b6212a1e52ba8bcc831084f2b9": {
       "owner": "nocowboy-core",
@@ -16792,6 +16756,48 @@
         "af_cc6f05d6986e06b17c3260ca271e029a",
         "af_da8b26593905d6e4eb93786b8e32bb00",
         "af_f92a68af9b90e1b13f164c838bc757e4"
+      ]
+    },
+    {
+      "at": "2026-11-14T10:19:21.639Z",
+      "kind": "workflow",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_0f745a09eb24a8a3584ff1c13afebd49",
+        "af_13189f19d014b250594a3ed26d85274e",
+        "af_1aebdfcb6fdcf79121af2780d20cbb8a",
+        "af_2013e16cab8b4229b6e705fb716f9376",
+        "af_2ec528298d6267899730769b8e634daf",
+        "af_338f9abd3c6a6a6a290f9d1b48553bcd",
+        "af_36ca080343ff5c968144c305f68bdfab",
+        "af_3b703230060002d303d56660dc3a47c2",
+        "af_46c60ee59aac611800a2c101d65fbf7c",
+        "af_5d533be5a4e80b619369afe03d0ad114",
+        "af_5ff178d8ec79dcb97f966b072156ace8",
+        "af_6046e1ccf8d66b9f282db0620a97c359",
+        "af_61e3a18962c67ba1790f1dd525d2eb93",
+        "af_6704b06918b0b04227d4b04669abfde4",
+        "af_6c64ca30f0554057168da480b7b4db36",
+        "af_6ca3a258ebc9df71d828ff085b261206",
+        "af_782474e044dfb82ebd58b29393bd40a9",
+        "af_88a7d8559f6355836ab20884f852dc44",
+        "af_895e8cededdc00e4bedda2ec6690f0ac",
+        "af_8f75d2a86e7adbe221dae70aa117f21f",
+        "af_96d2e1beca265cf14c2e733aed98ed89",
+        "af_9dd7e672584f560650e2dafda37e72b3",
+        "af_9f7f0769a81c9891fcb3fb2d4708a55b",
+        "af_a0efcc6d5a25fe8c7d24cbc62c34d8f7",
+        "af_abfb76d4b14f400fc692f972ac265493",
+        "af_b71aeb03dd05e54e9ba0a4c4f32c36df",
+        "af_be688dc9f63ff1fae4e616c986caee31",
+        "af_c2cb05f359cf9f4ef2247fa742265a44",
+        "af_cc6f05d6986e06b17c3260ca271e029a",
+        "af_da8b26593905d6e4eb93786b8e32bb00",
+        "af_ea04ecb24f53d2fed3a9b026fcca592f",
+        "af_f92a68af9b90e1b13f164c838bc757e4",
+        "af_f9ef75dfe589efa724999e1aff01e26b"
       ]
     }
   ]

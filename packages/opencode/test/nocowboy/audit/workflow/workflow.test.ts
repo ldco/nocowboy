@@ -148,6 +148,31 @@ describe("ratchet", () => {
     expect(text).toContain("top rules:")
   })
 
+  test("minSeverity: error keeps a new warning visible without blocking", () => {
+    const warning = createFinding({
+      language: "any",
+      ruleId: "x/warn",
+      ruleVersion: "1.0.0",
+      severity: "warning",
+      confidence: "confirmed",
+      detector: "deterministic",
+      path: "a.py",
+      line: 1,
+      symbol: "warn",
+      evidence: ["evidence"],
+      repro: "repro",
+      message: "a warning",
+    })
+
+    // Default: every new confirmed finding blocks.
+    expect(evaluateRatchet([warning], { version: 1, findings: [] }).blockers).toHaveLength(1)
+
+    // The merge gate blocks on errors; the warning stays visible.
+    const errorsOnly = evaluateRatchet([warning], { version: 1, findings: [] }, { minSeverity: "error" })
+    expect(errorsOnly.blockers).toEqual([])
+    expect(errorsOnly.belowThreshold.map((finding) => finding.id)).toEqual([warning.id])
+  })
+
   test("rejects a baseline with duplicate ids instead of hiding a defect", () => {
     const entry = { id: "af_00000000000000000000000000000000", ruleId: "r", path: "a.py" }
     expect(() => evaluateRatchet([], { version: 1, findings: [entry, { ...entry }] })).toThrow(/duplicate/)

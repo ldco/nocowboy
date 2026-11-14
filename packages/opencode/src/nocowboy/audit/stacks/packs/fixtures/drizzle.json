@@ -37,8 +37,8 @@
     },
     "tx-global-db": {
       "path": "src/users.ts",
-      "bad": "await db.transaction(async (tx) => {\n  await db.insert(users).values({ name })\n})\n",
-      "good": "await db.transaction(async (tx) => {\n  await tx.insert(users).values({ name })\n})\n"
+      "bad": "import { db } from \"./db\"\nawait db.transaction(async (tx) => {\n  await db.insert(users).values({ name })\n})\n",
+      "good": "import { db } from \"./db\"\nawait db.transaction(async (tx) => {\n  await tx.insert(users).values({ name })\n})\n"
     },
     "fk-missing-references": {
       "path": "src/schema.ts",
@@ -54,6 +54,23 @@
           {
             "path": "src/users.ts",
             "source": "db.delete(users).where(eq(users.id, id)).run()\nawait db.execute(sql.raw(\"SELECT 1\"))\nawait db.select({ id: users.id }).from(users).where(inArray(users.id, ids))\n"
+          }
+        ]
+      },
+      {
+        "id": "drizzle-no-false-positives",
+        "files": [
+          {
+            "path": "src/updates.ts",
+            "source": "db.update(users)\n  .set({\n    name: \"a long display name that pushes the where clause past any small window\",\n    bio: \"a longer biography that keeps the setter object wide enough to matter\",\n  })\n  .where(eq(users.id, id))\n  .run()\n"
+          },
+          {
+            "path": "src/todos.ts",
+            "source": "import { Database } from \"./db\"\nDatabase.transaction((db) => {\n  db.delete(TodoTable).where(eq(TodoTable.session_id, id)).run()\n})\n"
+          },
+          {
+            "path": "src/retention.ts",
+            "source": "export function prune(db: Db, cutoff: number) {\n  return db.transaction((limit: number) => {\n    return db.query(\"DELETE FROM part WHERE time_created < ?\").run(limit)\n  })\n}\n"
           }
         ]
       }
@@ -169,7 +186,7 @@
         "files": [
           {
             "path": "src/users.ts",
-            "source": "await db.transaction(async (tx) => {\n  await db.insert(users).values({ name })\n})\n"
+            "source": "import { db } from \"./db\"\nawait db.transaction(async (tx) => {\n  await db.insert(users).values({ name })\n})\n"
           }
         ],
         "expected": [

@@ -32,11 +32,38 @@ function isProductionPath(path: string): boolean {
   return !/(?:^|\/)(?:test|tests|__tests__|fixtures)\//.test(path)
 }
 
+/**
+ * The builder chain that follows a call, up to the end of the statement.
+ *
+ * A fixed character window is not enough: this codebase writes without
+ * semicolons and `.set({ …eight lines… }).where(...)` pushed `.where` past a
+ * 200-character window, so a correctly scoped update was reported as an
+ * unscoped one (2026-11-14). Walk `.name(...)` calls with balanced parentheses
+ * and stop at the first token that is not a continuation.
+ */
+function chainAfter(source: string, close: number): string {
+  let index = close + 1
+  let chain = ""
+  while (index < source.length) {
+    const whitespace = /^\s*/.exec(source.slice(index))?.[0] ?? ""
+    index += whitespace.length
+    if (source[index] === ";") break
+    if (source[index] !== ".") break
+    const call = /^\.[A-Za-z_$][\w$]*\s*\(/.exec(source.slice(index))
+    if (!call) break
+    const open = index + call[0].length - 1
+    const end = matchingClose(source, open)
+    if (end < 0) break
+    chain += source.slice(index, end + 1)
+    index = end + 1
+  }
+  return chain
+}
+
 function deleteWithoutWhere(source: string): StackRuleMatch[] {
   const out: StackRuleMatch[] = []
   for (const call of patternCalls(source, DELETE)) {
-    const tail = source.slice(call.close + 1, call.close + 200)
-    if (WHERE_AFTER.test(tail)) continue
+    if (/\.where\s*\(/.test(chainAfter(source, call.close))) continue
     out.push({ line: call.line, evidence: lineText(source, call.start) })
   }
   return out
@@ -63,10 +90,7 @@ const FK_COLUMN = /[A-Za-z_$][\w$]*\s*:\s*(?:uuid|integer|bigint|text|serial)\s*
 function updateWithoutWhere(source: string): StackRuleMatch[] {
   const out: StackRuleMatch[] = []
   for (const call of patternCalls(source, UPDATE)) {
-    const tail = source.slice(call.close + 1, call.close + 200)
-    const stop = tail.indexOf(";")
-    const chain = stop === -1 ? tail : tail.slice(0, stop)
-    if (/\.where\s*\(/.test(chain)) continue
+    if (/\.where\s*\(/.test(chainAfter(source, call.close))) continue
     out.push({ line: call.line, evidence: lineText(source, call.start) })
   }
   return out
@@ -94,9 +118,27 @@ function findManyThenIndex(source: string): StackRuleMatch[] {
   return out
 }
 
+/**
+ * A module-scope `db` binding. Without it, `db.` inside a transaction is a local
+ * handle: `Database.transaction((db) => { db.delete(…) })` passes the
+ * transaction as its own parameter, and `prune(db: Db)` receives the client as
+ * an argument. Both were reported as "global db" (2026-11-14).
+ */
+const MODULE_DB =
+  /^(?:import\s+[^"'\n]*\bdb\b[^"'\n]*\bfrom\b|import\s+\*\s+as\s+db\b|(?:const|let|var)\s+db\b)/m
+
 function transactionUsesGlobalDb(source: string): StackRuleMatch[] {
+  if (!MODULE_DB.test(source)) return []
   const out: StackRuleMatch[] = []
   for (const block of blockBodies(source, TRANSACTION)) {
+    const header = source.slice(block.start, block.open)
+    const list = /\(([^)]*)\)/.exec(header)?.[1] ?? /([A-Za-z_$][\w$]*)\s*=>/.exec(header)?.[1] ?? ""
+    const params = list
+      .split(",")
+      .map((part) => part.trim().split(/[:=\s]/)[0] ?? "")
+      .filter(Boolean)
+    // The callback's own `db` parameter IS the transaction handle.
+    if (params.includes("db")) continue
     const match = /\bdb\s*\./.exec(block.body)
     if (!match) continue
     const index = block.open + 1 + match.index

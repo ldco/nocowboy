@@ -257,6 +257,9 @@ export async function runMergeGate(options: MergeGateOptions): Promise<MergeGate
     mode,
     ...(mode === "diff" ? { changed } : {}),
     ...(options.language ? { language: options.language } : {}),
+    // A merge blocks on errors; a warning is reported (belowThreshold) and
+    // never forces a baseline acceptance of a real defect.
+    blockingSeverity: "error",
     ...(options.baselinePath ? { baselinePath: options.baselinePath } : {}),
     cachePath:
       options.cachePath === undefined ? join(root, AUDIT_WORKFLOW_CACHE_PATH) : options.cachePath,

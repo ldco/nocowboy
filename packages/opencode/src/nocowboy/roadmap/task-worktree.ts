@@ -93,7 +93,7 @@ import {
   type VerifyCommandResult,
   type VerifySection,
 } from "./merge-artifact"
-import { compileVerify } from "./verify"
+import { compileVerify, hasRunnableVerify } from "./verify"
 import {
   decideProfile,
   isHighRisk,
@@ -955,6 +955,16 @@ async function startInternal(input: StartInput & WorktreeRunOptions): Promise<St
     return { ok: false, error: `sandbox policy refused "${id}": ${sandbox.error}`, logPath: ctx.log.path }
   }
   warnings.push(...sandbox.warnings)
+  // An item without a runnable verify directive cannot merge: `finish` refuses
+  // it. Say so at start, so the worker authors the proof while implementing
+  // instead of meeting the refusal at merge time.
+  const roadmapFeature = readRoadmapMerged(root).data?.features?.find((entry) => entry.id === id)
+  if (roadmapFeature && !hasRunnableVerify(roadmapFeature)) {
+    warnings.push(
+      `"${id}" has no runnable verify directive: finish will refuse the merge. ` +
+        `Add at least the project build+test to its "verify" in docs/roadmap.json before finishing.`,
+    )
+  }
   const recordedProfile = writeSandboxRecord(root, sandbox.record)
   if (!recordedProfile.ok) {
     if (sandbox.record.risk === "high") {
