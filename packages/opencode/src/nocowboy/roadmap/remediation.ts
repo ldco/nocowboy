@@ -23,7 +23,21 @@ export type FailureKind =
   | "build-failure"
   | "grep-mismatch"
   | "missing-module"
+  /** The cause is a human decision or a human-held resource, not code. */
+  | "human"
   | "unknown"
+
+/**
+ * Who can move this failure: the harness or a person.
+ *
+ * `machine` is any failure a worker can fix and a verify directive can prove.
+ * `human` is a cause the harness cannot obtain on its own: a credential, a
+ * release, a destructive operation, an external access grant, a product call.
+ * Running the machine ladder for a human cause spends three attempts on work
+ * that cannot succeed and then reports "failed 3 times" instead of "this
+ * needs you" (2026-11-14).
+ */
+export type BlockKind = "machine" | "human"
 
 export interface FailedDirective {
   type: "file" | "grep" | "cmd" | "unknown"
@@ -38,6 +52,8 @@ export interface FailedDirective {
 }
 
 export interface RemediationPlan {
+  /** Who can move the failure; see `classifyBlockKind`. */
+  kind: BlockKind
   reason: string
   /** One human-readable sentence naming the evidence behind the route. */
   why: string
@@ -51,6 +67,8 @@ export interface RemediationPlan {
 export interface RemediationRecord extends RemediationPlan {
   at: string
   attempts: number
+  /** The ladder this attempt actually ran (differs per attempt; see `remediationStrategy`). */
+  strategy?: RemediationAgent[]
 }
 
 const MAX_ATTEMPTS = 3
@@ -103,6 +121,53 @@ export function classifyFailure(item: Pick<FailedDirective, "type" | "target" | 
 }
 
 /**
+ * Causes the harness cannot obtain by acting. The list is deliberately short
+ * and explicit: a false match costs a pause, a missed match costs three wasted
+ * attempts and a misleading "blocked" (ADR-024).
+ */
+const HUMAN_CAUSES: readonly RegExp[] = [
+  /\bcredential|\bsecret\b|api[ _-]?key|access[ _-]?token|password|passphrase/i,
+  /\brelease\b|\bpublish\b|\bdeploy\b|registry|npm publish|docker push/i,
+  /\bdelete\b|\bdrop\b|destroy|purge|force[- ]push|rm -rf|truncate table/i,
+  /access denied|permission denied|\b403\b|forbidden|\blogin\b|2fa|otp/i,
+  /product decision|owner decision|needs approval|awaiting approval|please decide/i,
+]
+
+/**
+ * Classify the cause, not the count. Any human pattern matched against the
+ * reason, a directive target or its evidence wins over machine evidence.
+ * With no evidence at all (an interrupted audit, no verdict) the kind is
+ * `machine`: the attempt guard is already keyed by HEAD, and escalating a
+ * timeout would be noise.
+ */
+export function classifyBlockKind(input: { failed: FailedDirective[]; reason?: string }): BlockKind {
+  const texts = [
+    input.reason ?? "",
+    ...input.failed.flatMap((item) => [item.target, item.detail ?? "", item.output ?? ""]),
+  ]
+  const matched = texts.some((text) => text.length > 0 && HUMAN_CAUSES.some((cause) => cause.test(text)))
+  return matched ? "human" : "machine"
+}
+
+/**
+ * The ladder for one attempt. A human cause has no ladder (the run cannot act);
+ * the second attempt diagnoses before it edits, and the third only re-verifies,
+ * so three attempts are three strategies rather than one repeated three times.
+ */
+export function remediationStrategy(
+  plan: Pick<RemediationPlan, "kind" | "agents">,
+  attempt: number,
+): RemediationAgent[] {
+  if (plan.kind === "human") return []
+  if (attempt <= 1) return [...plan.agents]
+  if (attempt === 2) {
+    const ladder = ["architect" as const, ...plan.agents]
+    return ladder.filter((agent, index) => ladder.indexOf(agent) === index)
+  }
+  return []
+}
+
+/**
  * Decide who repairs this failure. Routing is driven by the classified kinds;
  * any ambiguity fails open to the full ladder. The reviewer is always last.
  */
@@ -149,11 +214,14 @@ export function planRemediation(input: {
         })
         .join("; ")
 
+  const kind = classifyBlockKind({ failed, ...(input.reason ? { reason: input.reason } : {}) })
   return {
+    kind,
     reason: (input.reason ?? "completion-audit failed").trim().slice(0, 500),
     why,
     failed: failed.slice(0, 12),
-    agents,
+    // A human cause gets no machine ladder: the escalation is the action.
+    agents: kind === "human" ? [] : agents,
     epic,
   }
 }
@@ -203,22 +271,34 @@ export function parseFailureBlocks(output: string): Map<string, FailedDirective[
 }
 
 export function remediationRecord(plan: RemediationPlan, previousAttempts = 0, at = new Date().toISOString()): RemediationRecord {
-  return { ...plan, at, attempts: previousAttempts + 1 }
+  const attempts = previousAttempts + 1
+  return { ...plan, at, attempts, strategy: remediationStrategy(plan, attempts) }
 }
 
 export function remediationExhausted(record: Pick<RemediationRecord, "attempts">): boolean {
   return record.attempts >= MAX_ATTEMPTS
 }
 
-/** One line per agent, so the continuation can repeat the sequence verbatim. */
-export function remediationSteps(plan: Pick<RemediationRecord, "agents" | "failed" | "reason">): string[] {
+/**
+ * One line per step, for the attempt that is about to run. The strategy differs
+ * per attempt, so a continuation cannot replay the previous ladder verbatim.
+ */
+export function remediationSteps(plan: Pick<RemediationRecord, "kind" | "agents" | "failed" | "reason">, attempt = 1): string[] {
   const evidence =
     plan.failed.length > 0
       ? plan.failed.map((item) => `${item.type} ${item.target}${item.kind ? ` [${item.kind}]` : ""}`).join("; ")
       : plan.reason
   const steps: string[] = []
   let n = 1
-  for (const agent of plan.agents) {
+  if (plan.kind === "human") {
+    steps.push(`1. human — this failure needs a decision or a resource the harness does not hold; it is escalated, not retried. Evidence: ${evidence}`)
+    return steps
+  }
+  if (attempt >= 3) {
+    steps.push(`1. re-verify — re-run the exact failing directive on the audited HEAD; a pass means a flaky gate and the item returns to the audit, a fail means the escalation stands. Evidence: ${evidence}`)
+    return steps
+  }
+  for (const agent of remediationStrategy(plan, attempt)) {
     if (agent === "architect") {
       steps.push(`${n++}. architect — diagnose the design/contract failure and write the decision in docs/adr (worktree), citing the evidence: ${evidence}`)
     } else if (agent === "planner") {
@@ -230,6 +310,64 @@ export function remediationSteps(plan: Pick<RemediationRecord, "agents" | "faile
     }
   }
   return steps
+}
+
+/**
+ * A filed-later escalation marker. `archive.ts` writes it (roadmap data), and
+ * `audit.ts` files it (`nutausik_escalate`) and stamps `escalated_at`, so the
+ * two halves stay separate: a data write never performs a tool call, and an
+ * audit wave never re-files the same state.
+ */
+export type EscalationSeverity = "P0" | "P1"
+
+export interface EscalationPending {
+  kind: BlockKind
+  severity: EscalationSeverity
+  at: string
+  attempts?: number
+}
+
+export function escalationPendingOf(feature: unknown): EscalationPending | undefined {
+  const record = remediationOf(feature) as (RemediationRecord & { escalation_pending?: unknown }) | undefined
+  const value = record?.escalation_pending
+  if (!value || typeof value !== "object") return undefined
+  const pending = value as Partial<EscalationPending>
+  if (pending.kind !== "machine" && pending.kind !== "human") return undefined
+  if (pending.severity !== "P0" && pending.severity !== "P1") return undefined
+  if (typeof pending.at !== "string") return undefined
+  return {
+    kind: pending.kind,
+    severity: pending.severity,
+    at: pending.at,
+    ...(typeof pending.attempts === "number" ? { attempts: pending.attempts } : {}),
+  }
+}
+
+export function escalatedAtOf(feature: unknown): string | undefined {
+  const record = remediationOf(feature) as (RemediationRecord & { escalated_at?: unknown }) | undefined
+  return typeof record?.escalated_at === "string" ? record.escalated_at : undefined
+}
+
+/** Mark the state for a later escalation, unless one is already recorded. */
+export function markEscalationPending(feature: unknown, pending: EscalationPending): boolean {
+  if (!feature || typeof feature !== "object") return false
+  if (escalatedAtOf(feature) || escalationPendingOf(feature)) return false
+  const record = remediationOf(feature)
+  if (!record) return false
+  ;(record as RemediationRecord & { escalation_pending?: EscalationPending }).escalation_pending = pending
+  setRemediation(feature, record)
+  return true
+}
+
+/** Record that the escalation was filed, so the next wave does not repeat it. */
+export function markEscalated(feature: unknown, at: string, id?: string): void {
+  const record = remediationOf(feature)
+  if (!record) return
+  const next = record as RemediationRecord & { escalation_pending?: EscalationPending; escalated_at?: string; escalation_id?: string }
+  next.escalated_at = at
+  if (id) next.escalation_id = id
+  delete next.escalation_pending
+  setRemediation(feature, next)
 }
 
 /** Read a repair plan without `as any` at every call site. */

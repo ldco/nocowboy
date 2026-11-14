@@ -27,6 +27,7 @@ import {
 import {
   archiveTerminalFeatures,
   attachRemediation,
+  markEscalatedInRoadmap,
   batchEvidenceGate,
   normalizeUnreviewedDone,
   readRoadmapMerged,
@@ -35,7 +36,7 @@ import {
   type ReviewAudit,
   type RoadmapFeature,
 } from "@/nocowboy/roadmap/archive"
-import { parseFailureBlocks, planRemediation, type FailedDirective } from "@/nocowboy/roadmap/remediation"
+import { escalationPendingOf, parseFailureBlocks, planRemediation, remediationOf, type FailedDirective } from "@/nocowboy/roadmap/remediation"
 import { compileVerify, hasRunnableVerify } from "@/nocowboy/roadmap/verify"
 import {
   computeAuditScope,
@@ -1264,6 +1265,12 @@ export interface AuditInput {
   root: string
   command?: string
   /**
+   * The session that owns this audit, when one exists. Escalations filed for a
+   * human-blocked item are attributed to it; without a session they are filed
+   * project-scoped (the tool accepts both).
+   */
+  sessionID?: string
+  /**
    * Pre-flight ("active") vs completion ("all"). See `resolveAuditCommand`.
    * Defaults to "all": a manual/forced audit is a full regression sweep.
    */
@@ -1703,6 +1710,7 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     if (!attached.ok) warnings.push(`could not attach the repair plan: ${attached.error ?? "unknown error"}`)
     else if (attached.updated.length > 0) warnings.push(`repair plan attached to: ${attached.updated.join(", ")}`)
     warnings.push(...attached.warnings)
+    await escalateRemediationPending(input.root, input.sessionID)
   }
 
   // Reviewer quality: completion-audit is the escaped-defect source. A merged item the
@@ -2175,6 +2183,7 @@ async function runCompletionWave(args: {
     if (!attached.ok) warnings.push(`could not attach the repair plan: ${attached.error ?? "unknown error"}`)
     else if (attached.updated.length > 0) warnings.push(`repair plan attached to: ${attached.updated.join(", ")}`)
     warnings.push(...attached.warnings)
+    await escalateRemediationPending(input.root, input.sessionID)
   }
 
   const after = readRoadmapFile(input.root)
@@ -2342,6 +2351,7 @@ async function runScoped(args: {
     if (!attached.ok) warnings.push(`could not attach the repair plan: ${attached.error ?? "unknown error"}`)
     else if (attached.updated.length > 0) warnings.push(`repair plan attached to: ${attached.updated.join(", ")}`)
     warnings.push(...attached.warnings)
+    await escalateRemediationPending(input.root, input.sessionID)
   }
 
   if (mergedInScope.length > 0 || settled.returned.length > 0 || reopen.reopened.length > 0 || settled.promoted.length > 0) {
@@ -2578,6 +2588,73 @@ export function escalateStuckAudit(root: string, sessionID: string, state: Audit
 }
 
 /**
+ * File the escalation every remediation marker asks for, once.
+ *
+ * `archive.ts` writes the marker (`remediation.escalation_pending`) when an item
+ * blocks: a human cause on the first attach, machine work after the third
+ * strategy. This is the side effect half — it names the trail and stamps
+ * `escalated_at` so the next wave stays silent (ADR-024).
+ */
+export async function escalateRemediationPending(
+  root: string,
+  sessionID?: string,
+  /** Test seam: the escalation transport. Defaults to the NUTAUSIK tool. */
+  file: typeof callTool = callTool,
+): Promise<void> {
+  const merged = readRoadmapMerged(root)
+  const pending = (merged.data?.features ?? []).flatMap((feature) => {
+    const id = typeof feature?.id === "string" ? feature.id : ""
+    const marker = id ? escalationPendingOf(feature) : undefined
+    return id && marker ? [{ id, marker, record: remediationOf(feature) }] : []
+  })
+  if (pending.length === 0) return
+  const stamped: Array<{ id: string; at: string; escalationId?: string }> = []
+  for (const { id, marker, record } of pending) {
+    const trail = [
+      marker.kind === "human"
+        ? `Roadmap item \`${id}\` stopped on a human cause; the harness will not retry it.`
+        : `Roadmap item \`${id}\` exhausted ${marker.attempts ?? 3} repair strategies.`,
+      `kind: ${marker.kind} · severity: ${marker.severity}`,
+      ...(record ? [`reason: ${record.reason}`] : []),
+      ...(record?.why ? [`why: ${record.why}`] : []),
+      ...(record?.strategy && record.strategy.length > 0 ? [`last strategy: ${record.strategy.join(" -> ")}`] : []),
+      ...(record?.failed ?? []).slice(0, 6).map((item) => `failed: ${item.type} ${item.target}${item.kind ? ` [${item.kind}]` : ""}`),
+      marker.kind === "machine"
+        ? "Cure: fix the cause, or re-arm the item with a new strategy. The same retry will not run again."
+        : "Cure: provide the resource or the decision, then re-arm the item.",
+    ]
+    try {
+      const result = await file(
+        "nutausik_escalate",
+        { severity: marker.severity, agent: "harness", task_id: id, reason: trail.join("\n") },
+        { projectDir: root, ...(sessionID ? { sessionID } : {}) },
+      )
+      if (!result.ok) {
+        log.warn("failed to record remediation escalation", { item: id, code: result.error.code })
+        continue
+      }
+      stamped.push({ id, at: new Date().toISOString(), ...(escalationIdOf(result.text) ? { escalationId: escalationIdOf(result.text) } : {}) })
+    } catch (error) {
+      log.warn("remediation escalation rejected", { item: id, error: String(error) })
+    }
+  }
+  if (stamped.length === 0) return
+  const recorded = markEscalatedInRoadmap(root, stamped)
+  if (!recorded.ok) log.warn("could not stamp escalated_at", { error: recorded.error })
+}
+
+/** The escalation id from the tool's JSON, when it returns one. */
+function escalationIdOf(text: string): string | undefined {
+  try {
+    const parsed = JSON.parse(text) as { id?: unknown; escalation?: { id?: unknown } }
+    const value = parsed.escalation?.id ?? parsed.id
+    return typeof value === "string" && value.length > 0 ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * The harness-facing gate: run completion-audit only when it is due, no stage is in
  * progress, and the last failed attempt was at a different HEAD/done state.
  * The loop calls this; keeping the decision here makes it testable end-to-end.
@@ -2666,7 +2743,12 @@ export async function runIfDue(input: {
   // promotes; the completion sweep runs when nothing is actionable and is the
   // only promotion path.
   const metricsRun = Autopilot.metricsRunId(input.goal)
-  const result = await run({ root: input.root, mode, ...(metricsRun ? { run: metricsRun } : {}) })
+  const result = await run({
+    root: input.root,
+    mode,
+    sessionID: input.sessionID,
+    ...(metricsRun ? { run: metricsRun } : {}),
+  })
   // Another process is auditing this trunk right now. Stay pending without
   // recording an attempt: the running audit owns the verdict, and a second
   // concurrent verifier would corrupt the shared build/DB/Playwright state.

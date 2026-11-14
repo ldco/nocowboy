@@ -197,6 +197,13 @@ export namespace Autopilot {
     /** For each blocked id, the `depends_on` entries that are not done yet. */
     blockedUnmet: Record<string, string[]>
     /**
+     * Blocked ids whose remediation marked an escalation (ADR-024). A human owes
+     * the next move, so the machine frontier must not freeze behind them: the
+     * batch selector keeps starting ready work while every remaining blocker is
+     * escalated, and the run ends `human-blocked` only when nothing else is left.
+     */
+    escalated?: string[]
+    /**
      * Normalized status per feature id, straight from the roadmap rows. The
      * slot pool must release on EVERY terminal status (`merged`, `done`,
      * `blocked`, `abandoned`, `removed`, `cancelled`); deriving status from the
@@ -292,6 +299,8 @@ export namespace Autopilot {
     audited: boolean
     /** A recorded audit verdict that did NOT pass: merged work awaiting rework. */
     auditFailed: boolean
+    /** The remediation marker says this row waits for a human (ADR-024). */
+    escalated: boolean
     note?: string
   }
 
@@ -327,6 +336,12 @@ export namespace Autopilot {
         status: normalizeStatus((f as { status?: unknown }).status),
         deps: depsOf(f),
         audited: (f as { review?: { audit?: { ok?: unknown } } }).review?.audit?.ok === true,
+        escalated: (() => {
+          const record = remediationOf(f) as
+            | ({ escalation_pending?: unknown; escalated_at?: unknown } & Record<string, unknown>)
+            | undefined
+          return record?.escalation_pending !== undefined || typeof record?.escalated_at === "string"
+        })(),
         auditFailed: (() => {
           const audit = (f as { review?: { audit?: unknown } }).review?.audit
           if (!audit || typeof audit !== "object") return false
@@ -369,6 +384,8 @@ export namespace Autopilot {
     const blocked = byStatus("blocked")
     const blockedSet = new Set(blocked)
     const byId = new Map(rows.map((row) => [row.id, row]))
+    // Only blocked rows can be escalated: a merged rework row is still machine work.
+    const escalated = blocked.filter((id) => byId.get(id)?.escalated === true)
     // A failed verdict on a merged row is rework, not a fresh item: the code is
     // already in the trunk and only a claim (≤ width) may touch it again.
     const rework = merged.filter((id) => byId.get(id)?.auditFailed === true)
@@ -420,9 +437,12 @@ export namespace Autopilot {
       return [
         {
           id,
-          agents: record.agents.filter((agent) => ["architect", "planner", "worker", "reviewer"].includes(agent)),
-          reason: record.reason,
-          why: record.why,
+          kind: record.kind === "human" ? "human" : "machine",
+          agents: (Array.isArray(record.agents) ? record.agents : []).filter((agent) =>
+            ["architect", "planner", "worker", "reviewer"].includes(agent),
+          ),
+          reason: typeof record.reason === "string" ? record.reason : "",
+          why: typeof record.why === "string" ? record.why : undefined,
           attempts: record.attempts,
           failed,
         },
@@ -443,6 +463,7 @@ export namespace Autopilot {
       total: rows.length,
       blocked,
       blockedUnmet,
+      ...(escalated.length > 0 ? { escalated } : {}),
       ...(Object.keys(statuses).length > 0 ? { statuses } : {}),
       ...(Object.keys(notes).length > 0 ? { notes } : {}),
       unblock: unblockIDs,
@@ -469,7 +490,17 @@ export namespace Autopilot {
     // Blocked work gates the queue: start only the ready dependencies that
     // unblock it, never unrelated planned work. A blocked item with no
     // unfinished dependency needs a decision, not a worker.
-    if (summary.blocked.length > 0) return firstTouchWindow(summary.unblock, summary, w)
+    if (summary.blocked.length > 0) {
+      const window = firstTouchWindow(summary.unblock, summary, w)
+      if (window.length > 0) return window
+      // ADR-024: when every remaining blocker is escalated, a human owes the
+      // next move and the machine frontier must keep moving — otherwise one
+      // human-blocked item stops the whole roadmap.
+      const escalated = new Set(summary.escalated ?? [])
+      if (!summary.blocked.every((id) => escalated.has(id))) return []
+      const candidates = [...(summary.rework ?? []), ...summary.ready.filter((id) => !(summary.rework ?? []).includes(id))]
+      return candidates.length > 0 ? firstTouchWindow(candidates, summary, w) : []
+    }
     // Rework leads: a failed completion-audit is a regression in the trunk, and
     // it must not wait behind fresh planned items. `ready` follows; an item in
     // both sets appears once.
@@ -724,6 +755,34 @@ export namespace Autopilot {
    */
   export function runShouldEnd(goal: Goal, summary: RoadmapSummary, auditDue: boolean): boolean {
     return goal.roadmap === true && roadmapComplete(summary) && !auditDue
+  }
+
+  /**
+   * Whether the run has no machine work left and only escalated items remain.
+   *
+   * This is the honest end of a self-healing run (ADR-024): the harness did
+   * everything it could, a human owes the next move, and the run must say so
+   * instead of spinning until the turn budget or reporting "done".
+   */
+  export function humanBlockedStop(summary: RoadmapSummary): { stop: boolean; items: string[]; text?: string } {
+    if (!summary.hasFeatures || summary.blocked.length === 0) return { stop: false, items: [] }
+    const escalated = new Set(summary.escalated ?? [])
+    if (!summary.blocked.every((id) => escalated.has(id))) return { stop: false, items: [] }
+    const machineWork = [
+      ...summary.actionable,
+      ...summary.inProgress,
+      ...summary.inReview,
+      ...summary.merged,
+      ...summary.unblock,
+      ...(summary.rework ?? []),
+    ].filter((id) => !summary.blocked.includes(id))
+    if (machineWork.length > 0) return { stop: false, items: [] }
+    const items = [...summary.blocked]
+    return {
+      stop: true,
+      items,
+      text: `Roadmap run paused: ${items.length} item(s) need a human — ${items.join(", ")}. The rest of the roadmap has no machine work left.`,
+    }
   }
 
   /** True when a readable roadmap has no actionable items left. */
@@ -1229,17 +1288,29 @@ export namespace Autopilot {
    * forget" behaviour this exists to kill.
    */
   export function remediationInstruction(
-    remediations: Array<{ id: string; agents: string[]; reason: string; why?: string; attempts: number; failed?: FailedDirective[] }>,
+    remediations: Array<{
+      id: string
+      kind?: string
+      agents: string[]
+      reason: string
+      why?: string
+      attempts: number
+      failed?: FailedDirective[]
+    }>,
   ): string {
     if (remediations.length === 0) return ""
     const lines = ["REMEDIATION REQUIRED — completion-audit failed; fix these before starting any new item:"]
     for (const item of remediations) {
       lines.push(`- ${item.id} (attempt ${item.attempts}/3): ${item.reason}${item.why ? ` — ${item.why}` : ""}`)
-      const steps = remediationSteps({
-        agents: item.agents as RemediationAgent[],
-        failed: item.failed ?? [],
-        reason: item.reason,
-      })
+      const steps = remediationSteps(
+        {
+          kind: item.kind === "human" ? "human" : "machine",
+          agents: item.agents as RemediationAgent[],
+          failed: item.failed ?? [],
+          reason: item.reason,
+        },
+        item.attempts,
+      )
       for (const step of steps) lines.push(`  ${step}`)
     }
     lines.push(
@@ -1260,9 +1331,16 @@ export namespace Autopilot {
    */
   export function blockedInstruction(summary: RoadmapSummary): string {
     if (summary.blocked.length === 0) return ""
+    const escalated = new Set(summary.escalated ?? [])
+    const awaitingHuman = summary.blocked.filter((id) => escalated.has(id))
+    const actionableBlockers = summary.blocked.filter((id) => !escalated.has(id))
     const lines = ["BLOCKED WORK — unresolved critical items, NOT history (never archive or ignore them):"]
     for (const id of summary.blocked) {
       const unmet = summary.blockedUnmet[id] ?? []
+      if (escalated.has(id)) {
+        lines.push(`- ${id}: ESCALATED — waiting for a human; the harness must not retry it the same way`)
+        continue
+      }
       lines.push(
         unmet.length > 0
           ? `- ${id}: unmet dependencies: ${unmet.join(", ")}`
@@ -1272,10 +1350,17 @@ export namespace Autopilot {
     if (summary.unblock.length > 0) {
       lines.push(`Startable dependencies that unblock them: ${summary.unblock.join(", ")}.`)
     }
-    lines.push(
-      "Do NOT start unrelated planned work. Work the startable dependencies first; when they are done, move the blocked item back to `planned` and build it.",
-      "If a blocked item has no unfinished dependency, dispatch architect/planner to produce the missing decision/spec and a runnable verify directive. Only a human decision may leave it blocked.",
-    )
+    if (actionableBlockers.length > 0) {
+      lines.push(
+        "Do NOT start unrelated planned work. Work the startable dependencies first; when they are done, move the blocked item back to `planned` and build it.",
+        "If a blocked item has no unfinished dependency, dispatch architect/planner to produce the missing decision/spec and a runnable verify directive. Only a human decision may leave it blocked.",
+      )
+    }
+    if (awaitingHuman.length > 0) {
+      lines.push(
+        `Escalated items (${awaitingHuman.join(", ")}) are the human's move, not a reason to idle: continue the rest of the roadmap and leave them blocked.`,
+      )
+    }
     return lines.join("\n")
   }
 

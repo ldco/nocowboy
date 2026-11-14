@@ -746,6 +746,102 @@ describe("Autopilot stage gate", () => {
     ])
   })
 
+  it("marks escalated blockers and keeps the machine frontier moving (ADR-024)", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "planned" },
+        {
+          id: "b",
+          status: "blocked",
+          remediation: { kind: "machine", attempts: 3, escalation_pending: { kind: "machine", severity: "P1", at: "x" } },
+        },
+      ],
+    })
+
+    expect(summary.blocked).toEqual(["b"])
+    expect(summary.escalated).toEqual(["b"])
+    // A human owes the next move on b, but that must not freeze a.
+    expect(Autopilot.batch(summary, 4)).toEqual(["a"])
+    expect(Autopilot.humanBlockedStop(summary).stop).toBe(false)
+  })
+
+  it("gates the queue on a blocked item that is not escalated", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "planned" },
+        { id: "b", status: "blocked" },
+      ],
+    })
+    expect(summary.escalated ?? []).toEqual([])
+    expect(Autopilot.batch(summary, 4)).toEqual([])
+  })
+
+  it("stops as human-blocked only when nothing machine-workable remains", () => {
+    const onlyEscalated = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "done" },
+        {
+          id: "b",
+          status: "blocked",
+          remediation: { kind: "human", attempts: 1, escalation_pending: { kind: "human", severity: "P0", at: "x" } },
+        },
+      ],
+    })
+    const verdict = Autopilot.humanBlockedStop(onlyEscalated)
+    expect(verdict.stop).toBe(true)
+    expect(verdict.items).toEqual(["b"])
+    expect(verdict.text).toContain("need a human")
+    // The roadmap is never "complete" while an escalated item is unfinished.
+    expect(Autopilot.roadmapComplete(onlyEscalated)).toBe(false)
+
+    // Escalated + a stamped escalation is still the same human-waiting state.
+    const stamped = Autopilot.roadmapSummaryFrom({
+      features: [
+        {
+          id: "b",
+          status: "blocked",
+          remediation: { kind: "human", attempts: 1, escalated_at: "x" },
+        },
+      ],
+    })
+    expect(Autopilot.humanBlockedStop(stamped).stop).toBe(true)
+  })
+
+  it("never reports the run complete while an escalated item is unfinished", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "done" },
+        {
+          id: "b",
+          status: "blocked",
+          remediation: { kind: "human", attempts: 1, escalated_at: "x" },
+        },
+      ],
+    })
+    const roadmapGoal: Goal = { ...goal, roadmap: true }
+    // The human-blocked stop is a distinct outcome: it never clears the goal as
+    // "complete", so a resume cannot claim the roadmap is done.
+    expect(Autopilot.runShouldEnd(roadmapGoal, summary, false)).toBe(false)
+    expect(Autopilot.humanBlockedStop(summary).stop).toBe(true)
+  })
+
+  it("explains escalated blockers without telling the conductor to idle", () => {
+    const summary = Autopilot.roadmapSummaryFrom({
+      features: [
+        { id: "a", status: "planned" },
+        {
+          id: "b",
+          status: "blocked",
+          remediation: { kind: "human", attempts: 1, escalation_pending: { kind: "human", severity: "P0", at: "x" } },
+        },
+      ],
+    })
+    const text = Autopilot.blockedInstruction(summary)
+    expect(text).toContain("ESCALATED")
+    expect(text).toContain("continue the rest of the roadmap")
+    expect(text).not.toContain("Do NOT start unrelated planned work")
+  })
+
   it("completes only after a reviewed item has been promoted to done", () => {
     const reviewed = Autopilot.roadmapSummaryFrom({
       features: [{ id: "a", status: "done" }, { id: "b", status: "in_review" }],

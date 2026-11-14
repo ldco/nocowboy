@@ -13,6 +13,7 @@ import {
   readRoadmapMerged,
   reopenFeatures,
   attachRemediation,
+  markEscalatedInRoadmap,
   settleReviews,
   batchEvidenceGate,
   batchEvidencePassed,
@@ -20,6 +21,7 @@ import {
   requeueFeature,
 } from "@/nocowboy/roadmap/archive"
 import { MERGE_ARTIFACT_VERSION, writeMergeArtifact, type MergeArtifact } from "@/nocowboy/roadmap/merge-artifact"
+import { escalatedAtOf, escalationPendingOf } from "@/nocowboy/roadmap/remediation"
 import { currentBootId } from "@/nocowboy/workspace/file-lock"
 import { checkBacklogProvenance } from "../../../../scripts/backlog-provenance"
 
@@ -408,6 +410,7 @@ describe("archiveTerminalFeatures", () => {
 
 describe("audit remediation", () => {
   const plan: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
+    kind: "machine",
     reason: "FAIL a",
     why: "test-failure",
     failed: [{ type: "cmd", target: "pnpm test" }],
@@ -452,7 +455,61 @@ describe("audit remediation", () => {
     feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
     expect(feature.remediation.attempts).toBe(3)
     expect(feature.status).toBe("blocked")
-    expect(feature.notes).toContain("blocked for a human")
+    expect(feature.notes).toContain("escalated (P1)")
+    expect(escalationPendingOf(feature)).toEqual({
+      kind: "machine",
+      severity: "P1",
+      at: "2026-11-06T01:00:00.000Z",
+      attempts: 3,
+    })
+  })
+
+  it("blocks a human cause on the first attach and marks it P0", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "in_progress" }],
+    })
+    const human: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
+      kind: "human",
+      reason: "the deploy token is not available to the harness",
+      why: "test-failure",
+      failed: [{ type: "cmd", target: "pnpm deploy" }],
+      agents: [],
+      epic: false,
+    }
+    expect(attachRemediation(root, ["a"], new Map([["a", human]]), "2026-11-06T00:00:00.000Z").updated).toEqual(["a"])
+    const feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(feature.status).toBe("blocked")
+    expect(feature.remediation.attempts).toBe(1)
+    expect(escalationPendingOf(feature)?.severity).toBe("P0")
+    expect(escalationPendingOf(feature)?.kind).toBe("human")
+  })
+
+  it("never marks the same escalation twice, and a stamp closes it", () => {
+    const root = tmpProject()
+    writeJSON(path.join(root, "docs", "roadmap.json"), {
+      versions: [{ tag: "v1.0.0" }],
+      features: [{ id: "a", title: "A", status: "in_progress", remediation: { attempts: 2 } }],
+    })
+    const map = new Map([["a", plan]])
+    attachRemediation(root, ["a"], map, "2026-11-06T00:00:00.000Z")
+    let feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    const pending = escalationPendingOf(feature)
+    expect(pending?.severity).toBe("P1")
+
+    // A second attach at a new time must not replace the pending marker.
+    attachRemediation(root, ["a"], map, "2026-11-06T02:00:00.000Z")
+    feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(escalationPendingOf(feature)).toEqual(pending)
+
+    // Stamping it (what audit.ts does after the tool call) clears the marker.
+    expect(markEscalatedInRoadmap(root, [{ id: "a", at: "2026-11-06T03:00:00.000Z", escalationId: "esc-1" }]).updated).toEqual([
+      "a",
+    ])
+    feature = readJSON(path.join(root, "docs", "roadmap.json")).features[0]
+    expect(escalationPendingOf(feature)).toBeUndefined()
+    expect(escalatedAtOf(feature)).toBe("2026-11-06T03:00:00.000Z")
   })
 })
 
@@ -673,6 +730,7 @@ describe("backlog file lifecycle on re-open", () => {
 
   it("attaches a repair plan without changing the status or moving the ticket", () => {
     const plan: import("@/nocowboy/roadmap/remediation").RemediationPlan = {
+      kind: "machine",
       reason: "FAIL a",
       why: "test-failure",
       failed: [{ type: "cmd", target: "pnpm test" }],

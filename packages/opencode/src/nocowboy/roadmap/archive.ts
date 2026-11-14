@@ -22,7 +22,7 @@ import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from
 import { withTrunkLockSync } from "./trunk-lock"
 import { LockTimeout } from "@/nocowboy/workspace/file-lock"
 import { verifyMergeArtifact } from "./merge-artifact"
-import { clearRemediation, clearRemediationAttempts, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
+import { clearRemediation, clearRemediationAttempts, escalatedAtOf, escalationPendingOf, markEscalated, markEscalationPending, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
 export const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
@@ -1377,13 +1377,23 @@ function reopenFeaturesUnlocked(
   const note = `Completion audit FAILED — re-opened for a fix: ${reason.trim().slice(0, 300)}`
   const revive = (feature: RoadmapFeature) => {
     const plan = plans?.get(feature.id)
-    if (plan) {
+    if (plan && (escalationPendingOf(feature) || escalatedAtOf(feature))) {
+      // Already escalated: keep the row blocked and the marker intact.
+      feature.status = "blocked"
+    } else if (plan) {
       const previous = remediationOf(feature)?.attempts ?? remediationAttempts(feature)
       const record = remediationRecord(plan, previous, at)
       setRemediation(feature, record)
-      if (remediationExhausted(record)) {
+      if (plan.kind === "human") {
+        // A human cause is not retried: block and record the escalation once.
         feature.status = "blocked"
-        const blocked = `COMPLETION AUDIT failed ${record.attempts} times — blocked for a human: ${plan.reason}`
+        markEscalationPending(feature, { kind: "human", severity: "P0", at, attempts: record.attempts })
+        const blocked = `COMPLETION AUDIT stopped on a human cause — escalated (P0): ${plan.reason}`
+        feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+      } else if (remediationExhausted(record)) {
+        feature.status = "blocked"
+        markEscalationPending(feature, { kind: "machine", severity: "P1", at, attempts: record.attempts })
+        const blocked = `COMPLETION AUDIT failed ${record.attempts} times — escalated (P1) for a human decision: ${plan.reason}`
         feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
       } else {
         feature.status = "in_progress"
@@ -1433,6 +1443,55 @@ function reopenFeaturesUnlocked(
 }
 
 /**
+ * Stamp `escalated_at` on the rows whose escalation was actually filed.
+ *
+ * The data half of ADR-024: `audit.ts` performs the tool call, this function
+ * records it under the trunk lock. Without the stamp, every audit wave would
+ * re-file the same escalation.
+ */
+export function markEscalatedInRoadmap(
+  root: string,
+  stamped: Array<{ id: string; at: string; escalationId?: string }>,
+): { ok: boolean; updated: string[]; error?: string } {
+  if (stamped.length === 0) return { ok: true, updated: [] }
+  return locked(
+    root,
+    () => markEscalatedUnlocked(root, stamped),
+    () => ({ ok: false, updated: [] }),
+  )
+}
+
+function markEscalatedUnlocked(
+  root: string,
+  stamped: Array<{ id: string; at: string; escalationId?: string }>,
+): { ok: boolean; updated: string[]; error?: string } {
+  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
+  if (!existsSync(activePath)) return { ok: false, updated: [], error: `${ACTIVE_ROADMAP_PATH} not found` }
+  let active: RoadmapFile
+  try {
+    active = read(activePath)
+  } catch (error: any) {
+    return { ok: false, updated: [], error: `${ACTIVE_ROADMAP_PATH} is not valid JSON: ${error?.message ?? error}` }
+  }
+  const byId = new Map(stamped.map((entry) => [entry.id, entry]))
+  const updated: string[] = []
+  for (const feature of active.features ?? []) {
+    const entry = feature?.id ? byId.get(feature.id) : undefined
+    if (!entry) continue
+    markEscalated(feature, entry.at, entry.escalationId)
+    // `review.audit` is the evidence behind the escalation: keep it.
+    updated.push(entry.id)
+  }
+  if (updated.length === 0) return { ok: true, updated: [] }
+  try {
+    write(activePath, active)
+  } catch (error: any) {
+    return { ok: false, updated: [], error: `could not update ${ACTIVE_ROADMAP_PATH}: ${error?.message ?? error}` }
+  }
+  return { ok: true, updated }
+}
+
+/**
  * Attach a repair plan to features already in the active roadmap (the merged
  * items returned to in_progress by the audit). `reopenFeatures` handles the
  * archived done features; this is the other half of the same failure.
@@ -1479,6 +1538,9 @@ function attachRemediationUnlocked(
     if (!feature?.id || !wanted.has(feature.id)) continue
     const plan = plans.get(feature.id)
     if (!plan) continue
+    // An escalated row is terminal for the harness until a human re-arms it:
+    // a later audit wave must not bump its attempts or replace the marker.
+    if (escalationPendingOf(feature) || escalatedAtOf(feature)) continue
     const previous = remediationOf(feature)?.attempts ?? remediationAttempts(feature)
     const record = remediationRecord(plan, previous, at)
     setRemediation(feature, record)
@@ -1487,9 +1549,16 @@ function attachRemediationUnlocked(
     // `merged` (rework via the pool) and a false merge is `planned`. Writing
     // `in_progress` here is the second half of the PM4 demotion bug — it turned
     // every returned item into a worktree-less in-flight row.
-    if (remediationExhausted(record)) {
+    if (plan.kind === "human") {
       feature.status = "blocked"
-      const blocked = `COMPLETION AUDIT failed ${record.attempts} times — blocked for a human: ${plan.reason}`
+      markEscalationPending(feature, { kind: "human", severity: "P0", at, attempts: record.attempts })
+      const blocked = `COMPLETION AUDIT stopped on a human cause — escalated (P0): ${plan.reason}`
+      feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+      reopenBacklogFile(root, feature, warnings)
+    } else if (remediationExhausted(record)) {
+      feature.status = "blocked"
+      markEscalationPending(feature, { kind: "machine", severity: "P1", at, attempts: record.attempts })
+      const blocked = `COMPLETION AUDIT failed ${record.attempts} times — escalated (P1) for a human decision: ${plan.reason}`
       feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
       // A blocked item is non-terminal again: keep its ticket in working/.
       reopenBacklogFile(root, feature, warnings)

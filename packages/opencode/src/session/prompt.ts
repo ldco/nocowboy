@@ -3455,6 +3455,28 @@ export const layer = Layer.effect(
               yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
               return "break" as const
             }
+            // ADR-024: the machine frontier is empty and every remaining blocker
+            // is escalated. Stopping here is honest; spinning until the turn
+            // budget is not, and reporting "done" would be a lie.
+            const humanBlocked = Autopilot.humanBlockedStop(summary)
+            if (humanBlocked.stop) {
+              yield* Effect.logInfo("roadmap run paused: only escalated work remains", {
+                sessionID,
+                items: humanBlocked.items,
+              })
+              yield* bus
+                .publish(TuiEvent.ToastShow, {
+                  title: "Roadmap paused — needs a human",
+                  message: humanBlocked.text ?? "Only escalated items remain.",
+                  variant: "warning",
+                  duration: 15000,
+                })
+                .pipe(Effect.ignore)
+              GoalService.clear(sessionID)
+              yield* releaseRunLease()
+              yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
+              return "break" as const
+            }
             // The judge runs for a custom goal, or for a roadmap goal when the
             // roadmap cannot be read (no deterministic signal to trust).
             const useJudge = Autopilot.judgeRequired(goal.roadmap === true, summary)

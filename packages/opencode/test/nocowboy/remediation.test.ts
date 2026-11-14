@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import {
+  classifyBlockKind,
   classifyFailure,
   isEpic,
   parseFailureBlocks,
@@ -7,6 +8,7 @@ import {
   remediationExhausted,
   remediationRecord,
   remediationSteps,
+  remediationStrategy,
 } from "@/nocowboy/roadmap/remediation"
 
 describe("failure classification", () => {
@@ -93,5 +95,76 @@ describe("remediation routing", () => {
   it("treats many proofs as an epic", () => {
     expect(isEpic({ title: "small", verify: Array.from({ length: 10 }, () => ({})) })).toBe(true)
     expect(isEpic({ title: "small", verify: [{}] })).toBe(false)
+  })
+})
+
+
+describe("block kind: machine vs human (ADR-024)", () => {
+  it("names human-only causes explicitly", () => {
+    expect(classifyBlockKind({ failed: [], reason: "the deploy token is not available" })).toBe("human")
+    expect(classifyBlockKind({ failed: [], reason: "npm publish failed with 403" })).toBe("human")
+    expect(classifyBlockKind({ failed: [], reason: "the migration needs a destructive drop" })).toBe("human")
+    expect(classifyBlockKind({ failed: [], reason: "access denied for the external API" })).toBe("human")
+    expect(classifyBlockKind({ failed: [], reason: "needs approval: product decision on pricing" })).toBe("human")
+  })
+
+  it("reads the directive evidence too, not only the reason", () => {
+    const failed = [{ type: "cmd" as const, target: "pnpm release", detail: "missing registry credential" }]
+    expect(classifyBlockKind({ failed, reason: "completion-audit failed" })).toBe("human")
+  })
+
+  it("keeps machine failures machine, including no evidence at all", () => {
+    expect(classifyBlockKind({ failed: [{ type: "cmd", target: "bun test", detail: "AssertionError" }] })).toBe("machine")
+    expect(classifyBlockKind({ failed: [], reason: "completion-audit failed" })).toBe("machine")
+    // An interrupted audit has no verdict; a pivot on it would be noise.
+    expect(classifyBlockKind({ failed: [] })).toBe("machine")
+  })
+
+  it("a human cause wins over machine evidence in the same report", () => {
+    const failed = [{ type: "cmd" as const, target: "bun test", detail: "AssertionError" }]
+    expect(classifyBlockKind({ failed, reason: "the API key was rejected" })).toBe("human")
+  })
+
+  it("gives a human plan no machine ladder", () => {
+    const plan = planRemediation({ failed: [], reason: "the release credential is missing" })
+    expect(plan.kind).toBe("human")
+    expect(plan.agents).toEqual([])
+    expect(remediationSteps(plan, 1)[0]).toContain("human")
+  })
+})
+
+describe("per-attempt strategy (ADR-024)", () => {
+  const plan = planRemediation({
+    failed: [{ type: "cmd", target: "bun test", detail: "AssertionError: expected 1 to be 2" }],
+  })
+
+  it("attempt 1 runs the planned ladder, attempt 2 diagnoses first, attempt 3 only re-verifies", () => {
+    expect(remediationStrategy(plan, 1)).toEqual(plan.agents)
+    expect(remediationStrategy(plan, 2)[0]).toBe("architect")
+    const second: import("@/nocowboy/roadmap/remediation").RemediationAgent[] = ["architect", ...plan.agents]
+    expect(remediationStrategy(plan, 2)).toEqual([...new Set(second)])
+    expect(remediationStrategy(plan, 3)).toEqual([])
+    expect(remediationStrategy(plan, 4)).toEqual([])
+  })
+
+  it("records the strategy on the attempt, so the next one cannot replay the same steps", () => {
+    const first = remediationRecord(plan, 0)
+    const second = remediationRecord(plan, 1)
+    expect(first.attempts).toBe(1)
+    expect(first.strategy).toEqual(remediationStrategy(plan, 1))
+    expect(second.strategy).toEqual(remediationStrategy(plan, 2))
+    expect(second.strategy).not.toEqual(first.strategy)
+  })
+
+  it("renders the third attempt as a re-verify, not another edit", () => {
+    const steps = remediationSteps(plan, 3)
+    expect(steps).toHaveLength(1)
+    expect(steps[0]).toContain("re-verify")
+  })
+
+  it("never retries a human plan at any attempt", () => {
+    const human = planRemediation({ failed: [], reason: "requires the product decision from the owner" })
+    expect(remediationStrategy(human, 1)).toEqual([])
+    expect(remediationStrategy(human, 2)).toEqual([])
   })
 })
