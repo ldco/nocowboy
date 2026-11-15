@@ -66,14 +66,14 @@ describe("NoCowboySessionOverflow.limit — context_profile (deep-context-2m)", 
     expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 850_000 })).toBe(850_000)
   })
 
-  test("deep without budget.max_tokens downgrades to standard (80%)", () => {
+  test("deep without budget.max_tokens downgrades to standard, which is capped at 160k", () => {
     const cfg = profCfg({ context_profile: "deep" })
-    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(800_000)
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(160_000)
   })
 
-  test("deep below the 512k minimum downgrades to standard (80%)", () => {
+  test("deep below the 512k minimum downgrades to standard, which is capped at 160k", () => {
     const cfg = profCfg({ context_profile: "deep", budget: { max_tokens: 100_000 } })
-    expect(NoCowboySessionOverflow.limit({ cfg, model: model(500_000), usable: 500_000 })).toBe(400_000)
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(500_000), usable: 500_000 })).toBe(160_000)
   })
 
   test("compact narrows the window to 50%", () => {
@@ -95,6 +95,27 @@ describe("NoCowboySessionOverflow.limit — context_profile (deep-context-2m)", 
         usable: 100_000,
       }),
     ).toBe(50_000)
+  })
+
+  test("a 1M window compacts at 160k, not at 80% of the window", () => {
+    const cfg = profCfg({ compaction: {} })
+    // Measured 2026-11-14: the PM4 run reached 520k per call and never compacted.
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_048_576), usable: 1_008_576 })).toBe(160_000)
+  })
+
+  test("a small window keeps the percentage when it is already below the ceiling", () => {
+    const cfg = profCfg({ compaction: {} })
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(128_000), usable: 128_000 })).toBe(102_400)
+  })
+
+  test("max_context_tokens sets the absolute ceiling", () => {
+    const cfg = profCfg({ compaction: { max_context_tokens: 250_000 } })
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(250_000)
+  })
+
+  test("max_context_tokens: 0 is the explicit no-ceiling opt-out", () => {
+    const cfg = profCfg({ compaction: { max_context_tokens: 0 } })
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(800_000)
   })
 
   test("the decision is deterministic (same inputs -> same limit)", () => {

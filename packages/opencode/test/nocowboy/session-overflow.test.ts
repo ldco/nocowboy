@@ -62,8 +62,8 @@ describe("Kilo auto-compaction threshold", () => {
     expect(isOverflow({ cfg: conf, model: mdl, tokens: tokens(150_000) })).toBe(true)
   })
 
-  test("keeps the reserved safety trigger when it is lower", () => {
-    const conf = cfg({ threshold_percent: 95 })
+  test("keeps the reserved safety trigger when it is lower (ceiling disabled)", () => {
+    const conf = cfg({ threshold_percent: 95, max_context_tokens: 0 })
     const mdl = model({ context: 200_000, output: 32_000 })
 
     expect(isOverflow({ cfg: conf, model: mdl, tokens: tokens(167_999) })).toBe(false)

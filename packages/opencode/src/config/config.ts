@@ -714,8 +714,7 @@ export const Info = Schema.Struct({
         description: "Enable automatic compaction when context is full (default: true)",
       }),
       threshold_percent: Schema.optional(Schema.NullOr(Percent)).annotate({
-        description:
-          "Percentage of the model input/context window that triggers automatic compaction. The reserved safety buffer still applies if it would compact sooner.",
+        description: "Percentage of the model window that triggers automatic compaction; the reserved buffer still applies if it fires sooner.",
       }),
       prune: Schema.optional(Schema.Boolean).annotate({
         description: "Enable pruning of old tool outputs (default: true)",
@@ -730,19 +729,20 @@ export const Info = Schema.Struct({
       reserved: Schema.optional(NonNegativeInt).annotate({
         description: "Token buffer for compaction. Leaves enough window to avoid overflow during compaction.",
       }),
+      max_context_tokens: Schema.optional(NonNegativeInt).annotate({
+        description:
+          "Absolute context ceiling in tokens, regardless of the model window, for the standard/compact profiles. 0 disables the ceiling. Default: 160000.",
+      }),
       idle: Schema.optional(
         Schema.Struct({
           enabled: Schema.optional(Schema.Boolean).annotate({
-            description:
-              "Compact a long conversation while it is idle so the next message re-sends a summary instead of the full history (default: true)",
+            description: "Compact a long conversation while it is idle so the next message re-sends a summary, not the full history (default: true)",
           }),
           idle_ms: Schema.optional(NonNegativeInt).annotate({
-            description:
-              "How long a session must be idle before idle compaction fires, in milliseconds. Set to 0 to disable. Default: 300000 (5 minutes, a typical prompt-cache TTL).",
+            description: "Idle time before idle compaction fires, in ms; 0 disables. Default: 300000 (a typical prompt-cache TTL).",
           }),
           cache_ttl_ms: Schema.optional(NonNegativeInt).annotate({
-            description:
-              "Assumed prompt-cache lifetime in milliseconds. Used to report whether the cache expired when idle compaction fired. Default: 300000.",
+            description: "Assumed prompt-cache lifetime in ms, used to report whether the cache expired. Default: 300000.",
           }),
           threshold_percent: Schema.optional(Schema.NullOr(Percent)).annotate({
             description:

@@ -4,7 +4,7 @@ import type { MessageV2 } from "@/session/message-v2"
 import { Token } from "@/util/token"
 import type { ModelMessage } from "ai"
 import * as Log from "@nocowboy/core/util/log"
-import { resolveContextProfile } from "./context-profile"
+import { DEFAULT_MAX_CONTEXT_TOKENS, resolveContextProfile } from "./context-profile"
 
 const profileLog = Log.create({ service: "nocowboy.context-profile" })
 
@@ -56,6 +56,7 @@ export namespace NoCowboySessionOverflow {
     // window (and never beyond `usable` = limit.input - reserved), compact
     // narrows it. Without a profile the previous behaviour is unchanged.
     let percent = typeof configured === "number" ? configured : DEFAULT_THRESHOLD_PERCENT
+    let capTokens = input.cfg.compaction?.max_context_tokens ?? DEFAULT_MAX_CONTEXT_TOKENS
     const requested = input.cfg.context_profile
     if (requested) {
       const resolved = resolveContextProfile({
@@ -70,10 +71,13 @@ export namespace NoCowboySessionOverflow {
       }
       const profilePercent = resolved.fraction * 100
       percent = resolved.profile === "deep" ? profilePercent : Math.min(percent, profilePercent)
+      capTokens = resolved.capTokens
     }
 
+    // A percentage of a huge window is not a ceiling: apply the absolute cap
+    // after the fraction. `0` is the explicit "no ceiling" opt-out.
     const cap = Math.floor(context * (percent / 100))
-    return Math.min(input.usable, cap)
+    return Math.min(input.usable, capTokens > 0 ? Math.min(cap, capTokens) : cap)
   }
   // nocowboy_change end
 
