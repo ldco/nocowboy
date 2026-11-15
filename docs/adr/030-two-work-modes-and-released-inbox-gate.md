@@ -4,7 +4,7 @@
 **Date:** 2026-11-15
 **Supersedes:** —
 **Related:** ADR-025 (verify at import), ADR-023 (audit demotion), ADR-024 (blocker classification), ADR-028 (no-grow gate)
-**Files:** `scripts/backlog-provenance.ts`, `packages/opencode/src/nocowboy/roadmap/{backlog-scope,backlog-release-guard,backlog-new,backlog-import}.ts`, `docs/backlog/README.md`
+**Files:** `scripts/backlog-provenance.ts`, `packages/opencode/src/nocowboy/roadmap/{backlog-scope,backlog-release-guard,backlog-inbox-report,backlog-new,backlog-import}.ts`, `docs/backlog/README.md`
 
 ## Context
 
@@ -98,10 +98,13 @@ the checklist.
   `backlog-scope.ts` so the new guard module does not create an import cycle
   (`backlog-import → guard → backlog-import`). `backlog-import` re-exports them;
   its public API is unchanged.
-- `scripts/backlog-provenance.ts` shrinks: the inbox half moves to
-  `backlog-release-guard.ts` (`inboxReport`). The file was exactly at its
-  structure baseline, so the extraction is what keeps growth at zero regressions
-  (ADR-028), not a baseline update.
+- `scripts/backlog-provenance.ts` shrinks: the inbox half moves out into
+  `backlog-inbox-report.ts` (`inboxReport`) while the version rules stay in
+  `backlog-release-guard.ts` (`releaseAuthority`, `isReleasedVersion`,
+  `releasedTicketIssue`, `shippedInboxRefusal`). The dependency runs
+  `backlog-inbox-report → backlog-release-guard → backlog-scope`, never back.
+  The gate file was exactly at its structure baseline, so the extraction is what
+  keeps growth at zero regressions (ADR-028), not a baseline update.
 - `importBacklog` and `createBacklogTicket` gain a failure path. A caller that
   ignored `ok` now sees a readable message instead of a silent import of dead
   work.
