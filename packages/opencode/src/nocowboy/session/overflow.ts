@@ -63,6 +63,9 @@ export namespace NoCowboySessionOverflow {
         requested,
         modelContext: context,
         budgetMaxTokens: input.cfg.budget?.max_tokens,
+        // The resolver must see the configured ceiling, or its default would
+        // replace a custom `compaction.max_context_tokens` on standard/compact.
+        maxContextTokens: input.cfg.compaction?.max_context_tokens,
       })
       if (resolved.downgradedFrom) {
         profileLog.warn(

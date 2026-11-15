@@ -81,6 +81,23 @@ describe("NoCowboySessionOverflow.limit — context_profile (deep-context-2m)", 
     expect(NoCowboySessionOverflow.limit({ cfg, model: model(100_000), usable: 100_000 })).toBe(50_000)
   })
 
+  test("a custom ceiling is honoured on the compact profile", () => {
+    // Regression: the resolver was called without maxContextTokens, so its
+    // default 160k overwrote a configured ceiling of 250k.
+    const cfg = profCfg({ context_profile: "compact", compaction: { max_context_tokens: 250_000 } })
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(250_000)
+  })
+
+  test("a custom ceiling is honoured on the standard profile", () => {
+    const cfg = profCfg({ context_profile: "standard", compaction: { max_context_tokens: 250_000 } })
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(250_000)
+  })
+
+  test("a disabled ceiling on the compact profile keeps the fraction", () => {
+    const cfg = profCfg({ context_profile: "compact", compaction: { max_context_tokens: 0 } })
+    expect(NoCowboySessionOverflow.limit({ cfg, model: model(1_000_000), usable: 1_000_000 })).toBe(500_000)
+  })
+
   test("compact never widens an explicit lower threshold", () => {
     const cfg = profCfg({ context_profile: "compact", compaction: { threshold_percent: 30 } })
     expect(NoCowboySessionOverflow.limit({ cfg, model: model(100_000), usable: 100_000 })).toBe(30_000)
