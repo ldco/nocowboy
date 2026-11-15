@@ -23,6 +23,10 @@ import { isKnownStatus, normalizeStatus } from "@/nocowboy/roadmap/status"
 import { buildTouchMap, previousChangedPaths, readDeclaredZone, type TouchMap } from "@/nocowboy/roadmap/touch-map"
 import type { TaskWorktreeInfo } from "@/nocowboy/roadmap/task-worktree"
 import { stepSlots, type SlotRelease } from "@/nocowboy/roadmap/slot-pool" // nocowboy_change - durable slot pool
+import { readSlotPool } from "@/nocowboy/roadmap/slot-pool"
+import { releasesSlot } from "@/nocowboy/roadmap/slot-outcome"
+import { selectAdmission } from "@/nocowboy/roadmap/pool-admission"
+import { conflictSet } from "@/nocowboy/roadmap/touch-map"
 import type { ExhaustedTask } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - stuck reviews gate new work
 
 /**
@@ -49,6 +53,11 @@ function batchWidth(parallel?: number): number {
 }
 
 import { remediationOf, remediationSteps, type FailedDirective, type RemediationAgent } from "@/nocowboy/roadmap/remediation"
+import {
+  batch as selectBatch,
+  frontier as selectFrontier,
+  touchMap as selectTouchMap,
+} from "@/nocowboy/roadmap/batch-selection"
 
 export namespace Autopilot {
   /**
@@ -499,85 +508,20 @@ export namespace Autopilot {
   /**
    * The items a run may start right now, in roadmap order, at most `width`.
    *
-   * Width is a cap, not a promise: a roadmap where every item depends on the
-   * previous one has exactly one ready item, and the harness must say so
-   * instead of provisioning a batch of worktrees whose prerequisites are not
-   * done. When nothing is ready (an unfinished prerequisite that is blocked or
-   * abandoned, a dependency id that does not exist, or a cycle) the run falls
-   * back to ONE item so it never wedges — a cycle is a roadmap bug, not a
-   * reason to stop, and never a reason to dispatch four doomed worktrees.
+   * The policy lives in `roadmap/batch-selection.ts`; this wrapper only clamps
+   * the width from the session goal. `batch` stays the admission source: it is
+   * the only decider of WHICH item is ready.
    */
   export function batch(summary: RoadmapSummary, width: number): string[] {
-    const w = batchWidth(width)
-    // An unverifiable feature cannot merge, so a slot spent on it is pure cost
-    // (ADR-025). Excluded here at the admission source; the slot pool re-checks
-    // the same set, so a selector regression cannot claim it either.
-    const ineligible = new Set(summary.unverifiable ?? [])
-    // The touch map is built from `summary.ready`/`summary.unblock`, so the
-    // exclusions must live on the summary the window sees, not only on the
-    // candidate list passed alongside it.
-    const eligibleSummary: RoadmapSummary =
-      ineligible.size === 0
-        ? summary
-        : {
-            ...summary,
-            ready: summary.ready.filter((id) => !ineligible.has(id)),
-            unblock: summary.unblock.filter((id) => !ineligible.has(id)),
-          }
-    // Blocked work gates the queue: start only the ready dependencies that
-    // unblock it, never unrelated planned work. A blocked item with no
-    // unfinished dependency needs a decision, not a worker.
-    if (summary.blocked.length > 0) {
-      const window = firstTouchWindow(eligibleSummary.unblock, eligibleSummary, w)
-      if (window.length > 0) return window
-      // ADR-024: when every remaining blocker is escalated, a human owes the
-      // next move and the machine frontier must keep moving — otherwise one
-      // human-blocked item stops the whole roadmap.
-      const escalated = new Set(summary.escalated ?? [])
-      if (!summary.blocked.every((id) => escalated.has(id))) return []
-      const rework = (summary.rework ?? []).filter((id) => !ineligible.has(id))
-      const candidates = [...rework, ...eligibleSummary.ready.filter((id) => !rework.includes(id))]
-      return candidates.length > 0 ? firstTouchWindow(candidates, eligibleSummary, w) : []
-    }
-    // Rework leads: a failed completion-audit is a regression in the trunk, and
-    // it must not wait behind fresh planned items. `ready` follows; an item in
-    // both sets appears once.
-    const rework = (summary.rework ?? []).filter((id) => !ineligible.has(id))
-    const candidates =
-      rework.length > 0 ? [...rework, ...eligibleSummary.ready.filter((id) => !rework.includes(id))] : eligibleSummary.ready
-    if (candidates.length > 0) return firstTouchWindow(candidates, eligibleSummary, w)
-    return summary.actionable.filter((id) => !ineligible.has(id)).slice(0, 1)
+    return selectBatch(summary, batchWidth(width))
   }
 
   /**
    * The touch map of the candidates a run may start, or undefined when no item
-   * declares a zone. This is the batch-selection half of the precheck: declared
-   * files/subsystems are compared before any worktree is provisioned.
+   * declares a zone. This is the batch-selection half of the precheck.
    */
   export function batchTouchMap(summary: RoadmapSummary, width: number): TouchMap | undefined {
-    const w = batchWidth(width)
-    const candidates = summary.blocked.length > 0 ? summary.unblock : summary.ready
-    if (candidates.length === 0) return undefined
-    const zones = summary.zones
-    if (!zones) return undefined
-    const items = candidates.map((id) => ({
-      id,
-      declared: zones[id] ?? [],
-      dependsOn: summary.dependencies?.[id] ?? [],
-    }))
-    if (items.every((item) => item.declared.length === 0)) return undefined
-    return buildTouchMap({ items, width: w })
-  }
-
-  /**
-   * The first parallel window: candidates that do not touch the same declared
-   * zone. An overlapping second item is deferred to a later batch instead of
-   * being provisioned next to the first.
-   */
-  function firstTouchWindow(candidates: string[], summary: RoadmapSummary, width: number): string[] {
-    const map = batchTouchMap(summary, width)
-    if (!map) return candidates.slice(0, width)
-    return map.windows[0] ?? []
+    return selectTouchMap(summary, batchWidth(width))
   }
 
   /** The slot pool after one step: who holds a slot, who was released. */
@@ -653,6 +597,34 @@ export namespace Autopilot {
    * effect: the harness releases finished claims and starts nothing until the
    * blocker is resolved.
    */
+  /**
+   * Admission for one pool step.
+   *
+   * The pool fills every free slot: `batch` returns one window, which is a
+   * correct parallel set but not a full pool. The frontier is the ordered
+   * candidate list; the pool skips only what genuinely conflicts with a claim
+   * that will still be live after this step's releases.
+   */
+  function poolAdmission(input: {
+    root: string
+    summary: RoadmapSummary
+    width: number
+    inFlight: readonly string[]
+  }): string[] {
+    const frontier = selectFrontier(input.summary)
+    const map = selectTouchMap(frontier.eligible, input.width)
+    const live = (readSlotPool(input.root)?.claims ?? [])
+      .map((claim) => claim.id)
+      .filter((id) => !releasesSlot(summaryStatus(input.summary, id)))
+    const ready = frontier.gated ? [] : frontier.candidates.length > 0 ? frontier.candidates : frontier.fallback
+    return selectAdmission({
+      ready,
+      active: [...new Set([...live, ...input.inFlight])],
+      width: input.width,
+      conflicts: map ? conflictSet(map) : {},
+    })
+  }
+
   export function poolBatch(input: {
     root: string
     summary: RoadmapSummary
@@ -689,7 +661,7 @@ export namespace Autopilot {
         ? [...new Set(input.existingWorktrees ?? [])]
         : [...new Set([...inProgress, ...input.summary.inReview, ...(input.existingWorktrees ?? [])])]
     const stuck = input.stuckReviews ?? []
-    const admission = batch(input.summary, width)
+    const admission = poolAdmission({ root: input.root, summary: input.summary, width, inFlight })
     // The order fallback keeps a hand-built summary (tests, a caller without
     // the new field) deterministic without inventing a different sequence.
     const order =

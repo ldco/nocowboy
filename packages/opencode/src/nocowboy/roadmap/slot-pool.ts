@@ -30,20 +30,13 @@ import {
 } from "node:fs"
 import path from "node:path"
 import { normalizeStatus } from "./status"
+import { type SlotOutcome, isSlotOutcome, outcomeOf } from "./slot-outcome"
 
 const SLOT_POOL_VERSION = 1
 
 /** Releases kept for diagnostics; the live state is only `claims`. */
 export const SLOT_RELEASE_HISTORY = 200
 
-/** Why a slot ended. `merged` still has to pass completion-audit to become `done`. */
-type SlotOutcome =
-  | "merged"
-  | "done"
-  | "blocked"
-  | "abandoned"
-  | "removed"
-  | "cancelled"
 
 interface SlotClaim {
   id: string
@@ -132,21 +125,6 @@ interface SlotPlan {
   free: number
 }
 
-/** Statuses that end an item's slot. `merged` is not done: completion-audit decides that. */
-const OUTCOMES: ReadonlyMap<string, SlotOutcome> = new Map([
-  ["merged", "merged"],
-  ["done", "done"],
-  ["blocked", "blocked"],
-  ["abandoned", "abandoned"],
-  ["removed", "removed"],
-  ["cancelled", "cancelled"],
-])
-
-function outcomeOf(status: string | undefined): SlotOutcome | undefined {
-  const normalized = normalizeStatus(status)
-  if (!normalized) return undefined
-  return OUTCOMES.get(normalized)
-}
 
 function clampWidth(value: number): number {
   const width = Number.isFinite(value) ? Math.floor(value) : 1
@@ -346,10 +324,6 @@ export function slotPoolPath(root: string): string {
   )
 }
 
-function isOutcome(value: unknown): value is SlotOutcome {
-  return typeof value === "string" && OUTCOMES.has(value)
-}
-
 function parseState(raw: unknown): SlotPoolState | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
   const record = raw as Record<string, unknown>
@@ -385,7 +359,7 @@ function parseState(raw: unknown): SlotPoolState | undefined {
     const at = typeof release.at === "string" ? release.at : undefined
     const reason =
       typeof release.reason === "string" ? release.reason : undefined
-    if (!id || !at || !reason || !isOutcome(release.outcome)) return undefined
+    if (!id || !at || !reason || !isSlotOutcome(release.outcome)) return undefined
     releases.push({ id, at, outcome: release.outcome, reason })
   }
   return {

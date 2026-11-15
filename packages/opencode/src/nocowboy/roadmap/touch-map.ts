@@ -222,6 +222,31 @@ export function buildTouchMap(input: TouchMapInput): TouchMap {
 }
 
 /**
+ * Every item's conflicting peers, from the same pairs the windows use.
+ *
+ * The pool asks "may these two run at once?", which is a pairwise question; the
+ * windows answer a different one ("what is the largest non-overlapping set").
+ * Both come from `pairs`, so they can never disagree about what a conflict is.
+ */
+export function conflictSet(map: TouchMap): Record<string, string[]> {
+  const peers = new Map<string, Set<string>>()
+  for (const pair of map.pairs) {
+    if (pair.reason === "no overlap") continue
+    const from = peers.get(pair.a) ?? new Set<string>()
+    from.add(pair.b)
+    peers.set(pair.a, from)
+    const to = peers.get(pair.b) ?? new Set<string>()
+    to.add(pair.a)
+    peers.set(pair.b, to)
+  }
+  const out: Record<string, string[]> = {}
+  for (const [id, set] of [...peers.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    out[id] = [...set].sort()
+  }
+  return out
+}
+
+/**
  * The 1.27.0 `batch-review` surface: the map's windows and the pairs that
  * actually interact. This is the only place the two are derived, so the
  * reviewer and the harness cannot drift apart.
