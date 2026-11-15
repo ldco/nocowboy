@@ -11,6 +11,8 @@
 import { useToast } from "@tui/ui/toast"
 import type { KiloClient } from "@nocowboy/sdk/v2"
 import { t } from "@tui/context/i18n"
+import { classifyLocalAnswer } from "@/nocowboy/roadmap/backlog-import-answer"
+import { dispatchToast } from "./autopilot-toast"
 
 type Toast = ReturnType<typeof useToast>
 
@@ -151,28 +153,13 @@ export async function launchAutopilot(input: {
       })
       return id
     }
-    // A local answer (agent "autopilot") already explains what happened in the
-    // chat — "already active in session X", "no roadmap", … . Repeating a
-    // "run started" toast over it would be a false positive.
-    const local = result.data?.info?.agent === "autopilot"
-    const localText = local
-      ? result.data?.parts.find((part) => part.type === "text")?.text
-      : undefined
-    input.toast.show({
-      message: local
-        ? (localText ?? "No run started")
-        : input.successMessage ??
-          (command === "roadmap"
-            ? t("autopilot.runStarted")
-            : command === "project-audit" || command === "audit"
-              ? t("audit.runStarted")
-            : command === "workspace.import-backlog"
-              ? t("autopilot.backlogImported")
-              : command === "commit-clean"
-                ? t("autopilot.commitFinished")
-                : t("autopilot.armed")),
-      variant: local ? "error" : "success",
-    })
+    // A deterministic local answer already explains what happened in the chat:
+    // "already active in session X", "no roadmap", the import summary. A
+    // "started"/"finished" toast over it would be a false positive, and an
+    // import that was refused must never be reported as done.
+    const answerText = result.data?.parts.find((part) => part.type === "text")?.text
+    const local = classifyLocalAnswer({ command, agent: result.data?.info?.agent, text: answerText })
+    input.toast.show(dispatchToast({ answer: local, text: answerText, success: input.successMessage, command }))
   } catch (error: any) {
     if (input.isCancelled?.()) return id
     input.toast.show({ message: t("autopilot.error", { error: error?.message ?? error }), variant: "error" })

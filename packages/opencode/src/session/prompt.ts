@@ -8,8 +8,8 @@ import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
 import { NoCowboySessionPromptQueue } from "@/nocowboy/session/prompt-queue"
 import { NoCowboySession } from "@/nocowboy/session"
 import { commitBacklogImport, formatImportResult, importBacklog, regenerateRoadmapDocs } from "@/nocowboy/roadmap/backlog-import"
-import { parseBacklogImportRequest } from "@/nocowboy/roadmap/backlog-scope"
-import { consumeBacklogImportApproval } from "@/nocowboy/roadmap/backlog-import-guard"
+import { formatBacklogScope, parseBacklogImportRequest } from "@/nocowboy/roadmap/backlog-scope"
+import { BACKLOG_IMPORT_REJECTION, consumeBacklogImportApproval } from "@/nocowboy/roadmap/backlog-import-guard"
 import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_change - one-click commit clean
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
@@ -4954,13 +4954,13 @@ export const layer = Layer.effect(
         // SDK caller) can send this command, but cannot mint the approval, so the
         // request is refused and the trunk stays untouched.
         const request = parseBacklogImportRequest(input.arguments)
-        if (!consumeBacklogImportApproval(request.approval)) {
+        if (!consumeBacklogImportApproval(request.approval, formatBacklogScope(request.scope))) {
           return yield* emitLocalMessage({
             sessionID: input.sessionID,
             messageID: input.messageID,
             agent: "auto",
             text: [
-              "Backlog ingestion rejected: no human approval for this import.",
+              `${BACKLOG_IMPORT_REJECTION}: no human approval for this import.`,
               "docs/backlog/ is a human inbox — it moves into docs/roadmap.json only when a person confirms the import control in the toolbar and chooses a unit.",
             ].join("\n"),
           })
@@ -4973,7 +4973,7 @@ export const layer = Layer.effect(
             messageID: input.messageID,
             agent: "auto",
             text: [
-              "Backlog ingestion rejected: the trunk belongs to an active roadmap run.",
+              `${BACKLOG_IMPORT_REJECTION}: the trunk belongs to an active roadmap run.`,
               owner ? `owner session ${owner.sessionID}${owner.runId ? ` · run ${owner.runId}` : ""} · pid ${owner.pid}` : "",
               "Stop the run, or run /unlock --force to cancel it and release the lease.",
             ]

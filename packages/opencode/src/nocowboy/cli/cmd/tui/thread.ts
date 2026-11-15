@@ -22,6 +22,9 @@ import { LastSession } from "./last-session"
 import { createNocowboyClient } from "@nocowboy/sdk/v2"
 import { writeHeapSnapshot } from "v8"
 import { TuiConfig } from "@tui/config/tui"
+import { createBacklogApprovalMinter } from "./backlog-approval-client"
+import type { RpcClient } from "./worker-client"
+import { createEventSource, createWorkerFetch } from "./worker-transport"
 import { ClientId } from "@/server/client-id"
 import {
   KILO_PROCESS_ROLE,
@@ -35,7 +38,6 @@ declare global {
   const NOCOWBOY_WORKER_PATH: string
 }
 
-type RpcClient = ReturnType<typeof Rpc.client<typeof rpc>>
 
 type TuiInput = Parameters<typeof import("./app").tui>[0]
 
@@ -122,39 +124,6 @@ async function start(input: TuiInput) {
 
   const app = await import("./app")
   return await app.tui(input)
-}
-
-function createWorkerFetch(client: RpcClient): typeof fetch {
-  const fn = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    fdMark("main:fetch:enter")
-    const request = new Request(input, init)
-    const body = request.body ? await request.text() : undefined
-    const result = await client.call("fetch", {
-      url: request.url,
-      method: request.method,
-      headers: Object.fromEntries(request.headers.entries()),
-      body,
-    })
-    const response = new Response(result.body, {
-      status: result.status,
-      headers: result.headers,
-    })
-    fdMark("main:fetch:exit")
-    return response
-  }
-  return fn as typeof fetch
-}
-
-function createEventSource(client: RpcClient): EventSource {
-  return {
-    subscribe: async (handler) => {
-      return client.on<GlobalEvent>("global.event", (e) => {
-        fdMark("main:event:enter")
-        handler(e)
-        fdMark("main:event:exit")
-      })
-    },
-  }
 }
 
 async function target() {
@@ -286,6 +255,7 @@ export const TuiThreadCommand = cmd({
       }
 
       const client = Rpc.client<typeof rpc>(worker)
+      const backlogApproval = createBacklogApprovalMinter((input) => client.call("backlogApproval", input))
       const error = (e: unknown) => {
         Log.Default.error("process error", { error: errorMessage(e) })
       }
@@ -467,6 +437,7 @@ export const TuiThreadCommand = cmd({
 
         await start({
           url: transport.url,
+          backlogApproval,
           async onSnapshot() {
             const tui = writeHeapSnapshot("tui.heapsnapshot")
             const server = await client.call("snapshot", undefined)

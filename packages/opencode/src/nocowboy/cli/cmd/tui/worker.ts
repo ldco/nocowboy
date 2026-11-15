@@ -9,7 +9,7 @@ import { upgrade } from "@/cli/upgrade"
 import { Config } from "@/config/config"
 import { GlobalBus } from "@/bus/global"
 import { ServerAuth } from "@/server/auth"
-import { writeHeapSnapshot } from "node:v8"
+import { heapSnapshot } from "./heap-snapshot-rpc"
 import { Heap } from "@/cli/heap"
 import { AppRuntime } from "@/effect/app-runtime"
 import { ensureProcessMetadata } from "@nocowboy/core/util/opencode-process"
@@ -22,6 +22,7 @@ import { SessionID } from "@/session/schema"
 import { InstanceStore } from "@/project/instance-store"
 import { killOwnedChildren, reapOrphanedChildren } from "@/nocowboy/child-registry"
 import { stopOwnedVerifiers } from "@/nocowboy/roadmap/audit"
+import { backlogApproval } from "./backlog-approval-rpc"
 
 ensureProcessMetadata("worker")
 
@@ -132,6 +133,7 @@ GlobalBus.on("event", (event) => {
 let server: Awaited<ReturnType<typeof Server.listen>> | undefined
 
 export const rpc = {
+  backlogApproval,
   async fetch(input: { url: string; method: string; headers: Record<string, string>; body?: string }) {
     fdMark("server:rpc-fetch:enter")
     const started = Date.now()
@@ -165,10 +167,7 @@ export const rpc = {
       body,
     }
   },
-  snapshot() {
-    const result = writeHeapSnapshot("server.heapsnapshot")
-    return result
-  },
+  snapshot: heapSnapshot,
   async server(input: { port: number; hostname: string; mdns?: boolean; cors?: string[]; allowInsecure?: boolean }) {
     if (server) await server.stop(true)
     server = await Server.listen(input)

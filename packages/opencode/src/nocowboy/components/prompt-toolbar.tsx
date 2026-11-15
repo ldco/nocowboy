@@ -9,8 +9,8 @@ import { useLocal } from "@tui/context/local"
 import { useDialog } from "@tui/ui/dialog"
 import { p } from "@tui/context/i18n"
 import { createAutopilotSessionFromLocal, launchAutopilot } from "@/nocowboy/cli/cmd/tui/component/autopilot-row"
-import { formatBacklogImportRequest } from "@/nocowboy/roadmap/backlog-scope"
-import { issueBacklogImportApproval } from "@/nocowboy/roadmap/backlog-import-guard"
+import { requestBacklogImport } from "./backlog-import-request"
+import { useBacklogApproval } from "@tui/context/backlog-approval"
 import { openBacklogImportDialog } from "./dialog-backlog-import"
 import { cancelRun, isRunActive, resumeCommand, stopCommand } from "./run-control"
 import { IconButton } from "./icon-button"
@@ -241,6 +241,7 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
   const sync = useSync()
   const dialog = useDialog()
   const { actions, refresh, backlog } = useWorkspaceActions()
+  const approval = useBacklogApproval()
 
   // While a turn is running (the agent or a roadmap worker is writing files),
   // commit/import would race it and stage a half-written state. Stop stays
@@ -258,11 +259,9 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
     })
 
   /**
-   * Ask what to import before launching — always. There is no "one unit, so
-   * skip the dialog" shortcut: the answer to "what will move out of a human
-   * inbox" must be a person's choice, and the approval minted here is what the
-   * server accepts. A missing listing cancels instead of falling back to
-   * "import everything"; dismissing returns `undefined`, which cancels.
+   * Ask what to import before launching — always. A missing listing cancels
+   * instead of falling back to "import everything"; dismissing returns
+   * undefined, which cancels.
    */
   const prepareImport = async (): Promise<string | undefined> => {
     let listing = backlog()
@@ -271,21 +270,7 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       listing = backlog()
     }
     if (!listing) return undefined
-
-    return new Promise<string | undefined>((resolve) => {
-      let settled = false
-      const finish = (value?: string) => {
-        if (settled) return
-        settled = true
-        resolve(value)
-      }
-      openBacklogImportDialog({
-        dialog,
-        listing: listing!,
-        onSelect: (scope) => finish(formatBacklogImportRequest(scope, issueBacklogImportApproval())),
-        onDismiss: () => finish(undefined),
-      })
-    })
+    return requestBacklogImport({ dialog, listing, mint: approval.mint })
   }
 
   return (

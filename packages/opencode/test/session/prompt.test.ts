@@ -37,6 +37,8 @@ import { SessionSummary } from "../../src/session/summary"
 import { Instruction } from "../../src/session/instruction"
 import { SessionProcessor } from "../../src/session/processor"
 import { SessionPrompt } from "../../src/session/prompt"
+import { BACKLOG_IMPORT_REJECTION, issueBacklogImportApproval, resetBacklogImportApprovals } from "@/nocowboy/roadmap/backlog-import-guard"
+import { formatBacklogImportRequest, formatBacklogScope } from "@/nocowboy/roadmap/backlog-scope"
 import { SessionRevert } from "../../src/session/revert"
 import { SessionRunState } from "../../src/session/run-state"
 import { MessageID, PartID, SessionID } from "../../src/session/schema"
@@ -56,6 +58,7 @@ import { Ripgrep } from "../../src/file/ripgrep"
 import { Format } from "../../src/format"
 import { Reference } from "../../src/reference/reference"
 import { provideTmpdirInstance, provideTmpdirServer } from "../fixture/fixture"
+import { makeHttp } from "../fixture/session-http"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 import { httpError, reply, TestLLMServer } from "../lib/llm-server"
 import { SyncEvent } from "@/sync"
@@ -64,15 +67,6 @@ import { BackgroundJob } from "@/background/job"
 import { EventV2Bridge } from "@/event-v2-bridge"
 
 void Log.init({ print: false })
-const summary = Layer.succeed(
-  SessionSummary.Service,
-  SessionSummary.Service.of({
-    summarize: () => Effect.void,
-    diff: () => Effect.succeed([]),
-    computeDiff: () => Effect.succeed([]),
-  }),
-)
-
 const ref = {
   providerID: ProviderID.make("test"),
   modelID: ModelID.make("test-model"),
@@ -173,130 +167,6 @@ function errorTool(parts: MessageV2.Part[]) {
   const part = toolPart(parts)
   expect(part?.state.status).toBe("error")
   return part?.state.status === "error" ? (part as ErrorToolPart) : undefined
-}
-
-const mcp = Layer.succeed(
-  MCP.Service,
-  MCP.Service.of({
-    status: () => Effect.succeed({}),
-    clients: () => Effect.succeed({}),
-    tools: () => Effect.succeed({}),
-    prompts: () => Effect.succeed({}),
-    resources: () => Effect.succeed({}),
-    add: () => Effect.succeed({ status: { status: "disabled" as const } }),
-    connect: () => Effect.void,
-    disconnect: () => Effect.void,
-    getPrompt: () => Effect.succeed(undefined),
-    call: () => Effect.succeed(undefined),
-    readResource: () => Effect.succeed(undefined),
-    startAuth: () => Effect.die("unexpected MCP auth in prompt-effect tests"),
-    authenticate: () => Effect.die("unexpected MCP auth in prompt-effect tests"),
-    finishAuth: () => Effect.die("unexpected MCP auth in prompt-effect tests"),
-    removeAuth: () => Effect.void,
-    supportsOAuth: () => Effect.succeed(false),
-    hasStoredTokens: () => Effect.succeed(false),
-    getAuthStatus: () => Effect.succeed("not_authenticated" as const),
-  }),
-)
-
-const lsp = Layer.succeed(
-  LSP.Service,
-  LSP.Service.of({
-    init: () => Effect.void,
-    status: () => Effect.succeed([]),
-    hasClients: () => Effect.succeed(false),
-    touchFile: () => Effect.void,
-    diagnostics: () => Effect.succeed({}),
-    stopWithin: () => Effect.succeed(0),
-    hover: () => Effect.succeed(undefined),
-    definition: () => Effect.succeed([]),
-    references: () => Effect.succeed([]),
-    implementation: () => Effect.succeed([]),
-    documentSymbol: () => Effect.succeed([]),
-    workspaceSymbol: () => Effect.succeed([]),
-    prepareCallHierarchy: () => Effect.succeed([]),
-    incomingCalls: () => Effect.succeed([]),
-    outgoingCalls: () => Effect.succeed([]),
-  }),
-)
-
-const status = SessionStatus.layer.pipe(Layer.provideMerge(Bus.layer))
-const run = SessionRunState.layer.pipe(Layer.provide(status))
-const infra = Layer.mergeAll(NodeFileSystem.layer, CrossSpawnSpawner.defaultLayer)
-function makeHttp() {
-  const deps = Layer.mergeAll(
-    Activity.defaultLayer,
-    Session.defaultLayer,
-    BackgroundJob.defaultLayer,
-    Snapshot.defaultLayer,
-    LLM.defaultLayer,
-    Env.defaultLayer,
-    AgentSvc.defaultLayer,
-    Command.defaultLayer,
-    Permission.defaultLayer,
-    Plugin.defaultLayer,
-    Config.defaultLayer,
-    ProviderSvc.defaultLayer,
-    lsp,
-    mcp,
-    AppFileSystem.defaultLayer,
-    status,
-    SyncEvent.defaultLayer,
-    EventV2Bridge.defaultLayer,
-  ).pipe(Layer.provideMerge(infra), Layer.provide(RuntimeFlags.layer({ experimentalEventSystem: true })))
-  const question = Question.layer.pipe(Layer.provideMerge(deps))
-  const todo = Todo.layer.pipe(Layer.provideMerge(deps))
-  const registry = ToolRegistry.layer.pipe(
-    Layer.provide(Skill.defaultLayer),
-    Layer.provide(FetchHttpClient.layer),
-    Layer.provide(CrossSpawnSpawner.defaultLayer),
-    Layer.provide(Git.defaultLayer),
-    Layer.provide(Reference.defaultLayer),
-    Layer.provide(Ripgrep.defaultLayer),
-    Layer.provide(Format.defaultLayer),
-    Layer.provideMerge(todo),
-    Layer.provideMerge(question),
-    Layer.provideMerge(deps),
-  )
-  const trunc = Truncate.layer.pipe(Layer.provideMerge(deps))
-  const proc = SessionProcessor.layer.pipe(
-    Layer.provide(summary),
-    Layer.provide(Image.defaultLayer),
-    Layer.provideMerge(deps),
-  )
-  const compact = SessionCompaction.layer.pipe(Layer.provideMerge(proc), Layer.provideMerge(deps))
-  return Layer.mergeAll(
-    TestLLMServer.layer,
-    BackgroundJob.defaultLayer,
-    SessionPrompt.layer.pipe(
-      Layer.provide(SessionRevert.defaultLayer),
-      Layer.provide(Image.defaultLayer),
-      Layer.provide(summary),
-      Layer.provideMerge(run),
-      Layer.provideMerge(compact),
-      Layer.provideMerge(proc),
-      Layer.provideMerge(registry),
-      Layer.provideMerge(trunc),
-      Layer.provideMerge(question), // kilocode_change - SessionPrompt now dismisses questions via its service dependency
-      Layer.provide(Instruction.defaultLayer),
-      Layer.provide(SystemPrompt.defaultLayer),
-      Layer.provideMerge(deps),
-    ),
-  ).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        summary,
-        deps,
-        Config.defaultLayer,
-        RuntimeFlags.layer({ experimentalEventSystem: true }),
-        BackgroundJob.defaultLayer,
-        Bus.layer,
-        infra,
-        Storage.defaultLayer,
-        Reference.defaultLayer,
-      ),
-    ),
-  )
 }
 
 const it = testEffect(makeHttp())
@@ -3972,5 +3842,86 @@ it.live(
         }),
       },
     ),
+  30_000,
+)
+
+// nocowboy_change: the toolbar import is a human decision. Mint and consume must
+// happen in one realm — a token minted in the TUI thread was invisible to the
+// server worker, so every click was refused (2026-11-15).
+const BACKLOG_PROOF = "\n## Проверка\n\n```bash\nbun test test/nocowboy/backlog-import.test.ts\n```\n"
+
+async function seedBacklog(dir: string) {
+  await Bun.write(
+    path.join(dir, "docs", "roadmap.json"),
+    JSON.stringify({ versions: [{ tag: "v1.0.0", description: "one" }], features: [] }, null, 2) + "\n",
+  )
+  await Bun.write(path.join(dir, "docs", "backlog", "1.0.0", "idea.md"), "# Idea\n\nNotes.\n" + BACKLOG_PROOF)
+}
+
+const localAnswerText = (parts: MessageV2.Part[]) =>
+  parts.find((part): part is Extract<MessageV2.Part, { type: "text" }> => part.type === "text")?.text ?? ""
+
+const exists = (file: string) => Effect.promise(() => Bun.file(file).exists())
+
+it.live("workspace.import-backlog refuses without a human approval", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ dir }) {
+      resetBacklogImportApprovals()
+      yield* Effect.promise(() => seedBacklog(dir))
+      const { prompt, chat } = yield* boot()
+      const result = yield* prompt.command({
+        sessionID: chat.id,
+        command: "workspace.import-backlog",
+        arguments: "all",
+      })
+      expect(localAnswerText(result.parts).startsWith(BACKLOG_IMPORT_REJECTION)).toBe(true)
+      // Nothing moved: the inbox is untouched.
+      expect(yield* exists(path.join(dir, "docs", "backlog", "1.0.0", "idea.md"))).toBe(true)
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
+it.live("workspace.import-backlog imports the unit the human confirmed", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ dir }) {
+      resetBacklogImportApprovals()
+      yield* Effect.promise(() => seedBacklog(dir))
+      const { prompt, chat } = yield* boot()
+      const scope = { kind: "dir" as const, name: "1.0.0" }
+      const token = issueBacklogImportApproval(formatBacklogScope(scope))
+      const result = yield* prompt.command({
+        sessionID: chat.id,
+        command: "workspace.import-backlog",
+        arguments: formatBacklogImportRequest(scope, token),
+      })
+      expect(localAnswerText(result.parts)).toContain("Backlog import: added 1 feature(s)")
+      expect(yield* exists(path.join(dir, "docs", "backlog", "working", "1.0.0", "idea.md"))).toBe(true)
+      expect(yield* exists(path.join(dir, "docs", "backlog", "1.0.0", "idea.md"))).toBe(false)
+      const roadmap = JSON.parse(yield* Effect.promise(() => Bun.file(path.join(dir, "docs", "roadmap.json")).text()))
+      expect(roadmap.features.some((feature: any) => feature.id === "idea")).toBe(true)
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
+it.live("workspace.import-backlog refuses a token minted for another unit", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ dir }) {
+      resetBacklogImportApprovals()
+      yield* Effect.promise(() => seedBacklog(dir))
+      const { prompt, chat } = yield* boot()
+      const token = issueBacklogImportApproval(formatBacklogScope({ kind: "dir", name: "1.0.0" }))
+      const result = yield* prompt.command({
+        sessionID: chat.id,
+        command: "workspace.import-backlog",
+        arguments: formatBacklogImportRequest({ kind: "all" }, token),
+      })
+      expect(localAnswerText(result.parts).startsWith(BACKLOG_IMPORT_REJECTION)).toBe(true)
+    }),
+    { git: true, config: providerCfg },
+  ),
   30_000,
 )

@@ -13,10 +13,8 @@ import * as TuiAudio from "@tui/util/audio"
 import {
   CliRenderEvents,
   MouseButton,
-  TextAttributes,
   RGBA,
   type CliRenderer,
-  type CliRendererConfig,
 } from "@opentui/core"
 import { RouteProvider, useRoute } from "@tui/context/route"
 import { LastSession } from "./last-session"
@@ -47,6 +45,7 @@ import { ProjectProvider } from "@tui/context/project"
 import { EditorContextProvider } from "@tui/context/editor"
 import { useEvent } from "@tui/context/event"
 import { SDKProvider, useSDK } from "@tui/context/sdk"
+import { BacklogApprovalProvider, type BacklogApprovalMinter } from "@tui/context/backlog-approval"
 import { isTurnAbortTimeout, turnAbortSignal } from "@/nocowboy/cli/cmd/tui/abort-turn" // nocowboy_change - bounded ESC abort
 import { StartupLoading } from "@/nocowboy/cli/cmd/tui/component/startup-loading"
 import { SyncProvider, useSync } from "@tui/context/sync"
@@ -106,7 +105,9 @@ import { memoryStatus } from "@/nocowboy/nutausik-client"
 import { createTuiAttention } from "@tui/attention"
 import { createDesktopNotifier } from "@tui/desktop-notification"
 import { FormatError, FormatUnknownError } from "@/cli/error"
-import { kitty, resetTerminalState } from "@tui/util/terminal"
+import { resetTerminalState } from "@tui/util/terminal"
+import { rendererConfig } from "./renderer-config"
+import { createErrorFallback } from "./component/error-fallback"
 import * as AppExit from "@/nocowboy/tui/app-exit"
 import { CommandPaletteProvider, useCommandPalette } from "@tui/context/command-palette"
 import { OpencodeKeymapProvider, registerOpencodeKeymap, useBindings, useOpencodeKeymap } from "@tui/keymap"
@@ -162,34 +163,6 @@ const appBindingCommands = [
   "sidebar.toggle",
 ] as const
 
-function rendererConfig(_config: TuiConfig.Resolved): CliRendererConfig {
-  const mouseEnabled = !Flag.NOCOWBOY_DISABLE_MOUSE && (_config.mouse ?? true)
-  const keyboard = kitty()
-
-  return {
-    externalOutputMode: "passthrough",
-    targetFps: 60,
-    gatherStats: false,
-    exitOnCtrlC: false,
-    ...(keyboard ? { useKittyKeyboard: {} } : {}),
-    autoFocus: false,
-    openConsoleOnError: false,
-    useMouse: mouseEnabled,
-    // Fallback dimensions when terminal queries (ESC[14t]) don't receive
-    // responses from piped/non-interactive terminals.
-    width: process.stdout.columns || 80,
-    height: process.stdout.rows || 24,
-    consoleOptions: {
-      keyBindings: [{ name: "y", ctrl: true, action: "copy-selection" }],
-      onCopySelection: (text) => {
-        Clipboard.copy(text).catch((error) => {
-          console.error(`Failed to copy console selection to clipboard: ${error}`)
-        })
-      },
-    },
-  }
-}
-
 function errorMessage(error: unknown) {
   const formatted = FormatError(error)
   if (formatted !== undefined) return formatted
@@ -216,6 +189,8 @@ export type TuiInput = {
   fetch?: typeof fetch
   headers?: RequestInit["headers"]
   events?: EventSource
+  /** mints the human backlog-import approval inside the server realm. */
+  backlogApproval?: BacklogApprovalMinter
 }
 
 export type TuiMountOptions = {
@@ -293,11 +268,7 @@ export function TuiProviders(
   }
 
   return (
-    <ErrorBoundary
-      fallback={(error, reset) => (
-        <ErrorComponent error={error} reset={reset} onBeforeExit={onBeforeExit} onExit={onExit} mode={props.mode} />
-      )}
-    >
+    <ErrorBoundary fallback={createErrorFallback({ mode: props.mode, onExit, onBeforeExit })}>
       <OpencodeKeymapProvider keymap={keymap}>
         <ArgsProvider {...props.input.args}>
           <ExitProvider onBeforeExit={onBeforeExit} onExit={onExit}>
@@ -314,6 +285,7 @@ export function TuiProviders(
                   }
                 >
                   <TuiConfigProvider config={props.input.config}>
+                    <BacklogApprovalProvider mint={props.input.backlogApproval}>
                     <SDKProvider
                       url={props.input.url}
                       directory={props.input.directory}
@@ -348,6 +320,7 @@ export function TuiProviders(
                         </SyncProvider>
                       </ProjectProvider>
                     </SDKProvider>
+                    </BacklogApprovalProvider>
                   </TuiConfigProvider>
                 </RouteProvider>
               </ToastProvider>
@@ -1411,112 +1384,3 @@ function PerfReadyMarker() {
   return null
 }
 
-function tryUseRenderer() {
-  try {
-    return useRenderer()
-  } catch {
-    return undefined
-  }
-}
-
-function tryUseTerminalDimensions() {
-  try {
-    return useTerminalDimensions()
-  } catch {
-    return undefined
-  }
-}
-
-function ErrorComponent(props: {
-  error: Error
-  reset: () => void
-  onBeforeExit?: () => Promise<void>
-  onExit: () => Promise<void>
-  mode?: "dark" | "light"
-}) {
-  const term = tryUseTerminalDimensions()
-  const renderer = tryUseRenderer()
-
-  const height = () => term?.().height ?? process.stdout.rows ?? 24
-
-  const handleExit = async () => {
-    await props.onBeforeExit?.()
-    renderer?.setTerminalTitle("")
-    renderer?.destroy()
-    win32FlushInputBuffer()
-    resetTerminalState()
-    await props.onExit()
-  }
-
-  try {
-    useKeyboard((evt) => {
-      if (evt.ctrl && evt.name === "c") {
-        handleExit()
-      }
-    })
-  } catch {
-    // Keyboard handler unavailable — renderer context may be missing.
-    // Ctrl+C will still work via the default signal handler.
-  }
-
-  const [copied, setCopied] = createSignal(false)
-
-  const issueURL = new URL("https://github.com/ldco/nocowboy/issues/new?template=bug-report.yml")
-
-  // Choose safe fallback colors per mode since theme context may not be available
-  const isLight = props.mode === "light"
-  const colors = {
-    bg: isLight ? "#ffffff" : "#0a0a0a",
-    text: isLight ? "#1a1a1a" : "#eeeeee",
-    muted: isLight ? "#8a8a8a" : "#808080",
-    primary: isLight ? "#3b7dd8" : "#fab283",
-  }
-
-  if (props.error.message) {
-    issueURL.searchParams.set("title", `opentui: fatal: ${props.error.message}`)
-  }
-
-  if (props.error.stack) {
-    issueURL.searchParams.set(
-      "description",
-      "```\n" + props.error.stack.substring(0, 6000 - issueURL.toString().length) + "...\n```",
-    )
-  }
-
-  issueURL.searchParams.set("nocowboy-version", InstallationVersion)
-
-  const copyIssueURL = () => {
-    Clipboard.copy(issueURL.toString()).then(() => {
-      setCopied(true)
-    })
-  }
-
-  return (
-    <box flexDirection="column" gap={1} backgroundColor={colors.bg}>
-      <box flexDirection="row" gap={1} alignItems="center">
-        <text attributes={TextAttributes.BOLD} fg={colors.text}>
-          Please report an issue.
-        </text>
-        <box onMouseUp={copyIssueURL} backgroundColor={colors.primary} padding={1}>
-          <text attributes={TextAttributes.BOLD} fg={colors.bg}>
-            Copy issue URL (exception info pre-filled)
-          </text>
-        </box>
-        {copied() && <text fg={colors.muted}>{t("common.copied")}</text>}
-      </box>
-      <box flexDirection="row" gap={2} alignItems="center">
-        <text fg={colors.text}>{t("error.fatal")}</text>
-        <box onMouseUp={props.reset} backgroundColor={colors.primary} padding={1}>
-          <text fg={colors.bg}>{t("error.resetTui")}</text>
-        </box>
-        <box onMouseUp={handleExit} backgroundColor={colors.primary} padding={1}>
-          <text fg={colors.bg}>{t("error.exit")}</text>
-        </box>
-      </box>
-      <scrollbox height={Math.floor(height() * 0.7)}>
-        <text fg={colors.muted}>{props.error.stack}</text>
-      </scrollbox>
-      <text fg={colors.text}>{props.error.message}</text>
-    </box>
-  )
-}
