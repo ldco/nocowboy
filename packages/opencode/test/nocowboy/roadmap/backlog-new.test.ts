@@ -76,6 +76,16 @@ describe("createBacklogTicket", () => {
     expect(result.error).toContain("is not a release version")
   })
 
+  it("refuses a ticket for a release that already shipped", () => {
+    const root = project({ versions: [{ tag: "v1.27.8", description: "shipped" }], features: [] })
+    const result = createBacklogTicket({ root, version: "1.27.8", title: "Post-mortem leftover" })
+
+    expect(result.ok).toBe(false)
+    expect(result.error).toContain("v1.27.8 is already shipped")
+    expect(result.error).toContain("docs/backlog/finished/1.27.8/")
+    expect(existsSync(join(root, "docs", "backlog", "1.27.8"))).toBe(false)
+  })
+
   it("creates the ticket through the real CLI tree", () => {
     const root = project()
     const spawned = Bun.spawnSync(

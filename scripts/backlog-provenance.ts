@@ -37,15 +37,12 @@
  * importer, so the gate can never disagree with the lifecycle it enforces.
  */
 
-import { existsSync, readdirSync } from "node:fs"
-import { join, relative, resolve, sep } from "node:path"
+import { existsSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { loadRoadmapPair, FINISHED_ROADMAP_FILE, ROADMAP_FILE } from "./lib/roadmap-types"
-import {
-  BACKLOG_ARCHIVE_DIRS,
-  compareVersions,
-  isIdeaFile,
-  releaseDirName,
-} from "../packages/opencode/src/nocowboy/roadmap/backlog-import"
+import { compareVersions, releaseDirName } from "../packages/opencode/src/nocowboy/roadmap/backlog-import"
+import { inboxReport } from "../packages/opencode/src/nocowboy/roadmap/backlog-inbox-report"
+import { releaseAuthority } from "../packages/opencode/src/nocowboy/roadmap/backlog-release-guard"
 
 /** The first release whose backlog provenance is mandatory. */
 export const PROVENANCE_VERSION = "v1.24.0"
@@ -74,40 +71,6 @@ export interface ProvenanceResult {
   /** Markdown tickets waiting in the human inbox (`docs/backlog/<release>/`). */
   inbox: number
   issues: ProvenanceIssue[]
-}
-
-/**
- * Folders under `docs/backlog/` that are NOT the inbox. The importer treats
- * every other folder as a release folder (backlog-import.ts: `isBacklogArchiveDir`),
- * so the gate must use the same rule — otherwise `docs/backlog/ideas/` would be
- * imported by the button and never counted here.
- */
-const INBOX_SKIP = new Set<string>(BACKLOG_ARCHIVE_DIRS)
-
-/**
- * Every ticket file under `dir`, recursively, in stable order. The "is a
- * ticket" rule is the importer's own (`isIdeaFile`): `README.md` is a folder
- * legend, not an idea, and must not be counted or checked for duplicates.
- */
-function ticketFiles(dir: string): string[] {
-  const files: string[] = []
-  let entries
-  try {
-    entries = readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return files
-  }
-  for (const entry of entries) {
-    const full = join(dir, entry.name)
-    if (entry.isDirectory()) files.push(...ticketFiles(full))
-    else if (entry.isFile() && isIdeaFile(entry.name)) files.push(full)
-  }
-  return files.sort()
-}
-
-/** Repo-relative, forward-slash form — the form `source` is written in. */
-function relativePath(root: string, file: string): string {
-  return relative(root, file).split(sep).join("/")
 }
 
 function normalized(value: string | undefined): string {
@@ -192,47 +155,17 @@ export function checkBacklogProvenance(root: string): ProvenanceResult {
     }
   }
 
-  // file -> feature: a ticket in `working/` without an owning feature means the
-  // file was moved past the import button. The TUI shows the plan, not the
-  // folder, so that state reads as "the plan is missing work that is in
-  // progress" — exactly the desync this half of the gate removes.
-  const working = ticketFiles(join(root, BACKLOG_WORKING_DIR)).map((file) => relativePath(root, file))
-  for (const file of working) {
-    if (sources.has(file)) continue
-    issues.push({
-      feature: "(backlog)",
-      message:
-        `backlog file ${file} sits in working/ but no roadmap feature points at it; ` +
-        `import it with the backlog button or move it back to docs/backlog/<release>/`,
-    })
-  }
+  // Inbox vs working/ is one concern — where a file lives versus what the plan
+  // says about it — so it lives in the guard (ADR-030): shipped-release tickets,
+  // orphans in working/, and one-ticket-one-place.
+  const report = inboxReport({
+    root,
+    owned: new Set(sources.keys()),
+    authority: releaseAuthority(pair.active.versions),
+  })
+  issues.push(...report.issues)
 
-  // One ticket, one place: a copy kept in the inbox after the import makes the
-  // same work look queued and in flight at once.
-  // Inbox = every ticket the import button would read: all markdown under
-  // `docs/backlog/`, minus the archive folders. Root-level files count too —
-  // they are scheduled for the next release at import time.
-  const inbox: string[] = []
-  const backlogDir = join(root, "docs", "backlog")
-  for (const file of ticketFiles(backlogDir)) {
-    const rel = relativePath(root, file)
-    const scoped = rel.slice("docs/backlog/".length)
-    const top = scoped.includes("/") ? scoped.slice(0, scoped.indexOf("/")) : ""
-    if (INBOX_SKIP.has(top)) continue
-    inbox.push(rel)
-    const name = rel.slice(rel.lastIndexOf("/") + 1)
-    // A ticket is queued or imported, never both: the same file in the archive
-    // means a copy was left behind (or the import ran twice).
-    const duplicate = working.find((workingPath) => workingPath.endsWith(`/${name}`))
-    if (!duplicate) continue
-    issues.push({
-      feature: "(backlog)",
-      message:
-        `ticket ${rel} duplicates ${duplicate}; a ticket is either queued or imported, never both`,
-    })
-  }
-
-  return { ok: issues.length === 0, checked, working: working.length, inbox: inbox.length, issues }
+  return { ok: issues.length === 0, checked, working: report.working.length, inbox: report.inbox.length, issues }
 }
 
 /** Human-readable report for the CLI and the pre-commit hook. */

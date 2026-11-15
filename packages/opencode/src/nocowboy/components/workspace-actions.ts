@@ -17,7 +17,11 @@
  * status) through the file API and feeds them here.
  */
 import { TERMINAL_STATUSES } from "@/nocowboy/roadmap/status"
-import { isReleaseFolderName, type BacklogImportScope } from "@/nocowboy/roadmap/backlog-scope"
+import {
+  BACKLOG_ARCHIVE_DIRS,
+  isReleaseFolderName,
+  type BacklogImportScope,
+} from "@/nocowboy/roadmap/backlog-scope"
 
 export type WorkspaceActions = {
   /** There are uncommitted changes to commit. */
@@ -29,8 +33,6 @@ export type WorkspaceActions = {
 }
 
 const NONE: WorkspaceActions = { commit: false, importBacklog: false, finishRoadmap: false }
-
-export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"]
 
 export type BacklogNode = { name: string; type: string; path?: string }
 
@@ -124,7 +126,9 @@ export function backlogGroupDirectories(
   return nodes
     .filter(
       (node) =>
-        node.type === "directory" && !BACKLOG_ARCHIVE_DIRS.includes(node.name) && !node.name.startsWith("."),
+        node.type === "directory" &&
+        !(BACKLOG_ARCHIVE_DIRS as ReadonlyArray<string>).includes(node.name) &&
+        !node.name.startsWith("."),
     )
     .map((node) => node.path ?? `docs/backlog/${node.name}`)
 }

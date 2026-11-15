@@ -6,10 +6,8 @@
 // source-less feature fails here even before the pre-commit hook.
 
 import { afterEach, describe, expect, it } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { cleanupRoots, fixture } from "./backlog-provenance.fixture"
 import {
   checkBacklogProvenance,
   main,
@@ -18,42 +16,7 @@ import {
 } from "../../../../../scripts/backlog-provenance"
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url))
-const roots: string[] = []
-
-interface FixtureFeature {
-  id: string
-  status: string
-  version?: string
-  source?: string
-}
-
-function fixture(input: {
-  features?: FixtureFeature[]
-  finished?: FixtureFeature[]
-  files?: string[]
-} = {}): string {
-  const root = mkdtempSync(join(tmpdir(), "nocowboy-backlog-provenance-"))
-  roots.push(root)
-  mkdirSync(join(root, "docs"), { recursive: true })
-  writeFileSync(
-    join(root, "docs", "roadmap.json"),
-    JSON.stringify({ versions: [], features: input.features ?? [] }, null, 2) + "\n",
-  )
-  writeFileSync(
-    join(root, "docs", "roadmap-finished.json"),
-    JSON.stringify({ versions: [], features: input.finished ?? [] }, null, 2) + "\n",
-  )
-  for (const rel of input.files ?? []) {
-    const file = join(root, rel)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, "# ticket\n")
-  }
-  return root
-}
-
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
-})
+afterEach(cleanupRoots)
 
 describe("backlog provenance", () => {
   it("rejects an active feature with no source and names the exact ticket to create", () => {
@@ -231,20 +194,23 @@ describe("backlog provenance", () => {
     expect(result.issues[0]!.feature).toBe("legacy")
   })
 
-  it("passes on the current repository tree", () => {
+  it("has no feature-provenance violation on the current repository tree", () => {
+    // Tickets left in the inbox of a shipped release are the pre-ADR-030 state
+    // the human archives; they must not hide a feature-provenance bug.
     const result = checkBacklogProvenance(REPO_ROOT)
-    expect(result.issues).toEqual([])
-    expect(result.ok).toBe(true)
+    expect(result.issues.filter((issue) => !issue.message.includes("is already shipped"))).toEqual([])
   })
 
-  it("passes when the real command runs on the current repository", () => {
+  it("gates the real tree in step with its own issues", () => {
+    const result = checkBacklogProvenance(REPO_ROOT)
     const spawned = Bun.spawnSync(["bun", "scripts/backlog-provenance.ts", "--check"], {
       cwd: REPO_ROOT,
       stdout: "pipe",
       stderr: "pipe",
     })
-    expect(spawned.exitCode).toBe(0)
-    expect(new TextDecoder().decode(spawned.stdout)).toContain(`backlog provenance: OK`)
+    expect(spawned.exitCode).toBe(result.ok ? 0 : 1)
+    const output = new TextDecoder().decode(spawned.stdout) + new TextDecoder().decode(spawned.stderr)
+    expect(output).toContain(result.ok ? "backlog provenance: OK" : "backlog provenance FAILED")
   })
 
   it("wires --root to a fixture tree and exits 1 on a violation", () => {

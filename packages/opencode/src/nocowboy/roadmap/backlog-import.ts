@@ -21,17 +21,25 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import path from "node:path"
-import { BACKLOG_SCOPE_ALL, RELEASE_FOLDER, type BacklogImportScope } from "./backlog-scope"
+import {
+  BACKLOG_ARCHIVE_DIRS,
+  BACKLOG_SCOPE_ALL,
+  RELEASE_FOLDER,
+  isIdeaFile,
+  compareVersions,
+  parseVersion,
+  releaseDirName,
+  versionTag,
+  type BacklogImportScope,
+} from "./backlog-scope"
 import { deriveVerify, type VerifyDef } from "./verify"
 import { refusalForUnverifiable } from "./backlog-import-refusal"
 import { loadRoadmapForImport } from "./roadmap-read"
+import { BACKLOG_DIR, BACKLOG_WORKING_DIR, shippedInboxRefusal } from "./backlog-release-guard"
 
-export const BACKLOG_DIR = "docs/backlog"
-export const BACKLOG_WORKING = "docs/backlog/working"
+export { BACKLOG_DIR }
+export const BACKLOG_WORKING = BACKLOG_WORKING_DIR
 const FINISHED_ROADMAP_PATH = "docs/roadmap-finished.json"
-
-/** Archive folders inside the backlog. Every other folder is a release. */
-export const BACKLOG_ARCHIVE_DIRS = ["working", "finished"] as const
 
 const VERSION = RELEASE_FOLDER
 const PACKAGE_JSON = path.join("packages", "opencode", "package.json")
@@ -107,39 +115,9 @@ function normalizeTitle(title: string): string {
   return title.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 }
 
-/** `1.8.6` and `v1.8.6` both become the roadmap tag `v1.8.6`. */
-export function versionTag(name: string): string | undefined {
-  const trimmed = name.trim()
-  if (!VERSION.test(trimmed)) return undefined
-  return `v${trimmed.replace(/^v/i, "")}`
-}
-
-/** Directory name used for a tag: the tag without its `v` prefix. */
-export function releaseDirName(tag: string): string {
-  return tag.replace(/^v/i, "")
-}
-
-function parseVersion(tag: string): [number, number, number] | undefined {
-  const match = VERSION.exec(tag.trim())
-  if (!match) return undefined
-  return [Number(match[1]), Number(match[2]), Number(match[3])]
-}
-
-/** Semver order with the same prerelease rule npm uses: 1.0.0-rc < 1.0.0. */
-export function compareVersions(a: string, b: string): number {
-  const left = parseVersion(a)
-  const right = parseVersion(b)
-  if (!left || !right) return a.localeCompare(b)
-  for (let i = 0; i < 3; i++) {
-    if (left[i] !== right[i]) return left[i] - right[i]
-  }
-  const leftPre = VERSION.exec(a.trim())?.[4]
-  const rightPre = VERSION.exec(b.trim())?.[4]
-  if (leftPre === rightPre) return 0
-  if (!leftPre) return 1
-  if (!rightPre) return -1
-  return leftPre.localeCompare(rightPre)
-}
+// Version primitives live in `backlog-scope` so the inbox gate can use them
+// without importing this module (that would be a cycle: guard <- import <- guard).
+export { BACKLOG_ARCHIVE_DIRS, compareVersions, isIdeaFile, releaseDirName, versionTag }
 
 /** Current release, read from the package the binary is built from. */
 function currentVersion(root: string): string | undefined {
@@ -315,10 +293,6 @@ interface InboxFile {
   rel: string
   /** Release tag inherited from the folder the file sits in. */
   version?: string
-}
-
-export function isIdeaFile(name: string): boolean {
-  return /\.md$/i.test(name) && !/^readme\.md$/i.test(name)
 }
 
 export function isBacklogArchiveDir(name: string): boolean {
@@ -511,9 +485,16 @@ export function importBacklog(root: string, scope: BacklogImportScope = BACKLOG_
 
   const warnings = legacyWarnings(root)
   const { entries, sources, skippedDirs } = readInbox(root, scope)
-  for (const dir of skippedDirs) {
-    warnings.push(`${dir}/ is not a release folder (expected ${BACKLOG_DIR}/<x.y.z>/); its files were skipped.`)
-  }
+  warnings.push(
+    ...skippedDirs.map(
+      (dir) => `${dir}/ is not a release folder (expected ${BACKLOG_DIR}/<x.y.z>/); its files were skipped.`,
+    ),
+  )
+
+  // ADR-030: one ticket for a shipped release refuses the whole batch, before
+  // the roadmap write. The human archives those files in `finished/`.
+  const shipped = shippedInboxRefusal({ entries, versions: data.versions })
+  if (shipped) return { ...empty, warnings, message: shipped.message }
 
   // The finished history is part of the dedupe set: a done ticket must not be
   // planned again just because the active roadmap no longer contains it.

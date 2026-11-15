@@ -9,6 +9,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { BACKLOG_DIR, releaseDirName, slugifyTitle, versionTag } from "./backlog-import"
+import { isReleasedVersion, releaseAuthority } from "./backlog-release-guard"
+import { loadRoadmapForImport } from "./roadmap-read"
 
 interface CreateBacklogTicketInput {
   /** Repository root. */
@@ -67,6 +69,22 @@ export function createBacklogTicket(input: CreateBacklogTicketInput): CreateBack
     return {
       ok: false,
       error: `"${input.version}" is not a release version; expected x.y.z (for example 1.24.0)`,
+    }
+  }
+
+  // ADR-030: the inbox is queued work. A ticket for a shipped release is a
+  // leftover that makes finished work look pending; it belongs in `finished/`.
+  const loaded = loadRoadmapForImport(root)
+  const authority = loaded.ok
+    ? releaseAuthority((loaded.data as { versions?: ReadonlyArray<{ tag?: unknown; description?: unknown }> }).versions)
+    : undefined
+  if (isReleasedVersion(tag, authority)) {
+    const shipped = releaseDirName(tag)
+    return {
+      ok: false,
+      error:
+        `v${shipped} is already shipped (release authority v${releaseDirName(authority ?? "")}); ` +
+        `create the ticket for the next release, or keep a post-mortem note in ${BACKLOG_DIR}/finished/${shipped}/`,
     }
   }
 
