@@ -5,7 +5,8 @@
 // from the other roadmap repairs so each module stays under the structure limit.
 
 import { EOL } from "os"
-import { applyReinstate, planReinstate, readReinstateInput } from "@/nocowboy/roadmap/reinstate"
+import { planReinstate } from "@/nocowboy/roadmap/reinstate"
+import { applyReinstate, readReinstateInput } from "@/nocowboy/roadmap/reinstate-io"
 import { isAncestor } from "./roadmap-repair"
 
 /**
@@ -15,7 +16,13 @@ import { isAncestor } from "./roadmap-repair"
  * verdict plus a `merged_sha` that is an ancestor of HEAD. Dry-run by default;
  * the review block is preserved so the next drained audit still decides.
  */
-export function reinstatePromoted(options: { root: string; apply: boolean; afterWrite?: () => void }): number {
+export function reinstatePromoted(options: {
+  root: string
+  apply: boolean
+  since?: string
+  until?: string
+  afterWrite?: () => void
+}): number {
   const input = readReinstateInput(options.root)
   if (!input.active) {
     process.stderr.write(`❌ could not read docs/roadmap.json: ${input.error ?? "unknown error"}${EOL}`)
@@ -25,6 +32,8 @@ export function reinstatePromoted(options: { root: string; apply: boolean; after
     active: input.active,
     ...(input.finished ? { finished: input.finished } : {}),
     inHead: (sha) => isAncestor(options.root, sha),
+    ...(options.since ? { since: options.since } : {}),
+    ...(options.until ? { until: options.until } : {}),
   })
   for (const item of plan.restore) {
     process.stdout.write(

@@ -646,10 +646,19 @@ export const RoadmapCommand = cmd({
         describe:
           "move rows a mid-plan completion audit promoted back to merged when their merge is proven in the trunk (default: dry-run)",
         builder: (y: any) =>
-          y.option("apply", { type: "boolean", default: false, describe: "write the restored rows (default: dry-run)" }),
+          y
+            .option("apply", { type: "boolean", default: false, describe: "write the restored rows (default: dry-run)" })
+            .option("since", { type: "string", describe: "only rows whose audit ran at/after this ISO timestamp" })
+            .option("until", { type: "string", describe: "only rows whose audit ran at/before this ISO timestamp" }),
         handler: (args: any) =>
           process.exit(
-            reinstatePromoted({ root: PROJECT_ROOT, apply: args.apply === true, afterWrite: () => void generateDocs() }),
+            reinstatePromoted({
+              root: PROJECT_ROOT,
+              apply: args.apply === true,
+              ...(args.since ? { since: String(args.since) } : {}),
+              ...(args.until ? { until: String(args.until) } : {}),
+              afterWrite: () => void generateDocs(),
+            }),
           ),
       })
       .command({

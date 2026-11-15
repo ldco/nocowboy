@@ -8,7 +8,8 @@ import { describe, expect, test } from "bun:test"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { RoadmapFeature } from "../../../src/nocowboy/roadmap/archive"
-import { applyReinstate, planReinstate, readReinstateInput } from "../../../src/nocowboy/roadmap/reinstate"
+import { planReinstate } from "../../../src/nocowboy/roadmap/reinstate"
+import { applyReinstate, readReinstateInput } from "../../../src/nocowboy/roadmap/reinstate-io"
 import { tmpdir } from "../../fixture/fixture"
 
 const SHA = "a".repeat(40)
@@ -27,6 +28,14 @@ const promoted = (id: string, extra: Record<string, unknown> = {}, sha: string =
   },
   ...extra,
 })
+
+/** A promoted row whose audit ran at `at` — the timestamp a repair window reads. */
+const withAudit = (row: RoadmapFeature, at: string): RoadmapFeature => {
+  if (!row.review) throw new Error("fixture review is missing")
+  return { ...row, review: { ...row.review, audit: { ok: true, at, mode: "completion" } } }
+}
+
+const auditedAt = (iso: string, id: string): RoadmapFeature => withAudit(promoted(id), iso)
 
 describe("planReinstate", () => {
   test("restores a done row whose merge is proven in the trunk", () => {
@@ -92,6 +101,40 @@ describe("planReinstate", () => {
     const active = { versions: [], features: [{ id: "keep", status: "planned" }] }
     const plan = planReinstate({ active, finished: { versions: [], features: [] }, inHead: () => true })
     expect(plan.active).toBe(active)
+  })
+})
+
+describe("planReinstate with an audit window", () => {
+  const finished = {
+    versions: [],
+    features: [
+      auditedAt("2026-11-14T15:36:52.099Z", "inside"),
+      auditedAt("2026-11-12T09:00:00.000Z", "before"),
+      auditedAt("2026-11-15T07:52:38.000Z", "after"),
+      withAudit(promoted("no-stamp"), ""),
+    ],
+  }
+
+  test("restores only the rows whose audit ran inside the window", () => {
+    const plan = planReinstate({
+      active: { versions: [], features: [] },
+      finished,
+      inHead: () => true,
+      since: "2026-11-14T15:00:00.000Z",
+      until: "2026-11-14T16:00:00.000Z",
+    })
+    expect(plan.restore.map((item) => item.id)).toEqual(["inside"])
+    expect(plan.skipped.map((item) => item.id)).toEqual(["before", "after", "no-stamp"])
+  })
+
+  test("an open-ended window bounds only the side it names", () => {
+    const plan = planReinstate({
+      active: { versions: [], features: [] },
+      finished,
+      inHead: () => true,
+      since: "2026-11-14T00:00:00.000Z",
+    })
+    expect(plan.restore.map((item) => item.id)).toEqual(["inside", "after"])
   })
 })
 

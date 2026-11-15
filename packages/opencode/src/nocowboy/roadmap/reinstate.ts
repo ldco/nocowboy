@@ -11,18 +11,8 @@
 // carries a PASSING audit verdict and a merge commit that is provably in the
 // trunk — the same two facts that made its promotion legal in the first place.
 
-import { existsSync, readFileSync } from "node:fs"
-import path from "node:path"
-import { LockTimeout } from "@/nocowboy/workspace/file-lock"
-import { withTrunkLockSync } from "./trunk-lock"
 import { normalizeStatus } from "./status"
-import {
-  ACTIVE_ROADMAP_PATH,
-  FINISHED_ROADMAP_PATH,
-  type RoadmapFeature,
-  type RoadmapFile,
-  write,
-} from "./archive"
+import type { RoadmapFeature, RoadmapFile } from "./archive"
 
 export interface ReinstateCandidate {
   id: string
@@ -51,6 +41,26 @@ function reviewOf(feature: RoadmapFeature): { audit?: { ok?: unknown }; merged_s
   return review && typeof review === "object" ? (review as { audit?: { ok?: unknown }; merged_sha?: unknown }) : undefined
 }
 
+/** The audit-time window as the operator wrote it (ISO-8601). */
+interface AuditWindow {
+  since?: string
+  until?: string
+}
+
+function auditWindow(since: string | undefined, until: string | undefined): AuditWindow | undefined {
+  if (!since && !until) return undefined
+  return { ...(since ? { since } : {}), ...(until ? { until } : {}) }
+}
+
+/** A row is in the window only when its audit timestamp fits; no timestamp never fits. */
+function insideWindow(audit: unknown, window: AuditWindow): boolean {
+  const at = audit && typeof audit === "object" ? Date.parse(String((audit as { at?: unknown }).at ?? "")) : Number.NaN
+  if (Number.isNaN(at)) return false
+  if (window.since !== undefined && at < Date.parse(window.since)) return false
+  if (window.until !== undefined && at > Date.parse(window.until)) return false
+  return true
+}
+
 function mergedShaOf(feature: RoadmapFeature): string {
   const sha = reviewOf(feature)?.merged_sha
   return typeof sha === "string" ? sha.trim() : ""
@@ -63,51 +73,76 @@ function mergedShaOf(feature: RoadmapFeature): string {
  * is therefore never restored: there is nothing that proves it was promoted by
  * a completion run rather than finished for real.
  */
+type RowDecision =
+  | { kind: "restore"; candidate: ReinstateCandidate }
+  | { kind: "keep"; skip?: ReinstateSkip }
+  | { kind: "drop" }
+
+/** Classify one archived row: restore it, keep it, or ignore a row with no id. */
+function classifyRow(
+  feature: RoadmapFeature,
+  ctx: { activeIds: ReadonlySet<string>; inHead: (sha: string) => boolean; window?: AuditWindow },
+): RowDecision {
+  const id = typeof feature?.id === "string" ? feature.id : ""
+  if (!id) return { kind: "drop" }
+  if (normalizeStatus(feature.status) !== "done") return { kind: "keep" }
+  if (ctx.activeIds.has(id)) return { kind: "keep", skip: { id, reason: "already in the active roadmap" } }
+  const review = reviewOf(feature)
+  if (review?.audit?.ok !== true) {
+    return {
+      kind: "keep",
+      skip: { id, reason: "no passing audit verdict — it was not promoted by a completion run" },
+    }
+  }
+  const sha = mergedShaOf(feature)
+  if (!sha) return { kind: "keep", skip: { id, reason: "no merged_sha — the merge cannot be proven" } }
+  if (!ctx.inHead(sha)) {
+    return { kind: "keep", skip: { id, reason: `merged_sha ${sha.slice(0, 12)} is not in HEAD` } }
+  }
+  if (ctx.window && !insideWindow(review.audit, ctx.window)) {
+    return {
+      kind: "keep",
+      skip: { id, reason: `its audit is outside ${ctx.window.since ?? "…"} .. ${ctx.window.until ?? "…"}` },
+    }
+  }
+  return { kind: "restore", candidate: { id, mergedSha: sha } }
+}
+
 export function planReinstate(input: {
   active: RoadmapFile
   finished?: RoadmapFile
   /** Trunk ancestry probe; the CLI passes `git merge-base --is-ancestor`. */
   inHead: (sha: string) => boolean
+  /**
+   * Optional audit-time window (ISO-8601). Without it every audited `done` row
+   * is a candidate — including the ones a drained run promoted legitimately —
+   * so a repair must name WHEN the mid-plan promotions happened.
+   */
+  since?: string
+  until?: string
 }): ReinstatePlan {
   const activeFeatures = [...(input.active.features ?? [])]
-  const activeIds = new Set(activeFeatures.map((feature) => feature.id))
+  const ctx = {
+    activeIds: new Set(activeFeatures.map((feature) => feature.id)),
+    inHead: input.inHead,
+    ...(auditWindow(input.since, input.until) ? { window: auditWindow(input.since, input.until) } : {}),
+  }
   const restore: ReinstateCandidate[] = []
   const skipped: ReinstateSkip[] = []
   const keep: RoadmapFeature[] = []
 
   for (const feature of input.finished?.features ?? []) {
-    const id = typeof feature?.id === "string" ? feature.id : ""
-    if (!id) continue
-    if (normalizeStatus(feature.status) !== "done") {
-      keep.push(feature)
+    const decision = classifyRow(feature, ctx)
+    if (decision.kind === "drop") continue
+    if (decision.kind === "restore") {
+      // The review block is preserved verbatim: it is the evidence that the code
+      // is in the trunk, and the next completion audit decides the promotion.
+      activeFeatures.push({ ...feature, status: "merged" })
+      restore.push(decision.candidate)
       continue
     }
-    if (activeIds.has(id)) {
-      skipped.push({ id, reason: "already in the active roadmap" })
-      keep.push(feature)
-      continue
-    }
-    const review = reviewOf(feature)
-    if (review?.audit?.ok !== true) {
-      skipped.push({ id, reason: "no passing audit verdict — it was not promoted by a completion run" })
-      keep.push(feature)
-      continue
-    }
-    const sha = mergedShaOf(feature)
-    if (!sha) {
-      skipped.push({ id, reason: "no merged_sha — the merge cannot be proven" })
-      keep.push(feature)
-      continue
-    }
-    if (!input.inHead(sha)) {
-      skipped.push({ id, reason: `merged_sha ${sha.slice(0, 12)} is not in HEAD` })
-      keep.push(feature)
-      continue
-    }
-    // The review block is preserved verbatim: it is the evidence that the code
-    // is in the trunk, and the next completion audit decides the promotion.
-    activeFeatures.push({ ...feature, status: "merged" })
-    restore.push({ id, mergedSha: sha })
+    keep.push(feature)
+    if (decision.skip) skipped.push(decision.skip)
   }
 
   if (restore.length === 0) return { restore, skipped, active: input.active, ...(input.finished ? { finished: input.finished } : {}) }
@@ -116,43 +151,5 @@ export function planReinstate(input: {
     skipped,
     active: { ...input.active, features: activeFeatures },
     ...(input.finished ? { finished: { ...input.finished, features: keep } } : {}),
-  }
-}
-
-/** Read the roadmap pair, or the reason the active file cannot be read. */
-export function readReinstateInput(root: string): { active?: RoadmapFile; finished?: RoadmapFile; error?: string } {
-  const activePath = path.join(root, ACTIVE_ROADMAP_PATH)
-  if (!existsSync(activePath)) return { error: `${ACTIVE_ROADMAP_PATH} not found` }
-  try {
-    const active = JSON.parse(readFileSync(activePath, "utf-8")) as RoadmapFile
-    const finishedPath = path.join(root, FINISHED_ROADMAP_PATH)
-    const finished = existsSync(finishedPath)
-      ? (JSON.parse(readFileSync(finishedPath, "utf-8")) as RoadmapFile)
-      : undefined
-    return { active, ...(finished ? { finished } : {}) }
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
-  }
-}
-
-/** Write the planned split. The trunk lock keeps it one transaction. */
-export function applyReinstate(input: { root: string; plan: ReinstatePlan }): { ok: boolean; error?: string } {
-  if (input.plan.restore.length === 0) return { ok: true }
-  try {
-    return withTrunkLockSync(input.root, () => {
-      write(path.join(input.root, ACTIVE_ROADMAP_PATH), input.plan.active)
-      if (input.plan.finished) write(path.join(input.root, FINISHED_ROADMAP_PATH), input.plan.finished)
-      return { ok: true }
-    })
-  } catch (error) {
-    if (error instanceof LockTimeout) {
-      return {
-        ok: false,
-        error:
-          `trunk is busy (${error.owner ? `held by pid ${error.owner.pid}` : "held by another process"}); ` +
-          "stop the roadmap run and retry",
-      }
-    }
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
