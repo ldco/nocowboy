@@ -218,6 +218,8 @@ export function escalateMergeStop(
   stopped: Extract<MergeEvent, { kind: "stopped" }>,
   /** Test seam: the escalation transport. Defaults to the NUTAUSIK tool. */
   file: typeof callTool = callTool,
+  /** Explicit reason text: a spent verify budget is not a missing directive. */
+  text?: string,
 ): boolean {
   if (!deterministicStop(stopped.reason)) return false
   const key = `${stopped.id}|${Bun.hash(stopped.error).toString(16)}`
@@ -229,7 +231,8 @@ export function escalateMergeStop(
   })
   if (!fresh.ok || !fresh.value) return false
   const reason =
-    stopped.reason === "drift"
+    text ??
+    (stopped.reason === "drift"
       ? [
           `Merge refused "${stopped.id}": the trunk drifted outside the roadmap metadata.`,
           stopped.error,
@@ -241,7 +244,7 @@ export function escalateMergeStop(
           stopped.error,
           "The harness stopped retrying — a merge retry cannot author the proof.",
           "Cure: author the proof in the backlog ticket and run `nocowboy roadmap backfill-verify`, or add a runnable \"verify\" to docs/roadmap.json, then re-review the item.",
-        ].join("\n")
+        ].join("\n"))
   file("nutausik_escalate", { severity: "P1", agent: "harness", reason }, { projectDir: root, sessionID })
     .then((result) => {
       if (!result.ok) log.warn("failed to record verify-stop escalation", { code: result.error.code })

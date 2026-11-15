@@ -295,7 +295,7 @@ describe("same worker/reviewer session and the two-cycle review budget", () => {
     expect(secondState?.cycles).toBe(MAX_REVIEW_CYCLES)
     expect(secondState?.stage).toBe("blocked")
     expect(second.blocked).toEqual(["a"])
-    expect(second.text).toContain(`BLOCKED after ${MAX_REVIEW_CYCLES} review cycles`)
+    expect(second.text).toContain("a is BLOCKED")
     expect(second.text).toContain("a.txt still lacks the endpoint")
     // The roadmap is blocked, so no third worker is dispatched for it.
     expect(readFeatureStatus(root, "a")).toBe("blocked")
@@ -505,7 +505,7 @@ describe("durable pipeline state", () => {
       updatedAt: fixed.toISOString(),
     }
     writePipelineState(root, state)
-    expect(readPipelineState(root, "a")).toEqual(state)
+    expect(readPipelineState(root, "a")).toEqual({ ...state, verifyCycles: 0 })
     clearPipelineState(root, "a")
     expect(readPipelineState(root, "a")).toBeUndefined()
   })
