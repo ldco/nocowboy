@@ -23,6 +23,16 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { buildImportGraph, listSourceFiles } from "@/nocowboy/knowledge-graph/importer"
+import {
+  normalizeEntry,
+  normalizeTouchPath,
+  uniqueSorted,
+  zoneCovers,
+} from "./declared-zone"
+
+// The declared-zone surface stays importable from this module: every caller and
+// test uses `touch-map` as the single entry point for zone matching.
+export { normalizeTouchPath, parseDeclaredZone, readDeclaredZone, zoneCovers } from "./declared-zone"
 
 /**
  * The reason two items interact. Every pair gets exactly one, so "no overlap"
@@ -102,42 +112,6 @@ export interface InteractionSurface {
 
 /** Repo-relative location of the last computed map (the worktrees dir is git-excluded). */
 export const TOUCH_MAP_STATE_PATH = ".nocowboy/worktrees/.touch-map.json"
-
-function normalizeEntry(value: string): string {
-  let out = value.trim().replace(/\\/g, "/")
-  out = out.replace(/^\.\//, "").replace(/^\/+/, "")
-  if (!out) return ""
-  const directory = out.endsWith("/")
-  out = out.replace(/\/+$/, "")
-  return directory ? out + "/" : out
-}
-
-/** Normalize a repo-relative file path (no trailing slash). */
-export function normalizeTouchPath(value: string): string {
-  return normalizeEntry(value).replace(/\/+$/, "")
-}
-
-/**
- * True when a declared entry covers `file`: the exact path, or the whole
- * subtree when the entry is a directory. Kept pure so zone matching has one
- * implementation for declared and changed paths.
- */
-export function zoneCovers(entry: string, file: string): boolean {
-  const e = normalizeEntry(entry)
-  const f = normalizeTouchPath(file)
-  if (!e || !f) return false
-  const base = e.replace(/\/+$/, "")
-  return f === base || f.startsWith(base + "/")
-}
-
-function uniqueSorted(values: Iterable<string>): string[] {
-  const set = new Set<string>()
-  for (const value of values) {
-    const normalized = normalizeEntry(value)
-    if (normalized) set.add(normalized)
-  }
-  return [...set].sort()
-}
 
 /** Paths covered by both zones, narrowed to the concrete path when one side is a directory. */
 function directHits(a: readonly string[], b: readonly string[]): string[] {
@@ -353,87 +327,6 @@ export function previousChangedPaths(root: string): Record<string, string[]> {
   const out: Record<string, string[]> = {}
   for (const item of map.items) out[item.id] = [...item.zone]
   return out
-}
-
-const ZONE_SECTION = /^#{1,6}\s*(точки кода|code points?|files?|zone|declared zone|зона|файлы)(?:\s|$|:)/i
-const HEADING = /^#{1,6}\s/
-const EXPLICIT_ZONE = /^\s*(?:zone|touch|files?|declared zone|зона|файлы)\s*:\s*(.+)$/i
-const INLINE_CODE = /`([^`\n]+)`/g
-const PATH_LIKE = /^[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@-]+)*\/?$/
-
-function isPathLike(token: string): boolean {
-  const value = token.trim()
-  if (!value || value.includes(" ") || value.startsWith("/") || value.includes("\\")) return false
-  if (value.includes("*") || value.includes("?") || value.includes("<") || value.includes(">")) return false
-  if (!PATH_LIKE.test(value)) return false
-  return value.includes("/") || /\.[A-Za-z0-9]+$/.test(value)
-}
-
-function pathsIn(text: string): string[] {
-  const out: string[] = []
-  for (const match of text.matchAll(INLINE_CODE)) {
-    const token = match[1] ?? ""
-    if (isPathLike(token)) out.push(normalizeEntry(token))
-  }
-  return out
-}
-
-/**
- * Extract an item's declared zone from its backlog ticket.
- *
- * The declared zone is a ticket field, not a model guess: explicit
- * `zone:`/`files:` lines first, then the inline-code paths under a
- * `## Точки кода` / `## Files` / `## Zone` heading. Without such a section the
- * whole ticket's inline-code paths are used, so an older ticket still narrows
- * the batch. Wildcards and absolute paths are dropped — the zone must be
- * concrete to be deterministic.
- */
-export function parseDeclaredZone(text: string): string[] {
-  const lines = text.split(/\r?\n/)
-  const explicit: string[] = []
-  for (const line of lines) {
-    const match = EXPLICIT_ZONE.exec(line)
-    if (match) explicit.push(...pathsIn(match[1] ?? ""))
-  }
-  const section: string[] = []
-  let inside = false
-  let sectionLevel = 0
-  for (const line of lines) {
-    const heading = /^(#{1,6})\s/.exec(line)
-    if (heading) {
-      const hashes = heading[1]
-      if (!hashes) throw new Error(`declared zone: heading has no level: ${line.trim()}`)
-      const level = hashes.length
-      if (inside && level <= sectionLevel) inside = false
-      if (!inside && ZONE_SECTION.test(line)) {
-        inside = true
-        sectionLevel = level
-        continue
-      }
-    }
-    if (inside && !HEADING.test(line)) section.push(...pathsIn(line))
-  }
-  const picked = explicit.length > 0 ? explicit : section.length > 0 ? section : pathsIn(text)
-  return uniqueSorted(picked)
-}
-
-/**
- * Read the declared zone of a ticket. `source` comes from the roadmap and is
- * validated to stay inside the repo: a malformed roadmap must not turn into an
- * arbitrary file read.
- */
-export function readDeclaredZone(root: string, source: string | undefined): string[] {
-  if (!source) return []
-  const relative = source.replace(/\\/g, "/")
-  if (path.isAbsolute(relative) || relative.split("/").includes("..")) return []
-  const rootPath = path.resolve(root)
-  const file = path.resolve(rootPath, relative)
-  if (file !== rootPath && !file.startsWith(rootPath + path.sep)) return []
-  try {
-    return parseDeclaredZone(readFileSync(file, "utf8"))
-  } catch {
-    return []
-  }
 }
 
 /**
