@@ -49,6 +49,7 @@ import {
   type AuditScope,
   type ScopeFeature,
 } from "@/nocowboy/roadmap/audit-scope"
+import { guardPromotionMode, requestedMode } from "@/nocowboy/roadmap/promotion-gate"
 import { regenerateRoadmapDocs } from "@/nocowboy/roadmap/docs-regen"
 import * as TaskWorktree from "@/nocowboy/roadmap/task-worktree"
 import { MERGED_STATUS, normalizeStatus } from "@/nocowboy/roadmap/status"
@@ -1364,9 +1365,7 @@ export async function run(input: AuditInput): Promise<AuditRun> {
 }
 
 async function runLocked(input: AuditInput): Promise<AuditRun> {
-  // Legacy `scope` maps onto the mode: "all" is the completion sweep, "active"
-  // is the cheap boundary check. An explicit mode always wins.
-  const mode: AuditMode = input.mode ?? (input.scope === "active" ? "scoped" : "full")
+  let mode: AuditMode = requestedMode(input)
   const empty: AuditRun = emptyRun(mode)
   // A direct edit to `done` must not skip the review state: normalize it first,
   // so this audit verifies it and is the only thing that can keep it done.
@@ -1381,6 +1380,13 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
   if (!summary.hasFeatures) {
     return { ...empty, warnings, error: `docs/roadmap.json in ${input.root} has no features to audit` }
   }
+
+  // Defense in depth: the entry gates already resolved the mode, but the plan
+  // could have gained work since. Promotion never runs mid-plan.
+  const guard = guardPromotionMode({ mode, actionable: summary.actionable })
+  if (guard.note) warnings.push(guard.note)
+  if (guard.degraded) empty.mode = guard.mode
+  mode = guard.mode
 
   const rows: any[] = Array.isArray((roadmap.json as any)?.features) ? (roadmap.json as any).features : []
   const scope = computeAuditScope(rows as ScopeFeature[], { mode })
@@ -1408,18 +1414,8 @@ async function runLocked(input: AuditInput): Promise<AuditRun> {
     if (mode === "completion") return runCompletionWave(shared)
     return runScoped(shared)
   }
-  // The full path always needs a verifier; the branch above is unreachable
-  // here, but this keeps the type honest.
-  if (!command) {
-    return {
-      ...empty,
-      warnings,
-      error: "no roadmap verifier found; pass command=... (for example `bun run scripts/verify-roadmap.ts`)",
-      done: summary.done,
-      total: summary.total,
-      inProgress: summary.inProgress,
-    }
-  }
+  // Unreachable after the guard above; kept so `command` stays narrowed.
+  if (!command) return { ...empty, warnings, error: "no roadmap verifier found; pass command=..." }
   // The code audit runs first: it is the cheap half of completion-audit and a failing
   // codebase must not be promoted no matter what the roadmap verifier says.
   let codeAudit: { command: string; ok: boolean; exitCode: number; output: string; timedOut?: boolean } | undefined
