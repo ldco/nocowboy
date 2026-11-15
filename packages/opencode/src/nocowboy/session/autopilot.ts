@@ -28,6 +28,13 @@ import { releasesSlot } from "@/nocowboy/roadmap/slot-outcome"
 import { selectAdmission } from "@/nocowboy/roadmap/pool-admission"
 import { conflictSet } from "@/nocowboy/roadmap/touch-map"
 import type { ExhaustedTask } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - stuck reviews gate new work
+import {
+  holdsWork,
+  preflightNextStep,
+  preflightResumeLines,
+  preflightStateLines,
+  type PreflightQueue,
+} from "./preflight-state"
 
 /**
  * Default cap on automatic continuations within one turn, used when a goal does
@@ -984,11 +991,7 @@ export namespace Autopilot {
      * roadmap statuses alone cannot show an item a runner holds or one whose
      * merge is queued but not yet landed.
      */
-    queue?: {
-      pendingMerges: string[]
-      claims: Array<{ item: string; runnerId: string; worktree?: string }>
-      liveRunners: number
-    }
+    queue?: PreflightQueue
     /**
      * Open escalations (ADR-015). Delivered first: a recorded blocker outranks
      * roadmap discovery, and the agent must resolve it with evidence instead of
@@ -1002,48 +1005,30 @@ export namespace Autopilot {
      * it — a stuck review is a blocker, not a free slot.
      */
     stuckReviews?: readonly ExhaustedTask[]
+    /**
+     * Width of the run's slot pool. A parallel run (`> 1`) may keep claimed
+     * items moving beside the resumed work, so the preflight must not forbid
+     * filling its free slots. Defaults to a sequential run.
+     */
+    parallel?: number
   }): string {
     const escalationBlock = escalationInstruction(input.escalations ?? [])
     const lines = ["<roadmap-preflight>", ...(escalationBlock ? [escalationBlock, ""] : []), input.health]
     const stuckReviews = input.stuckReviews ?? []
+    const width = batchWidth(input.parallel)
+    const started = input.worktrees.filter(holdsWork)
+    const prepared = input.worktrees.filter((item) => !holdsWork(item))
     // An in_review item is unfinished work: its reviewer has not produced a
     // verdict yet, so the run must finish that review (or unblock it) before it
     // starts anything else. Leaving it out is how a ticket with a dead reviewer
     // was invisible and the run took the next planned item instead.
-    const inFlight = new Set([
-      ...input.inProgress,
-      ...input.inReview,
-      ...input.worktrees.map((item) => item.id),
-    ])
-    lines.push("", "Where the previous process stopped:")
-    if (input.inProgress.length > 0) lines.push(`- in_progress in docs/roadmap.json: ${input.inProgress.join(", ")}`)
-    if (input.worktrees.length === 0) {
-      lines.push("- open task worktrees: none")
-    } else {
-      lines.push("- open task worktrees:")
-      for (const item of input.worktrees) {
-        const dirty = item.dirty?.length ?? 0
-        const commits = item.commits ?? 0
-        lines.push(
-          `  - ${item.id}: ${dirty} uncommitted file(s), ${commits} commit(s) on ${item.branch} — ${item.directory}`,
-        )
-      }
-    }
-    if (input.inReview.length > 0) lines.push(`- with the reviewer (in_review): ${input.inReview.join(", ")}`)
-    if (input.merged.length > 0) lines.push(`- merged, awaiting completion-audit: ${input.merged.join(", ")}`)
-    if (input.queue) {
-      if (input.queue.claims.length > 0) {
-        lines.push(
-          `- claimed by a live runner (do NOT start these again): ${input.queue.claims
-            .map((claim) => `${claim.item} (${claim.runnerId}${claim.worktree ? ` — ${claim.worktree}` : ""})`)
-            .join(", ")}`,
-        )
-      }
-      if (input.queue.pendingMerges.length > 0) {
-        lines.push(`- merge queued, not landed yet: ${input.queue.pendingMerges.join(", ")}`)
-      }
-      if (input.queue.liveRunners > 0) lines.push(`- live runner processes: ${input.queue.liveRunners}`)
-    }
+    const inFlight = [...new Set([...input.inProgress, ...input.inReview, ...started.map((item) => item.id)])]
+    // An in_progress row can have an empty worktree (a worker died after the row
+    // moved to in_progress, before its first file). It is already in flight, so it
+    // must not also be queued for a fresh worker: "continue X" and "dispatch a
+    // worker now for X" would contradict each other.
+    const queued = prepared.map((item) => item.id).filter((id) => !inFlight.includes(id))
+    lines.push("", "Where the previous process stopped:", ...preflightStateLines(input))
 
     if (stuckReviews.length > 0) {
       lines.push("", "BLOCKED — subagent retry budget exhausted (fix this before any new item):")
@@ -1058,39 +1043,24 @@ export namespace Autopilot {
         "",
         "This session runs inside a task worktree. Finish only this item; do not touch the trunk roadmap.",
       )
-    } else if (inFlight.size > 0) {
-      lines.push(
-        "",
-        `RESUME FIRST: continue ${[...inFlight].join(", ")} from the state above. Do not start a planned item while this work is open.`,
-        "Inspect each open worktree (`git status --short`, `git log --oneline -5`) and continue from its uncommitted files and commits; never reset or discard them.",
-        "A merge/audit comes after the in-flight work: finish these items (reviewer → worktree review → worktree finish), then run completion_audit. Do NOT run completion-audit or merge another item first.",
-      )
-      if (input.inReview.length > 0) {
-        lines.push(
-          `REVIEW GATE: ${input.inReview.join(", ")} ${input.inReview.length === 1 ? "is" : "are"} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
-        )
-      }
     } else {
-      lines.push("", "Nothing is in progress and no task worktree is open. Start the next ready batch.")
+      lines.push(...preflightResumeLines({ inFlight, queued, inReview: input.inReview, width }))
     }
     if (input.merged.length > 0) {
       lines.push(
         `Merged items await completion-audit (${input.merged.join(", ")}); the audit runs only after the in-flight items above are finished.`,
       )
     }
-    // One deterministic next step, computed from the same facts. Resuming a run
-    // must be a read, not a rediscovery: the conductor acts on this line.
     lines.push(
       "",
-      input.insideWorktree
-        ? "NEXT STEP: finish this item in its worktree (reviewer → worktree review → worktree finish); do not touch the trunk roadmap."
-        : stuckReviews.length > 0
-          ? `NEXT STEP: unblock ${[...new Set(stuckReviews.map((stuck) => stuck.item))].join(", ")} first — resume the recorded agent with the finding or mark the item blocked; no new item may start while it is stuck.`
-          : inFlight.size > 0
-            ? `NEXT STEP: resume ${[...inFlight].join(", ")} first — finish their review and merge them, then the completion audit promotes merged work to done.`
-            : input.merged.length > 0
-            ? "NEXT STEP: run the completion audit (completion_audit action=run) — it promotes the merged items to done without sweeping the archive."
-            : "NEXT STEP: start the next ready batch.",
+      preflightNextStep({
+        insideWorktree: input.insideWorktree ?? false,
+        stuck: [...new Set(stuckReviews.map((stuck) => stuck.item))],
+        inFlight,
+        queued,
+        merged: input.merged,
+        width,
+      }),
     )
     lines.push("</roadmap-preflight>")
     return lines.join("\n")
@@ -1103,17 +1073,22 @@ export namespace Autopilot {
    * signals of interrupted work are the in-progress status, a prepared task
    * branch/worktree, uncommitted files in it, and the item's task progress.
    */
-  export function resumeInstruction(): string {
+  export function resumeInstruction(parallel = 1): string {
+    const width = batchWidth(parallel)
     return [
       "RESUME FIRST — an interrupted run continues; it never restarts from the top of the list:",
-      '1. worktree(action="status"): an existing branch/worktree for an item is work already in flight, not free work.',
+      '1. worktree(action="status"): an existing branch/worktree with commits or uncommitted files is work already in flight, not free work. One with neither was claimed but never started — give it a worker now.',
       "2. docs/roadmap.json: any `in_progress` item is where the previous process stopped. Resume THAT item before anything else.",
       "2b. Any `in_review` item is with its reviewer: unfinished work, not a free slot. Resume that reviewer, record the verdict and merge it before taking the next item.",
       "3. In that worktree run `git status --short` and `git log --oneline -5`: uncommitted edits and task-branch commits are progress to continue, not work to discard.",
       "4. The item's NUTAUSIK task (nutausik_task_progress) names the next unfinished step — resume there.",
-      "Never start a new roadmap item while an in_progress or in_review item, an existing task branch/worktree, or uncommitted item work exists.",
+      width > 1
+        ? `The pool has ${width} slots: a claimed item still needs its worker, so start those beside the resumed work and fill the remaining free slots with ready items. Never launch a second worker for an item that already has one.`
+        : "Never start a new roadmap item while an in_progress or in_review item, an existing task branch/worktree, or uncommitted item work exists.",
       "If a worker already ran for the item, continue it with task_id (or review its output); do not launch a second worker from scratch.",
-      "Once the interrupted item is merged (or genuinely blocked and aborted), THEN take the next item.",
+      width > 1
+        ? "In a parallel run an item is finished when it merges (or is genuinely blocked and aborted); the pool keeps the other slots moving in the meantime."
+        : "Once the interrupted item is merged (or genuinely blocked and aborted), THEN take the next item.",
     ].join("\n")
   }
 
@@ -1683,7 +1658,7 @@ export namespace Autopilot {
               "The isolated-worktree block below IS the in-flight work the harness resolved: continue it. Do not re-derive state with worktree/git sweeps.",
               "A named worktree may carry partial work — resume that worker (task_id) instead of launching a second one from scratch.",
             ]
-          : [scopeInstruction(), resumeInstruction()]
+          : [scopeInstruction(), resumeInstruction(input.parallel)]
         : []),
       stageInstruction(
         input.inProgress ?? [],

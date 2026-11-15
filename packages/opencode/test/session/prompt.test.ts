@@ -1662,6 +1662,45 @@ it.live("autopilot goal continues across turns without a user message", () =>
   30_000,
 )
 
+// nocowboy_change: the roadmap preflight must carry the run's POOL width, not
+// the size of this step's batch. A parallel run whose preflight says "one item"
+// idles the other slots and never starts a claimed item whose worker died
+// before dispatch (PM4, 2026-11-15).
+it.live("roadmap preflight states the pool width of a parallel run", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ dir, llm }) {
+      const previousGoalsDir = process.env.NOCOWBOY_GOALS_DIR
+      process.env.NOCOWBOY_GOALS_DIR = path.join(dir, "goals")
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (previousGoalsDir === undefined) delete process.env.NOCOWBOY_GOALS_DIR
+          else process.env.NOCOWBOY_GOALS_DIR = previousGoalsDir
+        }),
+      )
+      yield* Effect.promise(() =>
+        Bun.write(
+          path.join(dir, "docs", "roadmap.json"),
+          JSON.stringify({ features: [{ id: "stage-one", status: "in_progress" }] }),
+        ),
+      )
+      const { prompt, chat } = yield* boot()
+      yield* llm.text("done")
+      yield* prompt.command({ sessionID: chat.id, command: "roadmap", arguments: "--parallel 3" })
+      const msgs = yield* MessageV2.filterCompactedEffect(chat.id)
+      const text = msgs
+        .flatMap((msg) => msg.parts)
+        .filter((part): part is MessageV2.TextPart => part.type === "text")
+        .map((part) => part.text)
+        .join("\n")
+      expect(text).toContain("<roadmap-preflight>")
+      expect(text).toContain("RESUME FIRST: continue stage-one")
+      expect(text).toContain("keep the pool at 3")
+    }),
+    { git: true, config: providerCfg },
+  ),
+  30_000,
+)
+
 // nocowboy_change: the server publishes the live goal state on the bus so the
 // TUI badge reflects the real run, not a client-side guess.
 it.live("autopilot publishes live goal state on the bus", () =>
@@ -3855,7 +3894,7 @@ async function seedBacklog(dir: string) {
     path.join(dir, "docs", "roadmap.json"),
     JSON.stringify({ versions: [{ tag: "v1.0.0", description: "one" }], features: [] }, null, 2) + "\n",
   )
-  await Bun.write(path.join(dir, "docs", "backlog", "1.0.0", "idea.md"), "# Idea\n\nNotes.\n" + BACKLOG_PROOF)
+  await Bun.write(path.join(dir, "docs", "backlog", "1.1.0", "idea.md"), "# Idea\n\nNotes.\n" + BACKLOG_PROOF)
 }
 
 const localAnswerText = (parts: MessageV2.Part[]) =>
@@ -3876,7 +3915,7 @@ it.live("workspace.import-backlog refuses without a human approval", () =>
       })
       expect(localAnswerText(result.parts).startsWith(BACKLOG_IMPORT_REJECTION)).toBe(true)
       // Nothing moved: the inbox is untouched.
-      expect(yield* exists(path.join(dir, "docs", "backlog", "1.0.0", "idea.md"))).toBe(true)
+      expect(yield* exists(path.join(dir, "docs", "backlog", "1.1.0", "idea.md"))).toBe(true)
     }),
     { git: true, config: providerCfg },
   ),
@@ -3889,7 +3928,7 @@ it.live("workspace.import-backlog imports the unit the human confirmed", () =>
       resetBacklogImportApprovals()
       yield* Effect.promise(() => seedBacklog(dir))
       const { prompt, chat } = yield* boot()
-      const scope = { kind: "dir" as const, name: "1.0.0" }
+      const scope = { kind: "dir" as const, name: "1.1.0" }
       const token = issueBacklogImportApproval(formatBacklogScope(scope))
       const result = yield* prompt.command({
         sessionID: chat.id,
@@ -3897,8 +3936,8 @@ it.live("workspace.import-backlog imports the unit the human confirmed", () =>
         arguments: formatBacklogImportRequest(scope, token),
       })
       expect(localAnswerText(result.parts)).toContain("Backlog import: added 1 feature(s)")
-      expect(yield* exists(path.join(dir, "docs", "backlog", "working", "1.0.0", "idea.md"))).toBe(true)
-      expect(yield* exists(path.join(dir, "docs", "backlog", "1.0.0", "idea.md"))).toBe(false)
+      expect(yield* exists(path.join(dir, "docs", "backlog", "working", "1.1.0", "idea.md"))).toBe(true)
+      expect(yield* exists(path.join(dir, "docs", "backlog", "1.1.0", "idea.md"))).toBe(false)
       const roadmap = JSON.parse(yield* Effect.promise(() => Bun.file(path.join(dir, "docs", "roadmap.json")).text()))
       expect(roadmap.features.some((feature: any) => feature.id === "idea")).toBe(true)
     }),
@@ -3913,7 +3952,7 @@ it.live("workspace.import-backlog refuses a token minted for another unit", () =
       resetBacklogImportApprovals()
       yield* Effect.promise(() => seedBacklog(dir))
       const { prompt, chat } = yield* boot()
-      const token = issueBacklogImportApproval(formatBacklogScope({ kind: "dir", name: "1.0.0" }))
+      const token = issueBacklogImportApproval(formatBacklogScope({ kind: "dir", name: "1.1.0" }))
       const result = yield* prompt.command({
         sessionID: chat.id,
         command: "workspace.import-backlog",
