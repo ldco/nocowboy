@@ -220,7 +220,7 @@ function locked<T extends { ok: boolean; error?: string }>(
 }
 
 /** Write via a temp file so a crash cannot leave half a roadmap behind. */
-function write(file: string, data: RoadmapFile): void {
+export function write(file: string, data: RoadmapFile): void {
   // Every roadmap written by this model carries the marker, so the one-time
   // legacy migration can never convert a genuine reviewer-stage in_review.
   data.status_model = 2
