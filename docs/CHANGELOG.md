@@ -1693,3 +1693,9 @@ _No roadmap items in this release._
 _No roadmap items in this release._
 
 ---
+
+## v1.27.8 — Harness: контекстный потолок стал абсолютным — compaction.max_context_tokens (дефолт 160k) вместо 80% окна 1M-модели, deep берёт budget.max_tokens; completion-audit не промоутит merged-строки при startable-работе (гейт внутри runLocked), незаконный промоут возвращается командой roadmap reinstate-promoted с proof и обязательным окном аудита; зона тикета читается только из явных полей (секция «Точки кода», zone:/files:, YAML related_files), слот-пул заполняет все свободные слоты по конфликтам с живыми claims (ADR-029)
+
+_No roadmap items in this release._
+
+---

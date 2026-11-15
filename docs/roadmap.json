@@ -314,6 +314,10 @@
       "description": "Harness: работающий инструмент больше не считается зависшим — heartbeat ограничен deadline инструмента, вердикт ревьюера ставится в очередь и мержится на границе хода (с cross-item batch-review), watchdog-отмена списывает попытку (ADR-027); синхронные дочерние процессы (spawnSync/execSync/execFileSync) ограничены timeout + SIGKILL, класс закрыт правилом sync-child-unbounded"
     },
     {
+      "tag": "v1.27.8",
+      "description": "Harness: контекстный потолок стал абсолютным — compaction.max_context_tokens (дефолт 160k) вместо 80% окна 1M-модели, deep берёт budget.max_tokens; completion-audit не промоутит merged-строки при startable-работе (гейт внутри runLocked), незаконный промоут возвращается командой roadmap reinstate-promoted с proof и обязательным окном аудита; зона тикета читается только из явных полей (секция «Точки кода», zone:/files:, YAML related_files), слот-пул заполняет все свободные слоты по конфликтам с живыми claims (ADR-029)"
+    },
+    {
       "tag": "v1.28.0"
     },
     {
