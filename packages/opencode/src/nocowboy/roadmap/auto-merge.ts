@@ -6,17 +6,12 @@
 // harness merged at the NEXT turn boundary. In a batch of four that is four
 // turns of pure waiting after every review had already passed.
 //
-// Now the verdict itself is the trigger. `review_verdict` calls `applyVerdict`
-// in the same tool call that writes the verdict, so the merge starts with no
-// model turn in between. The queue is durable (a JSON file under
-// `.nocowboy/worktrees/.sessions/`) and guarded by two locks:
-//
-//  - the STATE lock makes "read/modify/write the queue file" atomic across
-//    processes (two reviewers can finish at the same instant);
-//  - the DRAIN lock makes merges strictly serial. Whoever holds it drains the
-//    queue head-first; everybody else waits and then finds the queue already
-//    drained. Two items never merge at the same time, and merge order is queue
-//    order.
+// Now the verdict itself is the trigger: `applyVerdict` runs in the same tool
+// call that writes it, so no model turn separates review from merge. The queue
+// is durable (JSON under `.nocowboy/worktrees/.sessions/`) and has two locks:
+// STATE makes "read/modify/write the queue" atomic across processes; DRAIN makes
+// merges strictly serial — the holder drains head-first, the rest wait and find
+// it drained. Two items never merge at once, and merge order is queue order.
 //
 // Every drain result is written as a durable event. The conductor's turn
 // boundary consumes the events: a successful merge only bumps the goal counter
@@ -38,6 +33,7 @@ import { readFeatureStatus, readRoadmapMerged } from "./archive"
 import { runIfDue } from "./audit"
 import { normalizeID } from "./id"
 import { MERGED_STATUS } from "./status"
+import { recordMergeFailures } from "./merge-failure"
 import { GoalService } from "@/nocowboy/session/goal"
 import { releaseClaim } from "./slot-pool"
 import { clearApproval } from "./worker-session"
@@ -567,9 +563,8 @@ export async function drainPending(input: {
   /** Test seam for the audit; production uses `runIfDue`. */
   audit?: DrainAuditRunner
   /**
-   * `batch-review` seam, run inside the verified stack before the first merge.
-   * Production passes the project gate; tests omit it and keep the
-   * deterministic verifier as the only contract.
+   * `batch-review` seam, run inside the verified stack before the first merge:
+   * production passes the project gate, tests keep the verifier as the contract.
    */
   batchReview?: BatchReviewGate
   /** The project's trunk metadata contract (ADR-018). */
@@ -653,11 +648,9 @@ export async function drainPending(input: {
       land(result.merged)
       if (result.merged.length > 0) clearStopStreak(root)
 
-      // A blocking cross-item finding is remediation work, not a report. The
-      // affected items leave the queue and lose their APPROVED verdict, so the
-      // conductor resumes their workers with the finding instead of re-merging
-      // the same broken batch. Items that already landed in this drain are not
-      // rejected here: they are terminal and the verdict text still names them.
+      // A blocking cross-item finding is remediation work, not a report: the
+      // affected items lose their APPROVED verdict so their workers resume with
+      // it. Items that landed in this drain are terminal and stay untouched.
       const review = result.batchReview
       if (review && review.consequence.reopen.length > 0) {
         for (const id of review.consequence.reopen) {
@@ -677,7 +670,10 @@ export async function drainPending(input: {
 
       const isolated = result.failed.map((item) => ({ id: item.id, output: item.output, report: item.report }))
       failed.push(...isolated)
-      if (isolated.length > 0) removePendingMany(root, isolated.map((item) => item.id))
+      if (isolated.length > 0) {
+        removePendingMany(root, isolated.map((item) => item.id))
+        recordMergeFailures(root, isolated, at()) // durable: a restart names that item's worker
+      }
 
       const interrupted = result.cancelled === true || result.timedOut === true
       const hardStop = result.error !== undefined || result.conflicts.length > 0 || interrupted

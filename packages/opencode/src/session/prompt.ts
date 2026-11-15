@@ -20,6 +20,7 @@ import { subagentStallTimeoutMs, toolHeartbeatIntervalMs, toolHeartbeatMaxMs } f
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import { readStageNotes } from "@/nocowboy/session/preflight-stages" // the durable stage decides who works on an item now
 import { hasBlockingEscalation, readOpenEscalations } from "@/nocowboy/session/open-escalations" // nocowboy_change - ADR-015 escalation dispatch
 import {
   REPEATED_FINAL_LIMIT,
@@ -3710,18 +3711,14 @@ export const layer = Layer.effect(
               // goal stores, because workers without worktrees would overwrite
               // each other in the human's tree.
               const parallel = isolated ? roadmapParallel(goal.parallel) : 1
-              // The batch is the set of items that may START now: actionable,
-              // dependency-satisfied, in roadmap order, capped by the stored
-              // width. In-flight items keep the batch. Width is reported as the
-              // real batch size, so a roadmap where every item waits on the
-              // previous one gets sequential instructions instead of a batch
-              // prompt (and no worktrees for work whose prerequisites are not
-              // done — the abort loop that made parallel runs slower).
-              // Resume: a task worktree left on disk by an interrupted process
-              // is work in flight even when its roadmap row never got marked
-              // in_progress (the process died between `worktree start` and the
-              // metadata write). It leads the batch; otherwise a restart
-              // orphans the half-done item and silently starts the next one.
+              // The batch is the items that may START now: actionable,
+              // dependency-satisfied, roadmap order, capped by the stored width;
+              // in-flight items keep it. Width is the real batch size, so a
+              // sequential roadmap gets sequential instructions instead of a
+              // batch prompt (and no worktrees for blocked prerequisites).
+              // A worktree left by an interrupted process IS work in flight even
+              // when its row never reached in_progress; it leads the batch, or a
+              // restart orphans the half-done item and starts the next one.
               let resumableIDs: string[] = []
               let worktreesKnown = false
               if (isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)) {
@@ -3738,12 +3735,9 @@ export const layer = Layer.effect(
                 summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
                 inProgress = summary.inProgress
               }
-              // nocowboy_change — durable slot pool. The pool holds the run's
-              // concurrency view: a claim is persisted, survives a restart and
-              // is never duplicated; a merged/blocked item releases its slot
-              // and the next ready item in roadmap order is claimed at once.
-              // `Autopilot.batch` stays the admission source: it decides which
-              // items are ready (depends_on done) and in what order.
+              // nocowboy_change — durable slot pool: a claim is persisted,
+              // survives a restart and is never duplicated; a merged/blocked item
+              // releases its slot and the next ready item is claimed at once.
               // A review whose agent spent its retry budget cannot progress on
               // its own. The harness names it first and claims no new item
               // beside it: a stuck review is a blocker, not a free slot.
@@ -3811,13 +3805,9 @@ export const layer = Layer.effect(
                     })
                   : ""
               const remediation = Autopilot.remediationInstruction(summary.remediations ?? [])
-              // Only the very first continuation of a run carries the long
-              // scope+resume briefing. Every later turn — the next ticket, the
-              // next batch, a restored run, an audit turn — already has the
-              // protocol in context AND receives the harness-resolved batch and
-              // worktrees below, so repeating "go re-discover where you are"
-              // only spends tokens. A restored run is no exception: poolBatch
-              // and isolationInstruction already name the in-flight work.
+              // Only the first continuation carries the long scope+resume
+              // briefing: every later turn already has the protocol in context
+              // and receives the harness-resolved batch and worktrees below.
               const fullBriefing = contGoal.react <= 1
               const continuation = Autopilot.buildContinuation({
                 sessionID,
@@ -3833,6 +3823,7 @@ export const layer = Layer.effect(
                 remediation,
                 blocked: Autopilot.blockedInstruction(summary),
                 inReview: summary.inReview,
+                stages: readStageNotes(roadmapRootForRun, [...inProgress, ...summary.inReview]),
                 stuckReviews,
                 auditDue,
                 roadmap: goal.roadmap === true,
@@ -4036,6 +4027,9 @@ export const layer = Layer.effect(
           // Durable exhaustion, not model prose: an in_review item whose
           // reviewer/worker spent its retry budget stops new claims here.
           const stuckReviews = exhaustedTasks(roadmapRoot, [...current.inProgress, ...current.inReview])
+          // The status column cannot tell a pending verdict from an approved
+          // item whose merge the verifier refused; the durable stage can.
+          const stages = readStageNotes(roadmapRoot, [...current.inProgress, ...current.inReview])
           const pool = Autopilot.poolBatch({
             root: roadmapRoot,
             summary: current,
@@ -4096,6 +4090,7 @@ export const layer = Layer.effect(
             batch,
             claimed: pool.claimed,
             poolWidth: parallel,
+            stages,
             isolation,
             stuckReviews,
             remediation: Autopilot.remediationInstruction(current.remediations ?? []),
@@ -4212,6 +4207,7 @@ export const layer = Layer.effect(
             merged: prepared.roadmap.merged,
             worktrees: prepared.items, parallel: prepared.poolWidth,
             stuckReviews: prepared.stuckReviews,
+            stages: prepared.stages,
             ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
             ...(prepared.queue ? { queue: prepared.queue } : {}),
           })}`
@@ -4411,6 +4407,7 @@ export const layer = Layer.effect(
               merged: prepared.roadmap.merged,
               worktrees: prepared.items, parallel: prepared.poolWidth,
               stuckReviews: prepared.stuckReviews,
+              stages: prepared.stages,
               ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
               ...(prepared.queue ? { queue: prepared.queue } : {}),
             })
@@ -4462,6 +4459,7 @@ export const layer = Layer.effect(
             merged: prepared.roadmap.merged,
             worktrees: prepared.items, parallel: prepared.poolWidth,
             stuckReviews: prepared.stuckReviews,
+            stages: prepared.stages,
             ...(prepared.insideWorktree ? { insideWorktree: true } : {}),
             ...(prepared.queue ? { queue: prepared.queue } : {}),
           })

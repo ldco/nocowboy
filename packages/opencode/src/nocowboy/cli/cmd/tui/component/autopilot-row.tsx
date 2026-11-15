@@ -136,12 +136,16 @@ export async function launchAutopilot(input: {
       })
       return id
     }
+    // A command may answer with no parts at all (a handled command replies with
+    // an empty body): `.find` on undefined threw and turned a started run into
+    // an "undefined is not an object" error toast.
+    const parts = result.data?.parts ?? []
     // commit-clean answers with a synthetic `commit` tool part. The HTTP call
     // succeeds even when a pre-commit hook rejects the commit, so a success
     // toast would be a false positive: read the part instead.
     const commitPart =
       command === "commit-clean"
-        ? (result.data?.parts.find(
+        ? (parts.find(
             (part): part is Extract<typeof part, { type: "tool" }> =>
               part.type === "tool" && (part as { tool?: string }).tool === "commit",
           ) as { state?: { status?: string; error?: string; metadata?: { ok?: boolean } } } | undefined)
@@ -157,7 +161,7 @@ export async function launchAutopilot(input: {
     // "already active in session X", "no roadmap", the import summary. A
     // "started"/"finished" toast over it would be a false positive, and an
     // import that was refused must never be reported as done.
-    const answerText = result.data?.parts.find((part) => part.type === "text")?.text
+    const answerText = parts.find((part) => part.type === "text")?.text
     const local = classifyLocalAnswer({ command, agent: result.data?.info?.agent, text: answerText })
     input.toast.show(dispatchToast({ answer: local, text: answerText, success: input.successMessage, command }))
   } catch (error: any) {

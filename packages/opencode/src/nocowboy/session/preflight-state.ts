@@ -10,6 +10,7 @@
  */
 
 import type { TaskWorktreeInfo } from "../roadmap/task-worktree"
+import { splitInReview, stageSuffix, type PreflightStages } from "./preflight-stages"
 
 /** Durable runner-queue state the preflight prints beside the roadmap statuses. */
 export interface PreflightQueue {
@@ -46,11 +47,20 @@ export function preflightStateLines(input: {
   merged: string[]
   worktrees: TaskWorktreeInfo[]
   queue?: PreflightQueue
+  /** Durable per-item stage (see preflight-stages): who works on it now. */
+  stages?: PreflightStages
 }): string[] {
   const lines: string[] = []
   if (input.inProgress.length > 0) lines.push(`- in_progress in docs/roadmap.json: ${input.inProgress.join(", ")}`)
   lines.push(...preflightWorktreeLines(input.worktrees))
-  if (input.inReview.length > 0) lines.push(`- with the reviewer (in_review): ${input.inReview.join(", ")}`)
+  if (input.inReview.length > 0) {
+    // `in_review` covers a pending verdict AND an approved item whose merge the
+    // verifier refused. The durable stage decides which line the item belongs to.
+    const { reviewing, needsWorker } = splitInReview(input.inReview, input.stages)
+    const annotated = (ids: string[]) => ids.map((id) => `${id}${stageSuffix(input.stages?.[id])}`).join(", ")
+    if (reviewing.length > 0) lines.push(`- with the reviewer (in_review): ${annotated(reviewing)}`)
+    if (needsWorker.length > 0) lines.push(`- approved but not merged (in_review): ${annotated(needsWorker)}`)
+  }
   if (input.merged.length > 0) lines.push(`- merged, awaiting completion-audit: ${input.merged.join(", ")}`)
   if (!input.queue) return lines
   if (input.queue.claims.length > 0) {
@@ -78,6 +88,8 @@ export function preflightResumeLines(input: {
   queued: readonly string[]
   inReview: readonly string[]
   width: number
+  /** Durable per-item stage (see preflight-stages): who works on it now. */
+  stages?: PreflightStages
 }): string[] {
   if (input.inFlight.length === 0) {
     if (input.queued.length === 0) {
@@ -107,12 +119,28 @@ export function preflightResumeLines(input: {
       ? `A parallel run keeps up to ${input.width} independent items in flight: never launch a second worker for an item that already has one, and fill every free slot with the items this preflight names. Finish the in-flight items (reviewer → worktree review → worktree finish), then run completion_audit — do NOT start a merge or an audit of another item first.`
       : "A merge/audit comes after the in-flight work: finish these items (reviewer → worktree review → worktree finish), then run completion_audit. Do NOT run completion-audit or merge another item first.",
   ]
-  if (input.inReview.length === 0) return lines
-  const verb = input.inReview.length === 1 ? "is" : "are"
+  const { reviewing, needsWorker } = splitInReview(input.inReview, input.stages)
+  if (needsWorker.length > 0) {
+    // An approved item the verifier refused is not waiting for a reviewer: the
+    // code itself must change, so a new review would only approve the same
+    // broken stack again (the loop PM4 `ui-02` sat in for four hours).
+    const tasks = needsWorker
+      .map((id) => (input.stages?.[id]?.taskID ? `${id} (task_id ${input.stages[id].taskID})` : id))
+      .join(", ")
+    lines.push(
+      `ITS WORKER MUST FIX: ${tasks} — the stack verifier refused the merge after an APPROVED review, so nothing was merged. Resume the SAME worker with this finding, then mark the item in review and run its reviewer again:`,
+      ...needsWorker.flatMap((id) => {
+        const finding = input.stages?.[id]?.finding
+        return finding ? [`  - ${id}: ${finding}`] : []
+      }),
+    )
+  }
+  if (reviewing.length === 0) return lines
+  const verb = reviewing.length === 1 ? "is" : "are"
   lines.push(
     input.width > 1
-      ? `REVIEW GATE: ${input.inReview.join(", ")} ${verb} with the reviewer — resume that reviewer and record the verdict; the other slots keep running.`
-      : `REVIEW GATE: ${input.inReview.join(", ")} ${verb} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
+      ? `REVIEW GATE: ${reviewing.join(", ")} ${verb} with the reviewer — resume that reviewer and record the verdict; the other slots keep running.`
+      : `REVIEW GATE: ${reviewing.join(", ")} ${verb} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
   )
   return lines
 }
@@ -125,12 +153,19 @@ export function preflightNextStep(input: {
   queued: readonly string[]
   merged: readonly string[]
   width: number
+  inReview?: readonly string[]
+  /** Durable per-item stage (see preflight-stages): who works on it now. */
+  stages?: PreflightStages
 }): string {
   if (input.insideWorktree) {
     return "NEXT STEP: finish this item in its worktree (reviewer → worktree review → worktree finish); do not touch the trunk roadmap."
   }
   if (input.stuck.length > 0) {
     return `NEXT STEP: unblock ${input.stuck.join(", ")} first — resume the recorded agent with the finding or mark the item blocked; no new item may start while it is stuck.`
+  }
+  const needsWorker = splitInReview(input.inReview ?? [], input.stages).needsWorker
+  if (needsWorker.length > 0) {
+    return `NEXT STEP: resume the worker of ${needsWorker.join(", ")} with the verifier finding first — the item is approved but not merged, and another review cannot fix it.`
   }
   if (input.inFlight.length > 0) {
     const more = input.queued.length > 0 ? `, and dispatch a worker now for ${input.queued.join(", ")}` : ""

@@ -1,32 +1,19 @@
 //
 // nocowboy_change — per-item pipeline.
 //
-// Before this module the roadmap conductor owned every stage transition: it
-// dispatched the workers of a batch, waited for ALL of them, then reviewed the
-// batch. A fast item was therefore blocked behind the slowest worker of its
-// batch, and the "review the whole batch" wording read like a joint,
-// integration-level review it never was — each reviewer only sees its own
-// worktree.
-//
-// The harness now owns each item's stages independently:
+// The harness owns each item's stages independently of the batch:
 //
 //   worker finished -> in_review -> that item's reviewer -> review_verdict
-//     APPROVED -> enqueue + merge
-//     REJECTED -> resume the SAME worker with the findings
+//     APPROVED -> enqueue + merge           REJECTED -> resume the SAME worker
+//     the stack verifier refused the merge -> the item needs its worker again
 //
-// The batch stays what it always was: the selection unit (depends_on readiness)
-// and the concurrency width W. It is not a review barrier. The conductor gets a
-// compact event per item (review ready, resumed, blocked, conflict, merged) and
-// only acts on an exception — it never polls the roadmap or the worktrees.
-//
-// Per-item review is NOT an integration review. Cross-item protection is
-// depends_on scheduling, serialized rebase/merge, the merge queue (stack
-// verification + bisection), the merge gate, level-A verify and completion-audit.
-// Semantic review of the combined diff is a separate ticket (1.27.0).
-//
-// The review budget is deterministic: one initial review plus one fix +
-// re-review. A second REJECTED verdict blocks the item with the exact finding
-// instead of burning a third full cycle.
+// The batch stays the selection unit (depends_on readiness) and the concurrency
+// width W; it is never a review barrier. The conductor gets a compact event per
+// item and acts only on an exception. Per-item review is NOT an integration
+// review: cross-item protection is depends_on scheduling, the serialized merge
+// queue (stack verification + bisection), the merge gate, level-A verify and
+// completion-audit. The review budget is deterministic — one initial review plus
+// one fix + re-review; a second REJECTED verdict blocks the item with its finding.
 //
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -34,18 +21,17 @@ import { markFeatureBlocked, markFeatureInReview, readRoadmapMerged } from "./ar
 import { readReviewSection, worktreeTree } from "./merge-artifact"
 import { MERGED_STATUS, REVIEW_STATUS, normalizeStatus } from "./status"
 import { readTaskRecord, readWorkerSession } from "./worker-session"
+import { readMergeFailure, type MergeFailure } from "./merge-failure"
 
-/** One initial review plus one fix + re-review. */
+/** One review plus one fix and re-review. */
 export const MAX_REVIEW_CYCLES = 2
 
 /**
  * The features that must already be done before the per-item pipeline may run.
- *
- * Ordering is a correctness rule, not a preference: the pipeline merges an
- * approved item immediately, and a single-item `finish` after a neighbour's
- * merge would call the verdict stale (`reviewed_tree` = B0+B, rebased tree =
- * B0+A+B). The merge queue re-anchors the verdict on the verified stack, so
- * the pipeline only activates on top of it.
+ * Ordering is correctness: the pipeline merges an approved item immediately, and
+ * a single-item `finish` beside a neighbour's merge calls the verdict stale
+ * (`reviewed_tree` = B0+B, rebased tree = B0+A+B). The queue re-anchors the
+ * verdict on the verified stack, so the pipeline only runs on top of it.
  */
 export const PIPELINE_PREREQUISITES = ["harness-merge-queue-default", "harness-auto-merge-on-pass"] as const
 
@@ -63,6 +49,8 @@ export interface ItemPipelineState {
   findings: string[]
   /** The staged review this state already consumed, so it is counted once. */
   lastVerdictAt?: string
+  /** The verifier failure this state already consumed; `at` is the key. */
+  lastMergeFailureAt?: string
   /** The same worker is resumed by this task id on a fix cycle. */
   workerTaskID?: string
   /** A re-review resumes this reviewer instead of starting a new one. */
@@ -88,6 +76,8 @@ export interface PipelineFacts {
   review?: PipelineReview
   /** The merge queue stopped on a conflict. */
   conflict?: { error: string; conflicts: string[] }
+  /** The stack verifier refused this item: nothing merged, the worker must fix it. */
+  mergeFailure?: MergeFailure
   workerTaskID?: string
   reviewerTaskID?: string
 }
@@ -120,6 +110,22 @@ export interface AdvanceResult {
   event?: PipelineEvent
 }
 
+const LANDED_STATUSES = new Set<string | undefined>([MERGED_STATUS, "done"]) // the audit still has to accept it
+const HELD_STAGES = new Set<ItemStage>(["rejected", "merging"]) // waits on a new fact, not an old read
+
+/**
+ * Applies a verifier refusal: the item needs its worker again, and the refused
+ * APPROVED verdict is spent, so a retry can never re-queue the same broken batch.
+ */
+function refusedMerge(state: ItemPipelineState, failure: MergeFailure | undefined, review: PipelineReview | undefined): boolean {
+  if (!failure || failure.at === state.lastMergeFailureAt) return false
+  state.lastMergeFailureAt = failure.at
+  if (review && review.at !== state.lastVerdictAt) state.lastVerdictAt = review.at
+  state.stage = "rejected"
+  state.findings = [failure.report]
+  return true
+}
+
 function findingsOf(review: { ac: Array<{ id: string; status: string; evidence: string }>; checks: Array<{ id: string; status: string; evidence: string }> }): string[] {
   return [
     ...review.ac.filter((entry) => entry.status === "fail").map((entry) => `AC ${entry.id}: ${entry.evidence}`),
@@ -128,12 +134,9 @@ function findingsOf(review: { ac: Array<{ id: string; status: string; evidence: 
 }
 
 /**
- * The deterministic stage transition for one item.
- *
- * Pure: it reads facts and previous state, never the filesystem, so the whole
- * per-item lifecycle (including the two-cycle budget) is testable with a fake
- * clock. Side effects (marking in_review, blocking, provisioning) belong to the
- * `drive` wrapper below.
+ * The deterministic stage transition for one item: pure, facts in, state out, no
+ * filesystem, so the whole lifecycle is testable with a fake clock. Side effects
+ * (marking in_review, blocking) belong to the `drive` wrapper below.
  */
 export function advance(input: {
   id: string
@@ -149,6 +152,7 @@ export function advance(input: {
     cycles: input.previous?.cycles ?? 0,
     findings: [...(input.previous?.findings ?? [])],
     ...(input.previous?.lastVerdictAt ? { lastVerdictAt: input.previous.lastVerdictAt } : {}),
+    ...(input.previous?.lastMergeFailureAt ? { lastMergeFailureAt: input.previous.lastMergeFailureAt } : {}),
     ...(workerTaskID ? { workerTaskID } : {}),
     ...(reviewerTaskID ? { reviewerTaskID } : {}),
     updatedAt: input.at,
@@ -156,23 +160,19 @@ export function advance(input: {
   const facts = input.facts
   const status = normalizeStatus(facts.roadmapStatus)
 
-  // Re-opening a blocked item (a human moved it back to in_progress) grants a
-  // fresh review budget: the previous two cycles were for the old attempt.
+  // Re-opening a blocked item (a human moved it to in_progress) grants a fresh budget.
   if (input.previous?.stage === "blocked" && status === "in_progress") {
     state.cycles = 0
     state.findings = []
   }
 
-  // A merge already landed. The audit still has to accept it, but this item's
-  // pipeline is finished.
-  if (facts.merged || status === MERGED_STATUS || status === "done") {
+  if (facts.merged || LANDED_STATUSES.has(status)) {
     const first = state.stage !== "merged"
     state.stage = "merged"
     return { state, action: { kind: "none" }, ...(first ? { event: { kind: "merged", id: state.id, at: input.at } } : {}) }
   }
 
-  // A stopped merge is an exception the conductor resolves inside the kept
-  // worktree; the item does not advance until the queue accepts it again.
+  // A stopped merge is an exception the conductor resolves inside the kept worktree.
   if (facts.conflict) {
     state.stage = "merging"
     return {
@@ -188,10 +188,14 @@ export function advance(input: {
     }
   }
 
+  const review = facts.review
+  // A verifier refusal sends the item back to its worker; the fact is durable
+  // (merge-failure.ts), so a restart names that worker instead of a reviewer.
+  if (refusedMerge(state, facts.mergeFailure, review)) return { state, action: { kind: "none" } }
+
   // A verdict is consumed once. The staging file keeps the old REJECTED verdict
   // while the worker fixes it, so an un-keyed read would count the same
   // rejection on every step and block a healthy item.
-  const review = facts.review
   if (review && review.at !== state.lastVerdictAt) {
     state.lastVerdictAt = review.at
     if (review.verdict === "APPROVED" && review.current) {
@@ -245,11 +249,9 @@ export function advance(input: {
   }
 
   if (status === REVIEW_STATUS) {
-    // While the item is in review its stage only leaves `rejected`/`merging`
-    // on a NEW fact (a fresh verdict or the merge landing). Otherwise the
-    // worker's old "completed" record would flip a rejected item back to
-    // "reviewing" and hide that it is waiting for its fix.
-    state.stage = state.stage === "rejected" || state.stage === "merging" ? state.stage : "reviewing"
+    // Only a NEW fact (a fresh verdict, the merge landing) moves a held stage:
+    // the worker's old "completed" record must not hide the awaited fix.
+    state.stage = HELD_STAGES.has(state.stage) ? state.stage : "reviewing"
     return { state, action: { kind: "none" } }
   }
   state.stage = state.stage === "reviewing" ? "reviewing" : "working"
@@ -285,6 +287,7 @@ export function readPipelineState(root: string, id: string): ItemPipelineState |
       cycles,
       findings,
       ...(typeof parsed.lastVerdictAt === "string" ? { lastVerdictAt: parsed.lastVerdictAt } : {}),
+      ...(typeof parsed.lastMergeFailureAt === "string" ? { lastMergeFailureAt: parsed.lastMergeFailureAt } : {}),
       ...(typeof parsed.workerTaskID === "string" ? { workerTaskID: parsed.workerTaskID } : {}),
       ...(typeof parsed.reviewerTaskID === "string" ? { reviewerTaskID: parsed.reviewerTaskID } : {}),
       updatedAt: parsed.updatedAt,
@@ -341,9 +344,9 @@ export function readPipelineReadiness(root: string): { ready: boolean; missing: 
 // ── Concurrency admission ─────────────────────────────────────────────────
 
 /**
- * The candidates that may start now, capped by the width left after the
- * workers still running. A finished worker frees its slot; reviewers therefore
- * never push the total number of concurrent agents above W.
+ * The candidates that may start now, capped by the width left after the workers
+ * still running: a finished worker frees its slot, so reviewers never push the
+ * number of concurrent agents above W.
  */
 export function admit(input: {
   width: number
@@ -359,10 +362,9 @@ export function admit(input: {
 // ── Events ────────────────────────────────────────────────────────────────
 
 /**
- * The compact event block the conductor sees. A merge is only a report line
- * (it bumps the merged counter and needs no model action); review-ready tells
- * the conductor to dispatch that one reviewer now; resumed and blocked carry
- * the exact findings; a conflict names the files to resolve.
+ * The compact event block the conductor sees: merged is a report line only,
+ * review-ready asks for that one reviewer now, resumed and blocked carry the
+ * exact findings, and a conflict names the files to resolve.
  */
 export function digestPipelineEvents(events: PipelineEvent[]): { merged: string[]; text: string } {
   const merged = events.flatMap((event) => (event.kind === "merged" ? [event.id] : []))
@@ -437,11 +439,10 @@ function managedStatus(status: string | undefined): boolean {
 /**
  * Advance every in-flight item one step, independently.
  *
- * This is the harness half of the pipeline: it reads durable facts (roadmap
- * status, worktree, worker task record, staged review verdict), applies the
- * pure transitions and performs only the two roadmap writes the harness owns —
- * `in_review` when a worker finished and `blocked` when the review budget is
- * exhausted. Nothing here polls a subagent; the conductor receives the events.
+ * The harness half: it reads durable facts (roadmap status, worktree, worker
+ * record, staged verdict, verifier failure), applies the pure transitions and
+ * performs the only two roadmap writes the harness owns — `in_review` when a
+ * worker finished, `blocked` when the budget is spent. It never polls a subagent.
  */
 export async function drive(input: DriveInput): Promise<DriveResult> {
   const now = (input.now ?? new Date()).toISOString()
@@ -466,8 +467,7 @@ export async function drive(input: DriveInput): Promise<DriveResult> {
     const state = readPipelineState(input.root, feature.id)
     if (state) previous.set(feature.id, state)
     const worktree = path.join(input.root, ".nocowboy", "worktrees", feature.id)
-    // A merged row only belongs to the pipeline when it already has state: a
-    // historical merge must not create per-item state or an event every run.
+    // A merged row needs existing state: a historical merge creates no event.
     if (status === MERGED_STATUS) {
       if (!state) continue
     } else if (!existsSync(worktree) && !state) {
@@ -500,8 +500,7 @@ export async function drive(input: DriveInput): Promise<DriveResult> {
     }
 
     const staged = readReviewSection(input.root, id)
-    // Only a verdict the driver has not consumed yet needs the (git-backed)
-    // current-tree check. A consumed verdict is deduped by `at` in `advance`.
+    // Only an unconsumed verdict needs the (git-backed) current-tree check.
     const fresh = staged.ok && staged.section.at !== previousState?.lastVerdictAt
     const currentTree = fresh && hasWorktree ? worktreeTree(worktree) : undefined
     const review: PipelineReview | undefined = staged.ok
@@ -515,6 +514,7 @@ export async function drive(input: DriveInput): Promise<DriveResult> {
 
     const workerTaskID = readWorkerSession(input.root, id, "worker")
     const reviewerTaskID = readWorkerSession(input.root, id, "reviewer")
+    const mergeFailure = readMergeFailure(input.root, id)
     const next = advance({
       id,
       ...(previousState ? { previous: previousState } : {}),
@@ -522,14 +522,14 @@ export async function drive(input: DriveInput): Promise<DriveResult> {
         roadmapStatus: status,
         workerCompleted: readTaskRecord(input.root, id, "worker")?.state === "completed",
         ...(review ? { review } : {}),
+        mergeFailure,
         ...(workerTaskID ? { workerTaskID } : {}),
         ...(reviewerTaskID ? { reviewerTaskID } : {}),
       },
       at: now,
     })
 
-    // Do not move more items into review than the width budget allows in one
-    // step. The rest stay where they are and are admitted on the next step.
+    // Never admit more items into review than the width allows in one step.
     if (next.action.kind === "dispatch-reviewer") {
       if (!admitted.has(id)) {
         if (previousState) states.push(previousState)

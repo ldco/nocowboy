@@ -35,6 +35,7 @@ import {
   preflightStateLines,
   type PreflightQueue,
 } from "./preflight-state"
+import { splitInReview, type PreflightStages } from "./preflight-stages"
 
 /**
  * Default cap on automatic continuations within one turn, used when a goal does
@@ -1011,6 +1012,8 @@ export namespace Autopilot {
      * filling its free slots. Defaults to a sequential run.
      */
     parallel?: number
+    /** Durable per-item stage: an approved-but-unmerged item needs its worker. */
+    stages?: PreflightStages
   }): string {
     const escalationBlock = escalationInstruction(input.escalations ?? [])
     const lines = ["<roadmap-preflight>", ...(escalationBlock ? [escalationBlock, ""] : []), input.health]
@@ -1044,7 +1047,15 @@ export namespace Autopilot {
         "This session runs inside a task worktree. Finish only this item; do not touch the trunk roadmap.",
       )
     } else {
-      lines.push(...preflightResumeLines({ inFlight, queued, inReview: input.inReview, width }))
+      lines.push(
+        ...preflightResumeLines({
+          inFlight,
+          queued,
+          inReview: input.inReview,
+          width,
+          ...(input.stages ? { stages: input.stages } : {}),
+        }),
+      )
     }
     if (input.merged.length > 0) {
       lines.push(
@@ -1060,6 +1071,8 @@ export namespace Autopilot {
         queued,
         merged: input.merged,
         width,
+        inReview: input.inReview,
+        ...(input.stages ? { stages: input.stages } : {}),
       }),
     )
     lines.push("</roadmap-preflight>")
@@ -1192,6 +1205,8 @@ export namespace Autopilot {
     stuckReviews: readonly ExhaustedTask[] = [],
     /** Newly claimed this step; the only new work the conductor may start. */
     claimed: readonly string[] = [],
+    /** Durable per-item stage: an approved-but-unmerged item needs its worker. */
+    stages?: PreflightStages,
   ): string {
     // A spent review budget is the first blocker: the item cannot progress on
     // its own, so the continuation must not tell the conductor to start a
@@ -1211,11 +1226,21 @@ export namespace Autopilot {
     const stage = stageCore(inProgress, parallel, auditDue, blocked, claimed)
     // A review in flight is named without forbidding the batch: the other
     // slots are independent, but this item's reviewer must not be forgotten.
-    if (inReview.length === 0) return stage
-    return [
-      `REVIEW GATE: ${inReview.join(", ")} ${inReview.length === 1 ? "is" : "are"} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
-      stage,
-    ].join("\n")
+    // An approved item the verifier refused is named apart: it needs its worker.
+    const { reviewing, needsWorker } = splitInReview(inReview, stages)
+    const gates: string[] = []
+    if (needsWorker.length > 0) {
+      gates.push(
+        `ITS WORKER MUST FIX: ${needsWorker.join(", ")} — the merge verifier refused it after an APPROVED review; resume that item's SAME worker with the finding, then review it again.`,
+      )
+    }
+    if (reviewing.length > 0) {
+      gates.push(
+        `REVIEW GATE: ${reviewing.join(", ")} ${reviewing.length === 1 ? "is" : "are"} with the reviewer — resume that reviewer, record the verdict and merge the item before starting new work.`,
+      )
+    }
+    if (gates.length === 0) return stage
+    return [...gates, stage].join("\n")
   }
 
   function stageCore(
@@ -1628,6 +1653,8 @@ export namespace Autopilot {
     blocked?: string
     /** Items with the reviewer: unfinished work the continuation must name. */
     inReview?: readonly string[]
+    /** Durable per-item stage, so an approved-but-unmerged item is not re-reviewed. */
+    stages?: PreflightStages
     /** Items whose subagent retry budget is spent: the run must not start new work. */
     stuckReviews?: readonly ExhaustedTask[]
     /** A roadmap run: carries the scope wall and the resume-before-new-work check. */
@@ -1668,6 +1695,7 @@ export namespace Autopilot {
         input.inReview ?? [],
         input.stuckReviews ?? [],
         input.claimed ?? [],
+        input.stages,
       ),
       ...(input.blocked ? [input.blocked] : []),
       ...(input.isolation ? [input.isolation] : []),
@@ -1745,6 +1773,8 @@ export namespace Autopilot {
     blocked?: string
     /** Items with the reviewer: unfinished work the continuation must name. */
     inReview?: readonly string[]
+    /** Durable per-item stage, so an approved-but-unmerged item is not re-reviewed. */
+    stages?: PreflightStages
     /** Items whose subagent retry budget is spent: the run must not start new work. */
     stuckReviews?: readonly ExhaustedTask[]
     /** Whether the harness is blocking the next stage on the audit. */
@@ -1773,6 +1803,7 @@ export namespace Autopilot {
         remediation: input.remediation,
         blocked: input.blocked,
         inReview: input.inReview,
+        stages: input.stages,
         stuckReviews: input.stuckReviews,
         auditDue: input.auditDue,
         roadmap: input.roadmap,
