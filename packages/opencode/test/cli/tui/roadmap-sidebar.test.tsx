@@ -1,99 +1,31 @@
 /** @jsxImportSource @opentui/solid */
 import { afterEach, expect, test } from "bun:test"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
-import path from "node:path"
 import { Sidebar } from "@/nocowboy/cli/cmd/tui/routes/session/sidebar"
 import { RoadmapChecklistView } from "@/nocowboy/plugins/sidebar-roadmap"
 import { icons } from "@/nocowboy/icons"
-import { createEventSource, directory } from "../cmd/tui/sync-fixture"
+import { createEventSource } from "../cmd/tui/sync-fixture"
 import { harnessFetch, locateGlyph, mountHeadless, type HeadlessHarness, waitForText } from "./headless-harness"
+import {
+  clearRoadmapFixtures,
+  ensureWorktreeRoot,
+  locate,
+  removeWorktree,
+  waitForFg,
+  waitGone,
+  writeCrashedWorktree,
+  writeRoadmap,
+  writeWorktree,
+} from "./roadmap-sidebar-fixture"
 
 const WIDTH = 100
 const HEIGHT = 40
-const ROADMAP = path.join(directory, "docs", "roadmap.json")
 
 let current: HeadlessHarness | undefined
-
-async function waitGone(harness: HeadlessHarness, needle: string, timeoutMs = 2000) {
-  const deadline = Date.now() + timeoutMs
-  let last = ""
-  while (Date.now() < deadline) {
-    await harness.renderer.renderOnce()
-    last = harness.renderer.captureCharFrame()
-    if (!last.includes(needle)) return last
-    await Bun.sleep(10)
-  }
-  throw new Error(`"${needle}" still rendered after ${timeoutMs}ms; last frame:\n${last}`)
-}
-
-function locate(frame: string, needle: string): { x: number; y: number } {
-  const rows = frame.split("\n")
-  for (let y = 0; y < rows.length; y++) {
-    const x = rows[y].indexOf(needle)
-    if (x >= 0) return { x, y }
-  }
-  throw new Error(`"${needle}" not found in frame:\n${frame}`)
-}
-
-/** Foreground colour of the cell that renders `glyph`, as "r,g,b,a". */
-function spanFg(harness: HeadlessHarness, glyph: string): string {
-  for (const line of harness.renderer.captureSpans().lines) {
-    for (const span of line.spans) {
-      if (span.text.trim() === glyph) return span.fg.toInts().join(",")
-    }
-  }
-  throw new Error(`span "${glyph}" not found in frame:\n${harness.renderer.captureCharFrame()}`)
-}
-
-async function waitForFg(
-  harness: HeadlessHarness,
-  glyph: string,
-  other: string,
-  equal: boolean,
-  timeoutMs = 3000,
-) {
-  const deadline = Date.now() + timeoutMs
-  let last = ""
-  while (Date.now() < deadline) {
-    await harness.renderer.renderOnce()
-    try {
-      const a = spanFg(harness, glyph)
-      const b = spanFg(harness, other)
-      last = `${glyph}=${a} ${other}=${b}`
-      if ((a === b) === equal) return
-    } catch (error) {
-      last = error instanceof Error ? error.message : String(error)
-    }
-    await Bun.sleep(10)
-  }
-  throw new Error(`fg condition "${glyph} ${equal ? "==" : "!="} ${other}" not met: ${last}`)
-}
-
-function writeRoadmap(features: unknown[]) {
-  mkdirSync(path.dirname(ROADMAP), { recursive: true })
-  writeFileSync(
-    ROADMAP,
-    JSON.stringify({ versions: [{ tag: "v1.0.0" }], features }) + "\n",
-  )
-}
-
-const WORKTREES = path.join(directory, ".nocowboy", "worktrees")
-
-/** A task worktree is a directory with a `.git` marker: the running signal. */
-function writeWorktree(id: string) {
-  mkdirSync(path.join(WORKTREES, id), { recursive: true })
-  writeFileSync(path.join(WORKTREES, id, ".git"), `gitdir: /tmp/repo/.git/worktrees/${id}\n`)
-}
-
-function removeWorktree(id: string) {
-  rmSync(path.join(WORKTREES, id), { recursive: true, force: true })
-}
 
 afterEach(async () => {
   await current?.app.dispose()
   current = undefined
-  rmSync(path.join(directory, "docs"), { recursive: true, force: true })
-  rmSync(path.join(directory, ".nocowboy"), { recursive: true, force: true })
+  clearRoadmapFixtures()
 })
 
 test("renders every pending item — blocked included — and collapses only done", async () => {
@@ -320,6 +252,30 @@ test("section headers never overlap the first row", async () => {
   expect(rows[queuedHeader]).not.toContain("b-53-store")
 })
 
+test("a crashed start is not work in progress", async () => {
+  writeRoadmap([
+    { id: "b-52-cache", status: "planned" },
+    { id: "b-53-store", status: "planned" },
+  ])
+  // mkdir + worktree add, then a dead process: the directory is real work that
+  // nobody is doing. Both items stay queued, and the dead one is still visible.
+  writeCrashedWorktree("b-52-cache")
+
+  current = await mountHeadless(
+    () => (
+      <box width={WIDTH} height={HEIGHT}>
+        <RoadmapChecklistView session_id="ses_harness" />
+      </box>
+    ),
+    { width: WIDTH, height: HEIGHT },
+  )
+
+  const frame = await waitForText(current.renderer, "Queued · 2")
+  expect(frame).not.toContain("In progress")
+  expect(frame).toContain("b-52-cache")
+  expect(frame).toContain("b-53-store")
+})
+
 test("a worker starting or finishing syncs into the roadmap live", async () => {
   writeRoadmap([
     { id: "b-52-cache", status: "planned" },
@@ -327,7 +283,7 @@ test("a worker starting or finishing syncs into the roadmap live", async () => {
   ])
   // The watcher attaches only to an existing directory; the poll still covers
   // its creation, but the real-time path needs it present.
-  mkdirSync(WORKTREES, { recursive: true })
+  ensureWorktreeRoot()
 
   current = await mountHeadless(
     () => (
