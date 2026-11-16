@@ -269,8 +269,16 @@ export function NocowboyToolbar(props: { sessionID?: string }) {
       await refresh()
       listing = backlog()
     }
-    if (!listing) return undefined
-    return requestBacklogImport({ dialog, listing, mint: approval.mint })
+    if (!listing) {
+      toast.show({ message: "Backlog listing unavailable — the import was not started", variant: "error" })
+      return undefined
+    }
+    const outcome = await requestBacklogImport({ dialog, listing, mint: approval.mint })
+    if (outcome && "error" in outcome) {
+      toast.show({ message: `Backlog import failed: ${outcome.error}`, variant: "error" })
+      return undefined
+    }
+    return outcome?.command
   }
 
   return (
