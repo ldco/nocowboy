@@ -2525,7 +2525,7 @@
       "id": "af_3ab465902e547cdb68067ef0e6407609",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/session/prompt.ts",
-      "value": 5218
+      "value": 5226
     },
     {
       "id": "af_3aea2e80e906205ef47780b6f0a7869d",
@@ -3557,7 +3557,7 @@
       "id": "af_528f8b306dbd1d0fd5521231dac57ce2",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/session/router.ts",
-      "value": 708
+      "value": 720
     },
     {
       "id": "af_52ad9fa6c24940f7a2b204aad868d4fb",
@@ -3923,7 +3923,7 @@
       "id": "af_5d40b376b47315d397b7ca54ed11a8b3",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/session/prompt.test.ts",
-      "value": 3966
+      "value": 4007
     },
     {
       "id": "af_5d88244c9a7581032b04825079f5e64e",

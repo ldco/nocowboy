@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { hasRouteAttempt, parseRoute, stripRouteDirective } from "@/session/router"
+import { directiveRecoveredFromFence, hasRouteAttempt, parseRoute, stripRouteDirective } from "@/session/router"
 
 // The hub habitually wraps its whole reply in a code block. The fence rule exists
 // so an EXAMPLE is never executed, but a fence that opens the reply and carries
@@ -30,5 +30,14 @@ describe("a directive that opens the reply inside a fence", () => {
 
   test("the recovered line is stripped from the routed body", () => {
     expect(stripRouteDirective(wrapped)).not.toContain("#route:")
+  })
+
+  // The recovery is visible to the caller: the session publishes
+  // `route.directive.fenced` with the agent and the reason, so the shape is
+  // reported instead of silently working.
+  test("the caller can tell a recovered directive from a plain one", () => {
+    expect(directiveRecoveredFromFence(wrapped)).toBe(true)
+    expect(directiveRecoveredFromFence("#route: planner plan\nbody")).toBe(false)
+    expect(directiveRecoveredFromFence(["```", "#route: worker example", "```"].join("\n"))).toBe(false)
   })
 })

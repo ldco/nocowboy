@@ -14,6 +14,7 @@ import { NamedError } from "@nocowboy/core/util/error"
 import { Agent as AgentSvc } from "../../src/agent/agent"
 import { Bus } from "../../src/bus"
 import { TuiEvent } from "@/cli/cmd/tui/event"
+import { RouteDirectiveFenced } from "@/session/route-event" // nocowboy_change - recovered fenced directive
 import { Command } from "../../src/command"
 import { Config } from "@/config/config"
 import { LSP } from "@/lsp/lsp"
@@ -691,6 +692,46 @@ it.live("a role-to-role directive is redirected to the hub as a proposal", () =>
 // human "continue" (2026-11-12: the pipeline looked frozen after a worker
 // report). Only an `auto` turn that ends on prose is a real stop, otherwise the
 // hub would bounce with itself forever.
+// The hub wraps its whole reply in a code block: the directive opens the reply
+// inside the fence, and a blocked chain is worse than a styling mistake, so the
+// handoff runs — but the recovery is reported with the agent and the reason
+// instead of happening silently (twenty chains stopped on this, 2026-11-15).
+it.live("a directive that opens the reply inside a fence hands off and reports the recovery", () =>
+  provideTmpdirServer(
+    Effect.fnUntraced(function* ({ llm }) {
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const bus = yield* Bus.Service
+      const recovered: { agent: string; reason: string }[] = []
+      yield* Effect.acquireRelease(
+        bus.subscribeCallback(RouteDirectiveFenced, (event) => {
+          recovered.push(event.properties)
+        }),
+        (off) => Effect.sync(off),
+      )
+      const chat = yield* sessions.create({
+        title: "Fenced directive",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      const fenced = ["```", "#route: planner план релиза 1.28.0", "", "Разложи работу на тикеты.", "```"].join("\n")
+      yield* llm.push(reply().text(fenced).stop(), reply().text("plan drafted").stop(), reply().text("closing").stop())
+
+      yield* prompt.prompt({
+        sessionID: chat.id,
+        agent: "auto",
+        parts: [{ type: "text", text: "plan the release" }],
+      })
+
+      expect(yield* llm.calls).toBeGreaterThanOrEqual(2)
+      expect(recovered).toHaveLength(1)
+      expect(recovered[0].agent).toBe("planner")
+      expect(recovered[0].reason).toContain("code fence")
+    }),
+    { git: true, config: providerCfg },
+  ),
+  40_000,
+)
+
 it.live("a routed agent that ends without a handoff returns the turn to auto", () =>
   provideTmpdirServer(
     Effect.fnUntraced(function* ({ llm }) {

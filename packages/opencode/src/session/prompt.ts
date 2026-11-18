@@ -56,6 +56,7 @@ import { CommandTimeout } from "@/nocowboy/command-timeout"
 import { Suggestion } from "@/nocowboy/suggestion"
 import { Question } from "@/question"
 import {
+  directiveRecoveredFromFence,
   parseHandoffAny,
   classifyHandoffTarget,
   describeDroppedHandoff,
@@ -78,6 +79,7 @@ import {
   type HandoffStopReason,
 } from "./router" // nocowboy_change - structured Handoff (+ legacy #route adapter, echo/identity guard)
 import { TuiEvent } from "@/cli/cmd/tui/event" // nocowboy_change - a dropped handoff is surfaced as a toast
+import { RouteDirectiveFenced } from "./route-event" // nocowboy_change - a recovered fenced directive is visible
 import { zod } from "@nocowboy/core/effect-zod"
 import { withStatics } from "@nocowboy/core/schema"
 import { SessionID, MessageID, PartID } from "./schema"
@@ -2131,6 +2133,12 @@ export const layer = Layer.effect(
               // tokens would miss a self-route and spin the chain).
               const current = source.info.role === "assistant" ? source.info.agent : undefined
               let handoff = guard === "consumed" ? null : parseHandoffAny(routeText)
+              if (handoff && directiveRecoveredFromFence(routeText)) {
+                // Visible, not silent: the shape is the hub copying its own template.
+                const reason = "the directive opened the reply inside a code fence"
+                handoffLog.warn("route.directive.fenced", { sessionID: input.sessionID, hop: hopNumber, sourceMessageID, agent: handoff.target, reason })
+                yield* bus.publish(RouteDirectiveFenced, { agent: handoff.target, reason }).pipe(Effect.ignore)
+              }
               // `#route: none` is the hub closing the chain on purpose. Without
               // it the only way to finish is prose, which is indistinguishable
               // from a forgotten directive.

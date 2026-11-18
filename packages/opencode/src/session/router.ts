@@ -61,10 +61,18 @@ const log = Log.create({ service: "session.router" })
  * inversion is narrow: only a fence that starts the reply counts, only when its
  * first line is the directive, and only after no line outside a fence matched.
  */
+interface DirectiveSite {
+  index: number
+  header: string
+  lines: string[]
+  /** True when the directive was recovered from a fence, not found in prose. */
+  recovered: boolean
+}
+
 function recoveredFencedHeader(
   lines: readonly string[],
   fenced: ReadonlySet<number>,
-): { index: number; header: string; lines: string[] } | null {
+): DirectiveSite | null {
   const opener = lines.findIndex((line) => line.trim() !== "")
   if (opener === -1 || !fenced.has(opener)) return null
   const index = opener + 1
@@ -77,19 +85,23 @@ function recoveredFencedHeader(
     (line, i) => i > index && fenced.has(i) && line.trim() !== "" && !/^\s*(`{3,}|~{3,})/.test(line),
   )
   if (body === -1) return null
-  log.warn("route directive recovered from a leading fenced block", { header: header.slice(0, 120) })
-  return { index, header, lines: [...lines] }
+  return { index, header, lines: [...lines], recovered: true }
 }
 
-function routeHeaderLine(text: string): { index: number; header: string; lines: string[] } | null {
+function routeHeaderLine(text: string): DirectiveSite | null {
   const lines = text.split("\n")
   const fenced = fencedLineIndices(lines)
   for (let i = 0; i < lines.length; i++) {
     if (fenced.has(i)) continue
     const header = unwrapControlLine(lines[i] ?? "")
-    if (header.startsWith("#route:")) return { index: i, header, lines }
+    if (header.startsWith("#route:")) return { index: i, header, lines, recovered: false }
   }
   return recoveredFencedHeader(lines, fenced)
+}
+
+/** Whether the only directive came from a fence that opens the reply (see `recoveredFencedHeader`). */
+export function directiveRecoveredFromFence(text: string): boolean {
+  return routeHeaderLine(text)?.recovered === true
 }
 
 /** Whether the assistant WROTE a `#route:` line, valid target or not. */
