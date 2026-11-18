@@ -13,12 +13,10 @@ import { BACKLOG_IMPORT_REJECTION, consumeBacklogImportApproval } from "@/nocowb
 import { commitWorkingTree } from "@/nocowboy/git/commit-clean" // nocowboy_change - one-click commit clean
 import { Activity } from "@/nocowboy/session/activity" // nocowboy_change
 import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_change - idle compaction trigger
-import { ToolBusy } from "@/nocowboy/session/tool-busy" // nocowboy_change - idle watchdog vs in-flight tools
 import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - abort reaches running tools
-import { ToolDeadline, ToolDeadlineError, isToolDeadlineError } from "@/nocowboy/session/tool-deadline" // nocowboy_change - per-tool wall-clock deadline
-import { subagentStallTimeoutMs, toolHeartbeatIntervalMs, toolHeartbeatMaxMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { runTurnBoundary } from "@/nocowboy/session/turn-boundary" // nocowboy_change - pre-step stage with a deadline
+import { resolveTools } from "@/nocowboy/session/tool-runtime" // nocowboy_change - tool layer: deadlines, busy lease, heartbeat
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import { readStageNotes } from "@/nocowboy/session/preflight-stages" // the durable stage decides who works on an item now
@@ -64,7 +62,6 @@ import type { HandoffChainDeps } from "./handoff-chain-state"
 import { zod } from "@nocowboy/core/effect-zod"
 import { withStatics } from "@nocowboy/core/schema"
 import { SessionID, MessageID, PartID } from "./schema"
-import * as Checkpoint from "./checkpoint"
 import type { NotFoundError } from "@/storage/storage"
 import { MessageV2 } from "./message-v2"
 import * as Log from "@nocowboy/core/util/log"
@@ -73,11 +70,10 @@ import * as Session from "./session"
 import { Agent } from "../agent/agent"
 import { Provider } from "@/provider/provider"
 import { ModelID, ProviderID } from "../provider/schema"
-import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema, type ModelMessage } from "ai"
+import { type Tool as AITool, tool, jsonSchema, type ModelMessage } from "ai"
 import type { JSONSchema7 } from "@ai-sdk/provider"
 import { SessionCompaction } from "./compaction"
 import { Bus } from "../bus"
-import { ProviderTransform } from "@/provider/transform"
 import { SystemPrompt } from "./system"
 import { agentSwitchNotice } from "./identity"
 import { Instruction } from "./instruction"
@@ -85,10 +81,8 @@ import { Plugin } from "../plugin"
 import CODE_SWITCH from "../session/prompt/code-switch.txt"
 import MAX_STEPS from "../session/prompt/max-steps.txt"
 import { ToolRegistry } from "@/tool/registry"
-import { ToolJsonSchema } from "@/tool/json-schema"
 import { MCP } from "../mcp"
 import { LSP } from "@/lsp/lsp"
-import { isToolBlocked } from "@/nocowboy/blocked-tools"
 import { ulid } from "ulid"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { CrossSpawnSpawner } from "@nocowboy/core/cross-spawn-spawner"
@@ -546,403 +540,6 @@ export const layer = Layer.effect(
       )
       // Upstream plan mode feature removed — replaced by the planner agent.
       return input.messages
-    })
-
-      // nocowboy_change — keep the session heartbeat fresh while a tool call is
-      // in flight. A running tool emits no stream events, so without this a
-      // legitimately long tool (e.g. a shell command with a large timeout, or an
-      // MCP tool, or the merge queue running a feature's verify directives)
-      // would be mistaken for a stalled subagent and cancelled. ADR-027: the
-      // keep-alive is bounded by the TOOL'S OWN deadline, not the stall window —
-      // a tool actively executing is progress, and its deadline (ToolDeadline)
-      // is the runaway bound. Interactive tools keep the stall window.
-      const withToolHeartbeat = (sessionID: SessionID, tool: string) => <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        Effect.gen(function* () {
-          const cfg = yield* config.get()
-          const stallMs = subagentStallTimeoutMs({ flags, config: cfg })
-          const intervalMs = toolHeartbeatIntervalMs(stallMs)
-          if (intervalMs <= 0) return yield* effect
-          return yield* Effect.raceFirst(
-            effect,
-            Activity.keepAlive(activity, sessionID, {
-              intervalMs,
-              maxMs: toolHeartbeatMaxMs({ tool, stallMs, sources: cfg }),
-              // Refresh the bounded busy lease: a tool that stops heartbeating
-              // must trip the watchdog instead of suppressing it forever.
-              onTick: () => ToolBusy.touch(sessionID),
-            }),
-          )
-        })
-
-      const resolveTools = Effect.fn("SessionPrompt.resolveTools")(function* (input: {
-      agent: Agent.Info
-      model: Provider.Model
-      session: Session.Info
-      tools?: Record<string, boolean>
-      processor: Pick<SessionProcessor.Handle, "message" | "updateToolCall" | "completeToolCall">
-      bypassAgentCheck: boolean
-      messages: MessageV2.WithParts[]
-    }) {
-      using _ = log.time("resolveTools")
-      const tools: Record<string, AITool> = {}
-      const run = yield* runner()
-      const promptOps = yield* ops()
-
-      const context = (
-        args: any,
-        options: ToolExecutionOptions,
-        abort: AbortSignal = options.abortSignal!,
-      ): Tool.Context => ({
-        sessionID: input.session.id,
-        abort,
-        messageID: input.processor.message.id,
-        callID: options.toolCallId,
-        extra: { model: input.model, bypassAgentCheck: input.bypassAgentCheck, promptOps },
-        agent: input.agent.name,
-        messages: input.messages,
-        metadata: (val) =>
-          Effect.gen(function* () {
-            const updated = yield* input.processor.updateToolCall(options.toolCallId, (match) => {
-              if (!["running", "pending"].includes(match.state.status)) return match
-              // Streaming tools update metadata many times per second. Keep the
-              // original start time and title so the UI timer does not restart on
-              // every chunk and a later event cannot erase the title.
-              const previous = match.state
-              const start = previous.status === "running" ? previous.time.start : Date.now()
-              return {
-                ...match,
-                state: {
-                  ...previous,
-                  title: val.title ?? (previous.status === "running" ? previous.title : undefined),
-                  metadata: val.metadata ?? (previous.status === "running" ? previous.metadata : undefined),
-                  status: "running",
-                  input: args,
-                  time: { start },
-                },
-              }
-            })
-            // v2 event system: without this the debug session view only saw a
-            // tool once at `called` and once at `success`, so a live merge or
-            // commit rendered as a frozen gear row for its whole duration.
-            if (flags.experimentalEventSystem) {
-              yield* events.publish(SessionEvent.Tool.Progress, {
-                sessionID: input.session.id,
-                callID: options.toolCallId,
-                structured: val.metadata ?? {},
-                content: [],
-                timestamp: DateTime.makeUnsafe(Date.now()),
-              })
-            }
-            return updated
-          }),
-        ask: (req) =>
-          NoCowboySessionPrompt.askPermission({
-            permission,
-            agents,
-            sessions,
-            agent: input.agent,
-            session: input.session,
-            request: {
-              ...req,
-              sessionID: input.session.id,
-              tool: { messageID: input.processor.message.id, callID: options.toolCallId },
-            },
-          }).pipe(Effect.orDie),
-      })
-
-      // nocowboy_change — every effectful tool runs under a hard deadline and
-      // persists a typed `timed_out` part. The incident's 67-minute `running`
-      // tool had no upper bound anywhere in the tool layer.
-      const markTimedOut = (options: ToolExecutionOptions, error: unknown) =>
-        input.processor.updateToolCall(options.toolCallId, (match) => {
-          if (match.state.status !== "running") return match
-          const end = Date.now()
-          return {
-            ...match,
-            state: {
-              status: "timed_out",
-              input: match.state.input,
-              error: error instanceof Error ? error.message : String(error),
-              timeoutMs: error instanceof ToolDeadlineError ? error.timeoutMs : undefined,
-              metadata: match.state.metadata,
-              time: { start: match.state.time.start, end },
-            },
-          }
-        })
-
-      const runWithDeadline = <A, E, R>(
-        tool: string,
-        args: any,
-        options: ToolExecutionOptions,
-        body: (ctx: Tool.Context) => Effect.Effect<A, E, R>,
-        // A direct session-level cancel (ESC / orphan sweep). The tool layer
-        // must see it even when the turn fiber is stuck in an uninterruptible
-        // region, so it is merged with the AI SDK's own abort signal here.
-        cancellation?: AbortSignal,
-      ): Effect.Effect<A, E | ToolDeadlineError, R> =>
-        Effect.gen(function* () {
-          const cfg = yield* config.get()
-          const timeoutMs = ToolDeadline.resolveTimeout(tool, cfg)
-          const controller = new AbortController()
-          const signals = [options.abortSignal, controller.signal, cancellation].filter(
-            (item): item is AbortSignal => item !== undefined,
-          )
-          const signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals)
-          const ctx = context(args, options, signal)
-          // ADR-017: the checkpoint lands before the tool runs. A process death
-          // between here and the exit handler leaves a `started` row, which is
-          // the resume point recovery reads instead of a generic interruption.
-          Checkpoint.start({
-            id: options.toolCallId,
-            sessionID: ctx.sessionID,
-            messageID: input.processor.message.id,
-            partID: options.toolCallId as PartID,
-            tool,
-            args,
-          })
-          const startedAt = Date.now()
-          // The deadline aborts the tool, and a well-behaved tool may fail its
-          // own effect at the same instant. Remember the deadline so that race
-          // is still persisted as `timed_out`, never as a generic tool error.
-          let expired: ToolDeadlineError | undefined
-          toolLog.info(
-            "tool start",
-            ToolDeadline.lifecycle({
-              phase: "start",
-              tool,
-              sessionID: ctx.sessionID,
-              callID: options.toolCallId,
-              startedAt,
-              timeoutMs,
-            }),
-          )
-          return yield* ToolDeadline.run({
-            tool,
-            timeoutMs,
-            effect: body(ctx),
-            onExpire: (error) => {
-              expired = error
-              controller.abort(error)
-            },
-          }).pipe(
-            Effect.catchCause((cause) => {
-              // One place decides the persisted state. `expired` wins the race
-              // even when the tool's own abort rejection arrives first.
-              const failure = Cause.squash(cause)
-              const deadline = expired ?? (isToolDeadlineError(failure) ? failure : undefined)
-              if (!deadline) return Effect.failCause(cause)
-              return markTimedOut(options, deadline).pipe(Effect.andThen(Effect.fail(deadline)))
-            }),
-            Effect.onExit((exit) =>
-              Effect.sync(() => {
-                // Every exit but a process death reaches here: the call is no
-                // longer an orphan. `started` rows that remain are evidence of a
-                // kill between start and this handler.
-                Checkpoint.finish(options.toolCallId)
-                const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined
-                const timedOut = expired !== undefined || isToolDeadlineError(failure)
-                toolLog.info(
-                  timedOut ? "tool timeout" : "tool end",
-                  ToolDeadline.lifecycle({
-                    phase: timedOut ? "timeout" : "end",
-                    tool,
-                    sessionID: ctx.sessionID,
-                    callID: options.toolCallId,
-                    startedAt,
-                    durationMs: Date.now() - startedAt,
-                    timeoutMs,
-                    ok: Exit.isSuccess(exit),
-                    ...(timedOut
-                      ? { error: expired?.message ?? (failure instanceof Error ? failure.message : String(failure)) }
-                      : failure
-                        ? { error: failure instanceof Error ? failure.message : String(failure) }
-                        : {}),
-                  }),
-                )
-              }),
-            ),
-          )
-        })
-
-      for (const item of yield* registry.tools({
-        modelID: ModelID.make(input.model.api.id),
-        providerID: input.model.providerID,
-        agent: input.agent,
-      })) {
-        // PreToolUse block check: registered blockers can prevent tools from
-        // being available to the model. Currently blocks nutausik_task_done.
-        const blockResult: any = yield* Effect.promise(() => isToolBlocked(item.id))
-        if (blockResult.blocked) continue
-        const schema = ProviderTransform.schema(input.model, ToolJsonSchema.fromTool(item))
-        tools[item.id] = tool({
-          description: item.description,
-          inputSchema: jsonSchema(schema),
-          execute(args, options) {
-            // nocowboy_change - mark the session busy for the tool's lifetime so the idle watchdog
-            // does not abort a turn that is legitimately waiting (question/permission). The lease
-            // is bounded and refreshed by the heartbeat, so a hung tool cannot shield itself.
-            ToolBusy.enter(input.session.id)
-            // Register a cancellation signal for this call: a session abort must
-            // reach the tool even while the turn fiber cannot be interrupted.
-            const cancellation = ToolCancellation.register(input.session.id)
-            return run.promise(
-              runWithDeadline(
-                item.id,
-                args,
-                options,
-                (ctx) =>
-                  Effect.gen(function* () {
-                    yield* plugin.trigger(
-                      "tool.execute.before",
-                      { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
-                      { args },
-                    )
-                    const result = yield* item.execute(args, ctx)
-                    const output = {
-                      ...result,
-                      attachments: result.attachments?.map((attachment) => ({
-                        ...attachment,
-                        id: PartID.ascending(),
-                        sessionID: ctx.sessionID,
-                        messageID: input.processor.message.id,
-                      })),
-                    }
-                    yield* plugin.trigger(
-                      "tool.execute.after",
-                      { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID, args },
-                      output,
-                    )
-                    // A session-level cancel (ESC / orphan sweep) aborts the
-                    // tool through `cancellation`, which may win the race
-                    // against the AI SDK signal. Both are authoritative: a
-                    // cancelled tool must still persist its final output
-                    // (truncated bash output) instead of becoming an error.
-                    if (options.abortSignal?.aborted || cancellation.signal.aborted) {
-                      yield* input.processor.completeToolCall(options.toolCallId, output)
-                    }
-                    return output
-                  }),
-                cancellation.signal,
-              ).pipe(
-                withToolHeartbeat(input.session.id, item.id),
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    cancellation.release()
-                    ToolBusy.leave(input.session.id)
-                  }),
-                ), // nocowboy_change
-              ),
-            )
-          },
-        })
-      }
-
-      for (const [key, item] of Object.entries(yield* mcp.tools())) {
-        const execute = item.execute
-        if (!execute) continue
-
-        const schema = yield* Effect.promise(() => Promise.resolve(asSchema(item.inputSchema).jsonSchema))
-        const transformed = ProviderTransform.schema(input.model, schema)
-        item.inputSchema = jsonSchema(transformed)
-        item.execute = (args, opts) => {
-          // nocowboy_change - same busy marking as the built-in tools above
-          ToolBusy.enter(input.session.id)
-          const cancellation = ToolCancellation.register(input.session.id)
-          return run.promise(
-            runWithDeadline(key, args, opts, (ctx) =>
-              Effect.gen(function* () {
-              yield* plugin.trigger(
-                "tool.execute.before",
-                { tool: key, sessionID: ctx.sessionID, callID: opts.toolCallId },
-                { args },
-              )
-              const result: Awaited<ReturnType<NonNullable<typeof execute>>> = yield* Effect.gen(function* () {
-                yield* ctx.ask({ permission: key, metadata: {}, patterns: ["*"], always: ["*"] })
-                // An MCP call is a network round-trip to an external process.
-                // `Effect.promise` made it uninterruptible, so ESC could not stop
-                // a hung server; `Effect.tryPromise` lets the tool fiber die and
-                // the abort signal cancels the SDK request.
-                return yield* Effect.tryPromise(() => execute(args, { ...opts, abortSignal: ctx.abort }))
-              }).pipe(
-                Effect.withSpan("Tool.execute", {
-                  attributes: {
-                    "tool.name": key,
-                    "tool.call_id": opts.toolCallId,
-                    "session.id": ctx.sessionID,
-                    "message.id": input.processor.message.id,
-                  },
-                }),
-              )
-              yield* plugin.trigger(
-                "tool.execute.after",
-                { tool: key, sessionID: ctx.sessionID, callID: opts.toolCallId, args },
-                result,
-              )
-
-              const textParts: string[] = []
-              const attachments: Omit<MessageV2.FilePart, "id" | "sessionID" | "messageID">[] = []
-              for (const contentItem of result.content) {
-                if (contentItem.type === "text") textParts.push(contentItem.text)
-                else if (contentItem.type === "image") {
-                  attachments.push({
-                    type: "file",
-                    mime: contentItem.mimeType,
-                    url: `data:${contentItem.mimeType};base64,${contentItem.data}`,
-                  })
-                } else if (contentItem.type === "resource") {
-                  const { resource } = contentItem
-                  if (resource.text) textParts.push(resource.text)
-                  if (resource.blob) {
-                    attachments.push({
-                      type: "file",
-                      mime: resource.mimeType ?? "application/octet-stream",
-                      url: `data:${resource.mimeType ?? "application/octet-stream"};base64,${resource.blob}`,
-                      filename: resource.uri,
-                    })
-                  }
-                }
-              }
-
-              const truncated = yield* truncate.output(textParts.join("\n\n"), {}, input.agent)
-              const metadata = {
-                ...result.metadata,
-                truncated: truncated.truncated,
-                ...(truncated.truncated && { outputPath: truncated.outputPath }),
-              }
-
-              const output = {
-                title: "",
-                metadata,
-                output: truncated.content,
-                attachments: attachments.map((attachment) => ({
-                  ...attachment,
-                  id: PartID.ascending(),
-                  sessionID: ctx.sessionID,
-                  messageID: input.processor.message.id,
-                })),
-                content: result.content,
-              }
-              if (opts.abortSignal?.aborted) {
-                yield* input.processor.completeToolCall(opts.toolCallId, output)
-              }
-              return output
-              }),
-              cancellation.signal,
-            ).pipe(
-              withToolHeartbeat(input.session.id, key),
-              Effect.ensuring(
-                Effect.sync(() => {
-                  cancellation.release()
-                  ToolBusy.leave(input.session.id)
-                }),
-              ), // nocowboy_change
-            ),
-          )
-        }
-        tools[key] = item
-      }
-
-      return tools
     })
 
     const handleSubtask = Effect.fn("SessionPrompt.handleSubtask")(function* (input: {
@@ -2474,15 +2071,32 @@ export const layer = Layer.effect(
           const lastUserMsg = msgs.findLast((m) => m.info.role === "user")
           const bypassAgentCheck = lastUserMsg?.parts.some((p) => p.type === "agent") ?? false
 
-          const tools = yield* resolveTools({
-            agent,
-            session,
-            model,
-            tools: lastUser.tools,
-            processor: handle,
-            bypassAgentCheck,
-            messages: msgs,
-          })
+          const tools = yield* resolveTools(
+            {
+              agent,
+              session,
+              model,
+              tools: lastUser.tools,
+              processor: handle,
+              bypassAgentCheck,
+              messages: msgs,
+            },
+            {
+              ops: ops(),
+              config,
+              sessions,
+              agents,
+              permission,
+              events,
+              flags,
+              activity,
+              plugin,
+              truncate,
+              registry,
+              mcp,
+              runner: runner(),
+            },
+          )
 
           if (lastUser.format?.type === "json_schema") {
             tools["StructuredOutput"] = createStructuredOutputTool({
