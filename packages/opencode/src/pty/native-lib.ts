@@ -56,7 +56,7 @@ export function pickEmbedded(names: readonly string[], wanted: readonly string[]
   return undefined
 }
 
-export type PreparePtyLibOptions = {
+type PreparePtyLibOptions = {
   platform?: NodeJS.Platform
   arch?: string
   /** Defaults to `process.env`; the resolved path is written here. */

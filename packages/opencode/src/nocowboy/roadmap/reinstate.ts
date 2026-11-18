@@ -14,13 +14,13 @@
 import { normalizeStatus } from "./status"
 import type { RoadmapFeature, RoadmapFile } from "./archive"
 
-export interface ReinstateCandidate {
+interface ReinstateCandidate {
   id: string
   /** The commit that proves the merge is in the trunk. */
   mergedSha: string
 }
 
-export interface ReinstateSkip {
+interface ReinstateSkip {
   id: string
   reason: string
 }

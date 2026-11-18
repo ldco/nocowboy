@@ -5,7 +5,7 @@ import type { Ctx } from "../task-worktree-git"
 /** Green with its results, or a failure that carries the evidence. */
 export type VerifyRun = { ok: true; results: VerifyCommandResult[] } | VerifyRunFailure
 
-export interface VerifyRunFailure {
+interface VerifyRunFailure {
   ok: false
   error: string
   output?: string

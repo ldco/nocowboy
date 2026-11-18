@@ -3702,7 +3702,7 @@
         },
         {
           "type": "grep",
-          "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
+          "path": "packages/opencode/src/nocowboy/session/autopilot/items.ts",
           "pattern": "export function actionItems"
         },
         {

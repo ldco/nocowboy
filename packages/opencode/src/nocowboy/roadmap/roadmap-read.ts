@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 
-export type LoadedRoadmap = { ok: true; data: unknown } | { ok: false; message: string }
+type LoadedRoadmap = { ok: true; data: unknown } | { ok: false; message: string }
 
 export function loadRoadmapForImport(root: string): LoadedRoadmap {
   const dataPath = path.join(root, "docs", "roadmap.json")

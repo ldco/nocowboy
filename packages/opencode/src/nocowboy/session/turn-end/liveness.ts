@@ -6,7 +6,7 @@ import { assistantText } from "@/session/handoff-chain-source"
 import { stopRun } from "./stop"
 import type { TurnEndDeps, TurnEndState } from "./types"
 
-export interface Liveness {
+interface Liveness {
   stopped: boolean
   stall: { action: "continue" | "escalate" | "stop"; count: number }
   /** The in-flight set as the roadmap reports it (a stage may still be open). */

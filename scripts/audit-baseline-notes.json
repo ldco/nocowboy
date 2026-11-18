@@ -3551,12 +3551,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_392791d1adf108d965369a5810917846": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_3929fa68181bd28d678701b91e5764ef": {
       "owner": "nocowboy-core",
       "reason": "Boundary is inclusive: a file/function at the configured limit is reported, one line below is not (200 flagged, 199 clean).",
@@ -5087,12 +5081,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_5232a8980051e992a2836fa7fd4e993c": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_52646305fe7bd492576a32a2bdc8f120": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -5945,12 +5933,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_60c3ca0edeb0a2ee28a8bcd1e1e21be7": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_60f99377c3cb7d90895601a756945eef": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6382,12 +6364,6 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_690fd817255f97b80f7a26a56b50abc1": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
     },
     "af_6922f7d3f7b483065332ccd0ca1afac4": {
       "owner": "nocowboy-core",
@@ -9935,12 +9911,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_a809bc1f0a9be4cb657e50f296dcdc22": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_a80af290d0e4e6401f24ee4187aa7eda": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -10402,12 +10372,6 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
-    },
-    "af_afed62aa9ff025480f0b2504b455a569": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
     },
     "af_affe4c665177ee646c49ccbcadccae6f": {
       "owner": "nocowboy-core",
@@ -11734,12 +11698,6 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_c5bf2eed7ad76c3ff6137476fc59d3bc": {
-      "owner": "nocowboy-core",
-      "reason": "escalation-project-scope adds one nullable project_root column and one optional project field to legacy-baseline files (schema, migrations, crud, escalation service, types, handlers, autopilot, prompt) plus their tests; preflightInstruction grows by one input line (autopilot split is tracked in backlog/1.28.0/autopilot-split)",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-18"
     },
     "af_c610fc96a37bdd43eb9b03f4939528af": {
       "owner": "nocowboy-core",
@@ -14716,12 +14674,6 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_f69f374d553af337a5a19e3b71d5d089": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
     },
     "af_f6bb02e9687c76a77483005bca7e7a6b": {
       "owner": "nocowboy-core",
@@ -20737,6 +20689,47 @@
         "af_62c2eef266a9213e4dec9514961322fe",
         "af_7266c399761e81087c31e14c9726775d",
         "af_75c3f409025aa4b00b9f766ec36e1bfb"
+      ]
+    },
+    {
+      "at": "2026-11-18T20:31:47.778Z",
+      "kind": "structure",
+      "reason": "autopilot.ts split into nocowboy/session/autopilot/*: ids moved with their functions, tightened splits removed the oversized members",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_392791d1adf108d965369a5810917846",
+        "af_5232a8980051e992a2836fa7fd4e993c",
+        "af_60c3ca0edeb0a2ee28a8bcd1e1e21be7",
+        "af_690fd817255f97b80f7a26a56b50abc1",
+        "af_a809bc1f0a9be4cb657e50f296dcdc22",
+        "af_afed62aa9ff025480f0b2504b455a569",
+        "af_c5bf2eed7ad76c3ff6137476fc59d3bc",
+        "af_f69f374d553af337a5a19e3b71d5d089"
+      ]
+    },
+    {
+      "at": "2026-11-18T20:53:20.044Z",
+      "kind": "graph",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_13189f19d014b250594a3ed26d85274e",
+        "af_1aebdfcb6fdcf79121af2780d20cbb8a",
+        "af_2ec528298d6267899730769b8e634daf",
+        "af_340a6d0703b48903b8d8d3e3514323c9",
+        "af_3b703230060002d303d56660dc3a47c2",
+        "af_46c60ee59aac611800a2c101d65fbf7c",
+        "af_6ca3a258ebc9df71d828ff085b261206",
+        "af_8f75d2a86e7adbe221dae70aa117f21f",
+        "af_974eb28c486a4ab9e524aa69f01bc2f9",
+        "af_af8586000b03bb168447e13e5b5c3a36",
+        "af_b843e087407f66ea8e830e57f846665b",
+        "af_bc637bf49546c8e98207eedc20305159",
+        "af_be688dc9f63ff1fae4e616c986caee31",
+        "af_daf29f41e734505a56b7b196730c8dd2",
+        "af_e45795b7e069aadda4b868ef1c9f75d5"
       ]
     }
   ]

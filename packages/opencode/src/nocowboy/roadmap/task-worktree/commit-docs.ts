@@ -4,7 +4,7 @@ import { classifyTrunkChanges, parseStatus } from "../task-worktree-status"
 import { failure, git, type Ctx } from "../task-worktree-git"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 
-export type CommitDocsResult =
+type CommitDocsResult =
   | { ok: true; committed: boolean; warnings: string[] }
   | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }
 

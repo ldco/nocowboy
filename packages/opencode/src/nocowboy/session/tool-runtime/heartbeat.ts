@@ -6,7 +6,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import type { ToolRuntimeDeps } from "./types"
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs, toolHeartbeatMaxMs } from "@/nocowboy/session/watchdog"
 
-export interface HeartbeatDeps {
+interface HeartbeatDeps {
   flags: Context.Service.Shape<typeof RuntimeFlags.Service>
   activity: Context.Service.Shape<typeof Activity.Service>
   config: ToolRuntimeDeps["config"]

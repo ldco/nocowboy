@@ -15,7 +15,7 @@ import type { Autopilot } from "@/nocowboy/session/autopilot"
 type Summary = Autopilot.RoadmapSummary
 
 /** The startable frontier after the eligibility filter, and its fallback item. */
-export interface Frontier {
+interface Frontier {
   /**
    * The summary the touch map must see: `unverifiable` items are removed from
    * `ready`/`unblock`, because a feature with no runnable proof cannot merge

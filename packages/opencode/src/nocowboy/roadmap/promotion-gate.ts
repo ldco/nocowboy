@@ -13,7 +13,7 @@
 import { resolveAuditMode, type AuditMode } from "./audit-scope"
 
 /** The mode the audit may actually run, and why it changed. */
-export interface PromotionGuard {
+interface PromotionGuard {
   /** The mode the audit may run. */
   mode: AuditMode
   /** True when a requested completion sweep was refused mid-plan. */

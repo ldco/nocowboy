@@ -10,7 +10,7 @@ import type { WorktreeRunOptions } from "../worktree-runner"
 import type { StartInput } from "./api-types"
 import { resolveSandbox } from "./sandbox"
 
-export type SandboxDecision = { ok: true; record: SandboxRecord; warnings: string[] } | { ok: false; error: string }
+type SandboxDecision = { ok: true; record: SandboxRecord; warnings: string[] } | { ok: false; error: string }
 
 /** Resolve and record the sandbox profile; a high-risk item must be provably sandboxed. */
 export function prepareSandbox(root: string, id: string, input: StartInput & WorktreeRunOptions): SandboxDecision {
@@ -49,7 +49,7 @@ export function prepareSandbox(root: string, id: string, input: StartInput & Wor
   return { ok: true, record: sandbox.record, warnings }
 }
 
-export type BaseDecision =
+type BaseDecision =
   | { ok: true; base: string; baseSha?: string }
   | { ok: false; error: string; cancelled?: boolean; timedOut?: boolean }
 

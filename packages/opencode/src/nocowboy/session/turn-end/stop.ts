@@ -4,7 +4,7 @@ import { TuiEvent } from "@/cli/cmd/tui/event"
 import { GoalService } from "@/nocowboy/session/goal"
 import type { TurnEndDeps } from "./types"
 
-export interface StopToast {
+interface StopToast {
   title?: string
   message: string
   variant: "warning" | "info"

@@ -20,7 +20,7 @@ import { compareVersions, releaseDirName, versionTag } from "./backlog-scope"
 export const BACKLOG_DIR = "docs/backlog"
 export const BACKLOG_WORKING_DIR = "docs/backlog/working"
 
-export interface ReleaseVersionRow {
+interface ReleaseVersionRow {
   tag?: unknown
   description?: unknown
 }
@@ -74,7 +74,7 @@ export function releasedTicketIssue(file: string, authority: string | undefined)
 }
 
 /** A batch refusal: every ticket in the batch targets a shipped release. */
-export interface ShippedInboxRefusal {
+interface ShippedInboxRefusal {
   /** How many tickets in the batch are queued for a shipped release. */
   count: number
   /** Release folder they are queued for, without the `v` prefix. */

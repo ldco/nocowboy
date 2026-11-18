@@ -12,7 +12,7 @@
 import { readPipelineState, type ItemStage } from "../roadmap/item-pipeline"
 
 /** What one item's durable stage says beyond its roadmap status. */
-export interface ItemStageNote {
+interface ItemStageNote {
   stage: ItemStage
   /** The finding the agent to resume must act on (one line). */
   finding?: string

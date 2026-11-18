@@ -12,7 +12,7 @@ import type { ToolRuntimeInput } from "./types"
 import type { TaskPromptOps } from "@/tool/task"
 
 /** Services the tool context needs to answer metadata updates and permission asks. */
-export interface ContextDeps {
+interface ContextDeps {
   input: ToolRuntimeInput
   promptOps: TaskPromptOps
   sessions: Context.Service.Shape<typeof Session.Service>

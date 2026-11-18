@@ -15,7 +15,7 @@ interface UnverifiableTicket {
   title: string
 }
 
-export interface ImportRefusal {
+interface ImportRefusal {
   /** Feature ids the human must fix before the batch can be planned. */
   unverifiable: string[]
   /** What is wrong and how to fix it; shown in the import result. */

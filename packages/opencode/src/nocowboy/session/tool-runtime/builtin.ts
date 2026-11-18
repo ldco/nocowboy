@@ -35,9 +35,7 @@ export function registerBuiltinTools(
       tools[item.id] = tool({
         description: item.description,
         inputSchema: jsonSchema(schema),
-        execute(args: any, options: ToolExecutionOptions) {
-          return builtinExecute(runtime, item, args, options)
-        },
+        execute: (args: any, options: ToolExecutionOptions) => builtinExecute(runtime, item, args, options),
       })
     }
   })

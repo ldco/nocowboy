@@ -27,7 +27,7 @@ import {
 export * from "./turn-boundary-stages"
 export * from "./turn-boundary-merge"
 
-export interface TurnBoundaryInput {
+interface TurnBoundaryInput {
   root: string
   /** The user's directory, used to detect a task worktree (which owns its own state). */
   directory: string

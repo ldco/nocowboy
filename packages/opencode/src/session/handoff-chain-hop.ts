@@ -9,7 +9,7 @@ import { classifyHandoffTarget, describeDroppedHandoff, routedTurnRan, routeLoop
 const log = Log.create({ service: "handoff" })
 
 /** A hop the classifier accepted: who runs next and what it is handed. */
-export interface HopPlan {
+interface HopPlan {
   agent: string
   routedTask: string
 }

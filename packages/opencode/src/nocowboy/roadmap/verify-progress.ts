@@ -8,7 +8,6 @@
  */
 import type { WorktreeProgress } from "./worktree-runner"
 
-export const VERIFY_PROGRESS_CODE = "verify"
 
 function clock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))

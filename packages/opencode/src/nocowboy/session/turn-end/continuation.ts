@@ -9,7 +9,7 @@ import { roadmapRoot } from "./preflight"
 import type { Batch } from "./batch"
 import type { TurnEndDeps, TurnEndState, TurnEndTrigger } from "./types"
 
-export interface ContinueInput {
+interface ContinueInput {
   goal: Goal
   batch: Batch
   audit: string
@@ -20,7 +20,7 @@ export interface ContinueInput {
   escalations: Awaited<ReturnType<typeof import("@/nocowboy/session/open-escalations").readOpenEscalations>>
 }
 
-export interface ContinueGate {
+interface ContinueGate {
   trigger: TurnEndTrigger
   stall: { action: "continue" | "escalate" | "stop" }
   escalations: ContinueInput["escalations"]

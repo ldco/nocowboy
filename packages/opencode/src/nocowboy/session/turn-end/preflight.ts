@@ -14,7 +14,7 @@ export const PROCESS_STARTED_AT = Date.now() - Math.round(process.uptime() * 100
 
 const restoredGoalNotified = new Set<SessionID>()
 
-export type Preflight =
+type Preflight =
   /** A stale harness process must not inject the next turn. */
   | { kind: "halt" }
   /** The roadmap is broken: the run is paused and the errors are shown. */

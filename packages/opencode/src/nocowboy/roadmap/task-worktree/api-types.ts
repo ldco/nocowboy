@@ -64,4 +64,3 @@ export interface ApproveResult {
   logPath?: string
 }
 
-export type StartRunOptions = StartInput & WorktreeRunOptions

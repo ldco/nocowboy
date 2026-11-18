@@ -64,17 +64,17 @@ export type FinishInput = {
 } & WorktreeRunOptions
 
 /** The sandbox decision a finish runs under. */
-export type SandboxPlan =
+type SandboxPlan =
   | { ok: true; record: SandboxRecord; warnings: string[] }
   | { ok: false; error: string }
 
 /** The stage-metadata commit `finish` makes in the trunk before the merge. */
-export interface DocsCommit {
+interface DocsCommit {
   committed: boolean
   warnings: string[]
 }
 
-export interface VerifyRunFailure {
+interface VerifyRunFailure {
   ok: false
   error: string
   output?: string
@@ -133,7 +133,6 @@ export type FinishVerified = FinishReviewed & {
 export type FinishMerged = FinishVerified & { headAfter: string; audit: MergeAudit }
 
 /** A stage result: continue the pipeline, or stop with the reported outcome. */
-export type FinishStep = { ok: true } | { ok: false; result: FinishResult }
 
 /** The helpers `finish` still borrows from `task-worktree.ts`. */
 export interface FinishDeps {

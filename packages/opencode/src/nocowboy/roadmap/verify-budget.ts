@@ -14,14 +14,14 @@
 
 export const MAX_VERIFY_CYCLES = 2
 
-export interface RefusalFacts {
+interface RefusalFacts {
   /** ISO timestamp of the drain that refused the merge: the consume key. */
   at: string
   /** The verifier report: proof and fix brief in one text. */
   report: string
 }
 
-export type Refusal =
+type Refusal =
   | { kind: "consumed" }
   | { kind: "retry"; at: string; report: string; verifyCycles: number }
   | { kind: "exhausted"; at: string; report: string; verifyCycles: number; finding: string }

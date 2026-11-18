@@ -570,7 +570,7 @@ _No roadmap items in this release._
 - **DONE** Live run indicator — режим в бейдже, шаги прогона в сайдбаре
   `verify:grep packages/opencode/src/nocowboy/components/prompt-toolbar.tsx export function NocowboyToolbar`
   `verify:grep packages/opencode/src/nocowboy/components/run-control.ts export function isRunActive`
-  `verify:grep packages/opencode/src/nocowboy/session/autopilot.ts export function actionItems`
+  `verify:grep packages/opencode/src/nocowboy/session/autopilot/items.ts export function actionItems`
   `verify:grep packages/opencode/src/nocowboy/session/index.ts stage: Schema.optional`
   `verify:test packages/opencode/test/nocowboy/run-control.test.ts`
   `verify:test packages/opencode/test/nocowboy/autopilot.test.ts`

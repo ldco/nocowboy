@@ -44,7 +44,7 @@ export async function commitWorkStage(
   return { ok: true, committed: work.committed }
 }
 
-export type GateStageResult =
+type GateStageResult =
   | {
       ok: true
       /** Keep the pre-review roadmap text restorable on any later failure. */

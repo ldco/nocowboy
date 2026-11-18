@@ -9,12 +9,12 @@ import type { ToolRuntime, ToolRuntimeInput } from "./types"
 
 type Tail = Pick<ToolRuntime, "config">
 
-export const toolLog = Log.create({ service: "tool-runtime" })
+const toolLog = Log.create({ service: "tool-runtime" })
 
 type Processor = ToolRuntimeInput["processor"]
 
 /** Persist a `timed_out` part — one place decides how an expired call renders. */
-export const markTimedOut = (processor: Processor, options: ToolExecutionOptions, error: unknown) =>
+const markTimedOut = (processor: Processor, options: ToolExecutionOptions, error: unknown) =>
   processor.updateToolCall(options.toolCallId, (match) => {
     if (match.state.status !== "running") return match
     const end = Date.now()

@@ -8,7 +8,7 @@ import { evidenceText, type ProgressSnapshot } from "@/nocowboy/session/goal-liv
 import { stopRun } from "./stop"
 import type { TurnEndDeps } from "./types"
 
-export interface JudgeVerdict {
+interface JudgeVerdict {
   /** The judge is not needed, or its model resolved: continuation is allowed. */
   judgeReady: boolean
   stopped: boolean

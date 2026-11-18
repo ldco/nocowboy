@@ -30,7 +30,7 @@ export interface MergeFailure {
 }
 
 /** What the merge queue knows about an item it isolated. */
-export interface MergeFailureInput {
+interface MergeFailureInput {
   id: string
   report: string
   output: string

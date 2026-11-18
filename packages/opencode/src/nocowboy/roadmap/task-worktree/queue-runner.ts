@@ -30,7 +30,7 @@ interface RunnerState {
   verdict?: BatchReviewVerdict
 }
 
-export interface QueueRunnerDeps {
+interface QueueRunnerDeps {
   ctx: Ctx
   root: string
   message?: string | undefined

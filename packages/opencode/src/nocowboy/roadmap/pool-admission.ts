@@ -15,9 +15,9 @@
 // I/O, so the same facts always produce the same admission.
 
 /** Pairwise conflicts as produced by `conflictSet` (both directions). */
-export type ConflictMap = Readonly<Record<string, readonly string[]>>
+type ConflictMap = Readonly<Record<string, readonly string[]>>
 
-export interface AdmissionInput {
+interface AdmissionInput {
   /** Ready items in roadmap order, already filtered by the batch selector. */
   ready: readonly string[]
   /** Ids that already hold a slot (durable claims plus adopted work). */

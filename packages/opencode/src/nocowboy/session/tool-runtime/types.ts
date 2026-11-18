@@ -56,11 +56,6 @@ export interface ToolRuntimeDeps {
   runner: Effect.Effect<EffectBridge.Shape>
 }
 
-export interface ToolCall {
-  args: any
-  options: ToolExecutionOptions
-}
-
 /**
  * One resolved tool layer for one step: the context factory, the deadline
  * wrapper and the heartbeat are built once against the step's input, so a tool

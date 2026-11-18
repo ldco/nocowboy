@@ -2390,12 +2390,6 @@
       "value": 15
     },
     {
-      "id": "af_392791d1adf108d965369a5810917846",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 81
-    },
-    {
       "id": "af_3929fa68181bd28d678701b91e5764ef",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/components/workbench.tsx",
@@ -3500,12 +3494,6 @@
       "value": 25
     },
     {
-      "id": "af_5232a8980051e992a2836fa7fd4e993c",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 21
-    },
-    {
       "id": "af_526ac300f977b718c7bb9cfc3c6b5cde",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/cli/cmd/audit.ts",
@@ -4040,12 +4028,6 @@
       "value": 244
     },
     {
-      "id": "af_60c3ca0edeb0a2ee28a8bcd1e1e21be7",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 1834
-    },
-    {
       "id": "af_60f99377c3cb7d90895601a756945eef",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/provider/amazon-bedrock.test.ts",
@@ -4374,12 +4356,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/session/network.ts",
       "value": 413
-    },
-    {
-      "id": "af_690fd817255f97b80f7a26a56b50abc1",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 20
     },
     {
       "id": "af_6922f7d3f7b483065332ccd0ca1afac4",
@@ -6920,12 +6896,6 @@
       "value": 284
     },
     {
-      "id": "af_a809bc1f0a9be4cb657e50f296dcdc22",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 19
-    },
-    {
       "id": "af_a80af290d0e4e6401f24ee4187aa7eda",
       "ruleId": "structure/function-length",
       "path": "packages/core/src/github-copilot/responses/openai-responses-language-model.ts",
@@ -7254,12 +7224,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/memory-guard.test.ts",
       "value": 253
-    },
-    {
-      "id": "af_afed62aa9ff025480f0b2504b455a569",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 165
     },
     {
       "id": "af_affe4c665177ee646c49ccbcadccae6f",
@@ -8190,12 +8154,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/tool/apply_patch.test.ts",
       "value": 533
-    },
-    {
-      "id": "af_c5bf2eed7ad76c3ff6137476fc59d3bc",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 80
     },
     {
       "id": "af_c610fc96a37bdd43eb9b03f4939528af",
@@ -10308,12 +10266,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/cli/run/scrollback.surface.test.ts",
       "value": 888
-    },
-    {
-      "id": "af_f69f374d553af337a5a19e3b71d5d089",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 101
     },
     {
       "id": "af_f6bb02e9687c76a77483005bca7e7a6b",

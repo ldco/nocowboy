@@ -9,12 +9,12 @@ import path from "node:path"
 import { BACKLOG_ARCHIVE_DIRS, isIdeaFile } from "./backlog-scope"
 import { BACKLOG_DIR, BACKLOG_WORKING_DIR, releasedTicketIssue } from "./backlog-release-guard"
 
-export interface InboxFinding {
+interface InboxFinding {
   feature: string
   message: string
 }
 
-export interface InboxReport {
+interface InboxReport {
   /** Repo-relative inbox tickets (everything the import button would read). */
   inbox: string[]
   /** Repo-relative tickets under `working/`. */

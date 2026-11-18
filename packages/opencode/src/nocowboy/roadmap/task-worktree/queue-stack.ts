@@ -5,7 +5,7 @@ import { emitStep, failure, git, type Ctx } from "../task-worktree-git"
 import { worktreePath } from "../task-worktree-paths"
 import { commitWorktree, recoverInterrupted } from "./worktree-commit"
 
-export type StackPreparation =
+type StackPreparation =
   | { ok: true; directories: Map<string, string>; trees: Map<string, string> }
   | {
       ok: false
