@@ -89,6 +89,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_00880123380807aa284ff7e3ec4711c2": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_00a3e010cf3be620c9f3bb44955b40e6": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -587,6 +593,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_08e773b4af3585a55e2e4ff78fc3c053": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_08ed56d9aa8964f914025c6effdfb60b": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -802,6 +814,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_0d49972bac602d40adcf1fd5c3fd904d": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_0d4c4ae3694a2228b4ee5dcd4242d301": {
       "owner": "nocowboy-core",
@@ -2081,6 +2099,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_2110edd5975f61b54926104e1269eaef": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_212cc5ae5b8ff91795f9a227ee37c6a8": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -2254,6 +2278,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_23e074684dd43a6f6523bcd8380157d3": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_23f0a40c58d825c0380db45118c59ae5": {
       "owner": "nocowboy-core",
@@ -2663,6 +2693,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_2aaca054da9d8d2be3e6daa6d976c78d": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_2ab6a9e83dfc0b1e9ec4156633e9fd10": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -2872,6 +2908,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_2e8589e24629ca4f87b27fd08a2563e8": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_2ea38c02cdc857bb1b200093baf49b05": {
       "owner": "ldco",
@@ -3209,6 +3251,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_34b31017f03198bd66d27fadbe7e6a9c": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_34b7c1069be591b745fe927630bc009a": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -3472,6 +3520,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_38caa6ac9b0102df0560aa878324b14b": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_38dbe43c7be653abccee8eb09b29429d": {
       "owner": "nocowboy-core",
@@ -4403,12 +4457,6 @@
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
     },
-    "af_4855149a3fdfc8c5dd9154a3b9687c8d": {
-      "owner": "nocowboy-core",
-      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_485e0e4da42134474d9d2bdc51963d8a": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -4889,6 +4937,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_50103c47d14df833bfd7b02583e83e83": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_503e97d014a451582995b76c8bd97393": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -4936,6 +4990,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_509f2f8b023eb0ecc914a6e35a47cf00": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_50a9ea35970edd9bc2c70d563111140f": {
       "owner": "nocowboy-core",
@@ -5632,6 +5692,12 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
+    },
+    "af_5cb0da8a590ebfd4a0f8481cd776bc17": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_5cba1cf06ff674d269a9870ece640b7f": {
       "owner": "nocowboy-core",
@@ -6845,6 +6911,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_7177cdc63a91b8ba7fbc815716fcef23": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_718496adaefb94173a40d0bce4d8fd0a": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -6960,12 +7032,6 @@
       "introduced": "2026-11-07"
     },
     "af_7342b2be850541c9dd5ad99c6120e8f0": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_735bcb0eb1649541ab6e84d48bc1e419": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
@@ -7307,12 +7373,6 @@
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
     },
-    "af_798cab10359a86a9493f64f5574765f5": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_798fa20068cc01b2de741890ea4dd9fe": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -7534,6 +7594,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_7cc9b324548e0a13931d884664a68909": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_7cfa09e3446d2b50e45c2fe3fc612ee8": {
       "owner": "nocowboy-core",
@@ -8015,12 +8081,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_85eb72640d27be81fe3cb51cb0ad39ae": {
-      "owner": "nocowboy-core",
-      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_862129cf41487048fc4e6f5638176beb": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -8074,6 +8134,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_86c851bd6262e8651ad15f07ca3c70bd": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_86ddb402d70bcd4488a85c65b2c69f4d": {
       "owner": "nocowboy-core",
@@ -8330,12 +8396,6 @@
     "af_8cbe031118d6ca7bf0a3993c798a3d31": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_8cbe88b55d8ff9f03b6f02b692a9e526": {
-      "owner": "nocowboy-core",
-      "reason": "dead-code shrink item rebased onto the 1.25.0 audit merges: the reviewed masking functions in rules/graph.ts (templateEnd, maskSource, extractExports, detectDeadExports) are legacy debt for the 1.25.0 structure ratchet; complexity is reduced by a follow-up refactor ticket",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -8831,6 +8891,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_95ca86951ad0bb70922596b311b9562f": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_95d7fdc0951a62ca0e977f12eeee4480": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -8884,12 +8950,6 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_96c37bdd5e9e2a7e194e589ad96f0457": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
     },
     "af_96d42fd730167f5ebc412bef843e4d3b": {
       "owner": "nocowboy-core",
@@ -9533,12 +9593,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_a1e4f30ebc76b24e4a55c76fcc3840b2": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_a1eca0c299c8dd690076ac0e801e6427": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -9983,6 +10037,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_aa8e685a31b5c3fad2035cc3fa526193": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_aa8fbc27e6e6e04acf075a9d0c4f7682": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -10336,6 +10396,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_b08f046b504c2a6b44de96b896621feb": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_b0bfd20e79b284cdfa688462d6d74979": {
       "owner": "nocowboy-core",
@@ -10780,6 +10846,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_b7fbd5d86156511dd3bd69b9d5ed286a": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_b8163eff356d707e47119a2378a73650": {
       "owner": "nocowboy-core",
@@ -11825,6 +11897,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_c9d8d9baae5b7dac924b1bba6968197a": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_c9df8978eb04e0ba1f31c6f76ff08cbd": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -12395,12 +12473,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_d2f8db16b883d8a9280da0ff11a3208c": {
-      "owner": "nocowboy-core",
-      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_d31a45aed736fbfb7a4e03a39e3f7f66": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -12424,6 +12496,12 @@
       "reason": "Tracked-file resolution exposes 11 references to untracked runtime artifacts; accepted as deterministic stale-reference debt in 1.25.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_d363fbd88e7236c25db751622170e4b4": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_d383f6131aa395fc6eb00e6cad8e5308": {
       "owner": "ldco",
@@ -12748,6 +12826,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_d907b7ac46edd1938f8ce3afe9293120": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_d921cd6c501229598d11dd02249e6895": {
       "owner": "nocowboy-core",
@@ -13625,12 +13709,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_e87d15833db7734ac10e41a304ee19e0": {
-      "owner": "nocowboy-core",
-      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_e882884f328a94f293c492f6a50b6295": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -13769,12 +13847,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_ea3317b3715a19b31df0459d91a2696d": {
-      "owner": "nocowboy-core",
-      "reason": "audit-full-report merge added full-report.ts, scripts/audit-full-report.ts and three test files after the structure baseline was generated; accepted as legacy debt for the 1.25.0 window",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_ea33768a9fb7866b206ad722eaa13271": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -13853,6 +13925,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_eb8856909b7555c601e24bc8255ee514": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_eb996f4857fd296afeba8eb2b0ce1678": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -13876,6 +13954,12 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
+    },
+    "af_ec1238f81a323e11f701bca7cf8308df": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_ec40578a106ac59733dd646ef7bca490": {
       "owner": "nocowboy-core",
@@ -14753,6 +14837,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_fa4012cff52ec60a94b0dc712b119a95": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_fa4dd2b6212a1e52ba8bcc831084f2b9": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -14764,6 +14854,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_fa71cd2b94a292955cba32a90a3d7fa0": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_faa2ada693fd7efbf8c7c2b371556167": {
       "owner": "ldco",
@@ -14998,6 +15094,18 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_fe53845de080dad13834347bca7468fb": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
+    "af_fe5af3fe5364c5720033b3c172dd49f9": {
+      "owner": "nocowboy-core",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_fe65b8a6e83f460c4db0c88db9d9093d": {
       "owner": "nocowboy-core",
@@ -18843,6 +18951,42 @@
         "af_3951c01196202a374b28c4a700a56b59",
         "af_c5bf2eed7ad76c3ff6137476fc59d3bc"
       ]
+    },
+    {
+      "at": "2026-11-18T22:09:24.923Z",
+      "kind": "graph",
+      "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_00880123380807aa284ff7e3ec4711c2",
+        "af_08e773b4af3585a55e2e4ff78fc3c053",
+        "af_0d49972bac602d40adcf1fd5c3fd904d",
+        "af_2110edd5975f61b54926104e1269eaef",
+        "af_23e074684dd43a6f6523bcd8380157d3",
+        "af_2aaca054da9d8d2be3e6daa6d976c78d",
+        "af_2e8589e24629ca4f87b27fd08a2563e8",
+        "af_34b31017f03198bd66d27fadbe7e6a9c",
+        "af_38caa6ac9b0102df0560aa878324b14b",
+        "af_50103c47d14df833bfd7b02583e83e83",
+        "af_509f2f8b023eb0ecc914a6e35a47cf00",
+        "af_5cb0da8a590ebfd4a0f8481cd776bc17",
+        "af_7177cdc63a91b8ba7fbc815716fcef23",
+        "af_7cc9b324548e0a13931d884664a68909",
+        "af_86c851bd6262e8651ad15f07ca3c70bd",
+        "af_95ca86951ad0bb70922596b311b9562f",
+        "af_aa8e685a31b5c3fad2035cc3fa526193",
+        "af_b08f046b504c2a6b44de96b896621feb",
+        "af_b7fbd5d86156511dd3bd69b9d5ed286a",
+        "af_c9d8d9baae5b7dac924b1bba6968197a",
+        "af_d363fbd88e7236c25db751622170e4b4",
+        "af_d907b7ac46edd1938f8ce3afe9293120",
+        "af_eb8856909b7555c601e24bc8255ee514",
+        "af_ec1238f81a323e11f701bca7cf8308df",
+        "af_fa4012cff52ec60a94b0dc712b119a95",
+        "af_fa71cd2b94a292955cba32a90a3d7fa0",
+        "af_fe53845de080dad13834347bca7468fb",
+        "af_fe5af3fe5364c5720033b3c172dd49f9"
+      ]
     }
   ],
   "prunes": [
@@ -20661,6 +20805,34 @@
         "af_95e880f9953f34c0b28a1814d9cddc3c",
         "af_bc1a6eb433035b235ed03d5353eadf3e",
         "af_c55eab71b7e53e7634f6613b8b1da58e"
+      ]
+    },
+    {
+      "at": "2026-11-18T21:59:04.086Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_4855149a3fdfc8c5dd9154a3b9687c8d",
+        "af_735bcb0eb1649541ab6e84d48bc1e419",
+        "af_798cab10359a86a9493f64f5574765f5",
+        "af_96c37bdd5e9e2a7e194e589ad96f0457",
+        "af_a1e4f30ebc76b24e4a55c76fcc3840b2",
+        "af_d2f8db16b883d8a9280da0ff11a3208c",
+        "af_e87d15833db7734ac10e41a304ee19e0",
+        "af_ea3317b3715a19b31df0459d91a2696d"
+      ]
+    },
+    {
+      "at": "2026-11-18T22:17:30.773Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_85eb72640d27be81fe3cb51cb0ad39ae",
+        "af_8cbe88b55d8ff9f03b6f02b692a9e526"
       ]
     }
   ]

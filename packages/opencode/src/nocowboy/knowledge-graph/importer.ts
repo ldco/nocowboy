@@ -17,6 +17,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import type { GraphEdge, GraphNode, GraphSnapshot } from "./provider"
+import { maskSource } from "./mask"
 
 export const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]
 const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", ".turbo", "coverage"])
@@ -57,7 +58,10 @@ export function listSourceFiles(root: string): string[] {
 
 function extractSpecifiers(source: string): string[] {
   const specs: string[] = []
-  for (const match of source.matchAll(SPECIFIER)) {
+  // Text inside a message ("`export * as X from "."`") is not an import: mask
+  // every literal except the specifier position before matching.
+  const code = maskSource(source, false)
+  for (const match of code.matchAll(SPECIFIER)) {
     const spec = match[1] ?? match[2]
     if (spec) specs.push(spec)
   }

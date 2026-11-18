@@ -3002,12 +3002,6 @@
       "value": 286
     },
     {
-      "id": "af_4855149a3fdfc8c5dd9154a3b9687c8d",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 55
-    },
-    {
       "id": "af_48952f35cffec4868f50c6ca98c2e61b",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/agent-teams/progress-source.ts",
@@ -4808,12 +4802,6 @@
       "value": 16
     },
     {
-      "id": "af_735bcb0eb1649541ab6e84d48bc1e419",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 1863
-    },
-    {
       "id": "af_735eb2e3a55377725a2e7198a5b4b366",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/audit/contract/task-drift.ts",
@@ -5046,12 +5034,6 @@
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/roadmap/evidence-report.ts",
       "value": 24
-    },
-    {
-      "id": "af_798cab10359a86a9493f64f5574765f5",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 91
     },
     {
       "id": "af_798fa20068cc01b2de741890ea4dd9fe",
@@ -5552,12 +5534,6 @@
       "value": 411
     },
     {
-      "id": "af_85eb72640d27be81fe3cb51cb0ad39ae",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
-      "value": 21
-    },
-    {
       "id": "af_862129cf41487048fc4e6f5638176beb",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/server-auth-hardening.test.ts",
@@ -5772,12 +5748,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/share/share-next.test.ts",
       "value": 361
-    },
-    {
-      "id": "af_8cbe88b55d8ff9f03b6f02b692a9e526",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
-      "value": 29
     },
     {
       "id": "af_8cc482edc1575ecf1e3af9497bbe1804",
@@ -6144,12 +6114,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/session-prompt-permission-refresh.test.ts",
       "value": 336
-    },
-    {
-      "id": "af_96c37bdd5e9e2a7e194e589ad96f0457",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 115
     },
     {
       "id": "af_96d42fd730167f5ebc412bef843e4d3b",
@@ -6618,12 +6582,6 @@
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/session-export/sync-subscriber.ts",
       "value": 17
-    },
-    {
-      "id": "af_a1e4f30ebc76b24e4a55c76fcc3840b2",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 48
     },
     {
       "id": "af_a1eca0c299c8dd690076ac0e801e6427",
@@ -8594,12 +8552,6 @@
       "value": 373
     },
     {
-      "id": "af_d2f8db16b883d8a9280da0ff11a3208c",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 307
-    },
-    {
       "id": "af_d31a45aed736fbfb7a4e03a39e3f7f66",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/quality-gate/baseline.ts",
@@ -9470,12 +9422,6 @@
       "value": 358
     },
     {
-      "id": "af_e87d15833db7734ac10e41a304ee19e0",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 359
-    },
-    {
       "id": "af_e8c2e3fe7fd6bc9b098aec2aaf9d7277",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/tool/worktree.ts",
@@ -9558,12 +9504,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/voice.ts",
       "value": 257
-    },
-    {
-      "id": "af_ea3317b3715a19b31df0459d91a2696d",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/audit/release-report.ts",
-      "value": 118
     },
     {
       "id": "af_ea33768a9fb7866b206ad722eaa13271",
