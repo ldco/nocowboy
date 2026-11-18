@@ -323,12 +323,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_03a7022b3e3a90fb03c883c6f8e498ee": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_03ccb542699ed95ef898b0928dc3a020": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -3122,12 +3116,6 @@
     "af_32eb7efef9806cbe90f80cfcb3c62498": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_32eff1519fda4a75d0a9e7f0c07ca2ce": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -12953,12 +12941,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_dbec782f455089ce0bce807967dfb855": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_dc191dc5812ef09375b0d97cbd1e3257": {
       "owner": "nocowboy-core",
       "reason": "Tracked-file resolution exposes 11 references to untracked runtime artifacts; accepted as deterministic stale-reference debt in 1.25.0.",
@@ -20698,6 +20680,18 @@
       "expires": "2027-06-30",
       "removed": [
         "af_9718faef6b40dd0388688f6d3e31dd4e"
+      ]
+    },
+    {
+      "at": "2026-11-18T21:24:38.500Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_03a7022b3e3a90fb03c883c6f8e498ee",
+        "af_32eff1519fda4a75d0a9e7f0c07ca2ce",
+        "af_dbec782f455089ce0bce807967dfb855"
       ]
     }
   ]

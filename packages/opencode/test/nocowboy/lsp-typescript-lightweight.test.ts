@@ -3,6 +3,7 @@
 // kilocode integration in shared LSP files, these tests catch it.
 
 import { describe, test, expect, spyOn, afterEach } from "bun:test"
+import { Glob } from "bun"
 import path from "path"
 import * as LSPServer from "../../src/lsp/server"
 import { TsClient } from "../../src/nocowboy/ts-client"
@@ -76,8 +77,15 @@ describe("typescript lightweight mode", () => {
     // These tests verify that kilocode integration code exists in shared
     // files. If an upstream merge strips the integration blocks, these fail.
 
-    test("lsp/server.ts gates Typescript.spawn behind flag", async () => {
-      const src = await Bun.file(path.resolve(import.meta.dir, "../../src/lsp/server.ts")).text()
+    test("lsp server definitions gate Typescript.spawn behind flag", async () => {
+      // The definitions live in lsp/server/<family>.ts behind the lsp/server.ts
+      // facade; scan the whole module so a moved definition is still guarded.
+      const dir = path.resolve(import.meta.dir, "../../src/lsp/server")
+      const parts = [await Bun.file(path.resolve(import.meta.dir, "../../src/lsp/server.ts")).text()]
+      for await (const file of new Glob("*.ts").scan({ cwd: dir })) {
+        parts.push(await Bun.file(path.join(dir, file)).text())
+      }
+      const src = parts.join("\n")
       expect(src).toContain("NOCOWBOY_EXPERIMENTAL_LSP_TOOL")
       expect(src).toContain("native_tsgo")
     })

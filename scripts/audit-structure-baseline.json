@@ -170,12 +170,6 @@
       "value": 242
     },
     {
-      "id": "af_03a7022b3e3a90fb03c883c6f8e498ee",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/lsp/server.ts",
-      "value": 140
-    },
-    {
       "id": "af_03ccb542699ed95ef898b0928dc3a020",
       "ruleId": "structure/function-length",
       "path": "packages/nocowboy-indexing/src/indexing/embedders/ollama.ts",
@@ -2118,12 +2112,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/ui/scanner.ts",
       "value": 516
-    },
-    {
-      "id": "af_32eff1519fda4a75d0a9e7f0c07ca2ce",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/lsp/server.ts",
-      "value": 26
     },
     {
       "id": "af_3307c62a229c34d8e5523a47052b2f90",
@@ -9012,12 +9000,6 @@
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/cli/cmd/audit.ts",
       "value": 89
-    },
-    {
-      "id": "af_dbec782f455089ce0bce807967dfb855",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/lsp/server.ts",
-      "value": 2062
     },
     {
       "id": "af_dc2294abb60ff2ed108eba1e7fe31cfc",
