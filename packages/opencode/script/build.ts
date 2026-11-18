@@ -11,6 +11,8 @@ import { prepareModelsSnapshot } from "./nocowboy/models-snapshot" // nocowboy_c
 import { resolveBuildId, resolveBuildVersion } from "./nocowboy/build-version" // nocowboy_change
 import { copyReleaseSidecars, writeSidecarManifest } from "./nocowboy/release-sidecars" // nocowboy_change
 import { buildEmbeddedWebUI, manifestPath } from "./web-ui" // nocowboy_change
+import { smokeEnv } from "./nocowboy/smoke-env" // nocowboy_change
+import { smokePty } from "./nocowboy/pty-smoke" // nocowboy_change
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -117,21 +119,10 @@ async function buildWebConsole() {
 // nocowboy_change end
 
 // nocowboy_change start - validate compiled binaries load the sidecar models snapshot
-function smokeEnv(root: string) {
-  const env = { ...process.env }
-  return {
-    ...env,
-    // Upstream Flag system reads KILO_* env vars — these are the runtime interface, not branding
-    NOCOWBOY_DISABLE_PROJECT_CONFIG: "1",
-    NOCOWBOY_CONFIG_CONTENT: JSON.stringify({ enabled_providers: ["anthropic"] }),
-    ANTHROPIC_API_KEY: "dummy",
-  }
-}
-
 async function smokeModels(binaryPath: string) {
   const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), "nocowboy-models-"))
   try {
-    const out = await $`${binaryPath} --pure models anthropic`.env(smokeEnv(root)).text()
+    const out = await $`${binaryPath} --pure models anthropic`.env(smokeEnv()).text()
     if (out.split(/\r?\n/).some((line) => line.startsWith("anthropic/"))) return
     throw new Error("Compiled binary did not list Anthropic models from the sidecar snapshot")
   } finally {
@@ -416,9 +407,16 @@ for (const item of targets) {
       } catch (e) {
         console.warn(`Models smoke test skipped (migration drift): ${e}`)
       }
+      // A hard gate: unlike the models snapshot, a pty failure means the binary
+      // cannot do its job, so the release stops before installing it.
+      console.log(`Running smoke test: ${binaryPath} __smoke-pty`)
+      await smokePty(binaryPath)
+      console.log("PTY smoke test passed")
     } catch (e) {
+      // A release gate: rethrow so the build exits non-zero and never reaches
+      // the install step that would hand the user a broken binary.
       console.error(`Smoke test failed for ${name}:`, e)
-      process.exit(1)
+      throw e
     }
   }
 

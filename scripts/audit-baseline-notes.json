@@ -1559,6 +1559,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_19f84700dfd61ef37a012d7268f905ed": {
+      "owner": "nocowboy-core",
+      "reason": "structure baseline catches up with two 2026-11-18 commits: the pty dlopen fix raised native-lib complexity to 17, and the __smoke-pty release gate must run before yargs (no telemetry/auth/db bootstrap)",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_19f8eaa0f4ad8b661b3835d389a15761": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -19117,6 +19123,15 @@
         "af_fd1ab02a9791ec994c2f09789f89f8f4",
         "af_fe10da5e2574944030a8f5ebea972b43",
         "af_ff38f6de866eb10238cbfbc8856ab1a6"
+      ]
+    },
+    {
+      "at": "2026-11-18T12:47:00.766Z",
+      "kind": "structure",
+      "reason": "structure baseline catches up with two 2026-11-18 commits: the pty dlopen fix raised native-lib complexity to 17, and the __smoke-pty release gate must run before yargs (no telemetry/auth/db bootstrap)",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_19f84700dfd61ef37a012d7268f905ed"
       ]
     }
   ],

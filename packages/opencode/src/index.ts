@@ -97,6 +97,7 @@ if (args[0] === "__nutausik") {
   await new Promise<never>(() => {})
 }
 
+if (args[0] === "__smoke-pty") process.exit(await (await import("./nocowboy/cli/smoke-pty")).runSmokePty())
 function show(out: string) {
   const text = out.trimStart()
   if (!text.startsWith("nocowboy ")) {
