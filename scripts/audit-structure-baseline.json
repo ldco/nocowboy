@@ -20,12 +20,6 @@
       "value": 568
     },
     {
-      "id": "af_001e673347d4c2292c4ac0e1cdc687ef",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 694
-    },
-    {
       "id": "af_005b5188d7fe958d3a6d174bac42f6df",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/roadmap/item-metrics.test.ts",
@@ -2744,12 +2738,6 @@
       "value": 270
     },
     {
-      "id": "af_41d3420f7f0fe1a17093cf2160e160c5",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 2055
-    },
-    {
       "id": "af_420c28e21ac1ab7415c2e0b0b3fec89e",
       "ruleId": "structure/file-length",
       "path": "scripts/lib/roadmap-types.ts",
@@ -3392,12 +3380,6 @@
       "value": 1092
     },
     {
-      "id": "af_5057f707aad7ae150e372cfc2a610f0b",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 81
-    },
-    {
       "id": "af_5062883979c8d06af682004cef0a40c8",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/audit/semantic/runner.ts",
@@ -3966,12 +3948,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/llm/src/route/executor.ts",
       "value": 374
-    },
-    {
-      "id": "af_6037c0f689c0e1b4b2eb8ea7b23b9720",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 147
     },
     {
       "id": "af_605963d06f8ad0f0a874e965f50f0b0b",
@@ -6038,12 +6014,6 @@
       "value": 146
     },
     {
-      "id": "af_92e21aea9ce307599eb1331e8391e36f",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 15
-    },
-    {
       "id": "af_92f7d691a6264bead94c0cc78b365a49",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/roadmap/verify.test.ts",
@@ -6138,12 +6108,6 @@
       "ruleId": "structure/function-length",
       "path": "packages/ui/src/components/thinking-heading.stories.tsx",
       "value": 97
-    },
-    {
-      "id": "af_95e880f9953f34c0b28a1814d9cddc3c",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 15
     },
     {
       "id": "af_960c6fb001ccd37848412cf857383965",
@@ -7670,12 +7634,6 @@
       "value": 211
     },
     {
-      "id": "af_bc1a6eb433035b235ed03d5353eadf3e",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 85
-    },
-    {
       "id": "af_bc22e57fb3361eccce2a2ce9e112f8be",
       "ruleId": "structure/file-length",
       "path": "packages/core/test/plugin/provider-gitlab.test.ts",
@@ -8100,12 +8058,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/session-export/workspace-provider.test.ts",
       "value": 287
-    },
-    {
-      "id": "af_c55eab71b7e53e7634f6613b8b1da58e",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/provider/provider.ts",
-      "value": 22
     },
     {
       "id": "af_c595b264d68d5dc69fc1b68f10007147",

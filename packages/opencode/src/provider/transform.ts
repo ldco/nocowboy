@@ -1,7 +1,7 @@
 import type { ModelMessage, ToolResultPart } from "ai"
 import { mergeDeep, unique } from "remeda"
 import type { JSONSchema7 } from "@ai-sdk/provider"
-import type * as Provider from "./provider"
+import type { Model as ProviderModel } from "./info"
 import type * as ModelsDev from "@nocowboy/core/models"
 import { iife } from "@/util/iife"
 import { ncowboyProviderOptions } from "@/nocowboy/provider-options"
@@ -62,7 +62,7 @@ function sdkKey(npm: string): string | undefined {
 // TODO: fix this stupid inefficient dogshit function
 function normalizeMessages(
   msgs: ModelMessage[],
-  model: Provider.Model,
+  model: ProviderModel,
   _options: Record<string, unknown>,
 ): ModelMessage[] {
   const sanitizeToolResultOutput = (content: ToolResultPart) => {
@@ -343,7 +343,7 @@ function normalizeMessages(
   return msgs
 }
 
-function applyCaching(msgs: ModelMessage[], model: Provider.Model): ModelMessage[] {
+function applyCaching(msgs: ModelMessage[], model: ProviderModel): ModelMessage[] {
   const system = msgs.filter((msg) => msg.role === "system").slice(0, 2)
   const final = msgs.filter((msg) => msg.role !== "system").slice(-2)
 
@@ -394,7 +394,7 @@ function applyCaching(msgs: ModelMessage[], model: Provider.Model): ModelMessage
   return msgs
 }
 
-function unsupportedParts(msgs: ModelMessage[], model: Provider.Model): ModelMessage[] {
+function unsupportedParts(msgs: ModelMessage[], model: ProviderModel): ModelMessage[] {
   return msgs.map((msg) => {
     if (msg.role !== "user" || !Array.isArray(msg.content)) return msg
 
@@ -432,7 +432,7 @@ function unsupportedParts(msgs: ModelMessage[], model: Provider.Model): ModelMes
   })
 }
 
-export function message(msgs: ModelMessage[], model: Provider.Model, options: Record<string, unknown>) {
+export function message(msgs: ModelMessage[], model: ProviderModel, options: Record<string, unknown>) {
   msgs = unsupportedParts(msgs, model)
   msgs = normalizeMessages(msgs, model, options)
   if (
@@ -483,16 +483,16 @@ export function message(msgs: ModelMessage[], model: Provider.Model, options: Re
  * Family-specific tool-calling rule appended to the system prompt. Empty for
  * non-Chinese families, so the prompt is byte-identical for Claude/GPT.
  */
-export function toolCallSystemHint(model: Provider.Model): string | undefined {
+export function toolCallSystemHint(model: ProviderModel): string | undefined {
   return systemHintForModel(model)
 }
 
 /** Chinese family detected for this model, if any (see provider/chinese-toolcall.ts). */
-export function toolCallFamily(model: Provider.Model) {
+export function toolCallFamily(model: ProviderModel) {
   return familyOf(model)
 }
 
-export function temperature(model: Provider.Model) {
+export function temperature(model: ProviderModel) {
   const id = model.id.toLowerCase()
   if (id.includes("qwen")) return 0.55
   if (id.includes("claude")) return undefined
@@ -511,7 +511,7 @@ export function temperature(model: Provider.Model) {
   return undefined
 }
 
-export function topP(model: Provider.Model) {
+export function topP(model: ProviderModel) {
   const id = model.id.toLowerCase()
   if (id.includes("qwen")) return 1
   if (["minimax-m2", "gemini", "kimi-k2.5", "kimi-k2p5", "kimi-k2-5"].some((s) => id.includes(s))) {
@@ -521,7 +521,7 @@ export function topP(model: Provider.Model) {
   return undefined
 }
 
-export function topK(model: Provider.Model) {
+export function topK(model: ProviderModel) {
   const id = model.id.toLowerCase()
   if (id.includes("minimax-m2")) {
     if (["m2.", "m25", "m21"].some((s) => id.includes(s))) return 40
@@ -638,7 +638,7 @@ function googleThinkingBudgetMax(apiId: string) {
   return 24_576
 }
 
-export function variants(model: Provider.Model): Record<string, Record<string, any>> {
+export function variants(model: ProviderModel): Record<string, Record<string, any>> {
   if (
     ["@nocowboy/gateway", "@ai-sdk/openai-compatible"].includes(model.api.npm) &&
     model.variants &&
@@ -1086,7 +1086,7 @@ export function variants(model: Provider.Model): Record<string, Record<string, a
 }
 
 export function options(input: {
-  model: Provider.Model
+  model: ProviderModel
   sessionID: string
   providerOptions?: Record<string, any>
 }): Record<string, any> {
@@ -1277,7 +1277,7 @@ export function options(input: {
   return result
 }
 
-export function smallOptions(model: Provider.Model) {
+export function smallOptions(model: ProviderModel) {
   const small = Object.values(model.variants ?? {})[0] ?? {}
   if (
     model.providerID === "openai" ||
@@ -1310,7 +1310,7 @@ const SLUG_OVERRIDES: Record<string, string> = {
   amazon: "bedrock",
 }
 
-export function providerOptions(model: Provider.Model, options: { [x: string]: any }) {
+export function providerOptions(model: ProviderModel, options: { [x: string]: any }) {
   if (model.api.npm === "@ai-sdk/gateway") {
     // Gateway providerOptions are split across two namespaces:
     // - `gateway`: gateway-native routing/caching controls (order, only, byok, etc.)
@@ -1365,11 +1365,11 @@ export function providerOptions(model: Provider.Model, options: { [x: string]: a
   return { [key]: options }
 }
 
-export function maxOutputTokens(model: Provider.Model, outputTokenMax = OUTPUT_TOKEN_MAX): number {
+export function maxOutputTokens(model: ProviderModel, outputTokenMax = OUTPUT_TOKEN_MAX): number {
   return Math.min(model.limit.output, outputTokenMax) || outputTokenMax
 }
 
-export function schema(model: Provider.Model, schema: JSONSchema7): JSONSchema7 {
+export function schema(model: ProviderModel, schema: JSONSchema7): JSONSchema7 {
   /*
   if (["openai", "azure"].includes(providerID)) {
     if (schema.type === "object" && schema.properties) {
