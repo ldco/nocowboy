@@ -264,7 +264,7 @@ export async function runMergeQueue(input: MergeQueueInput): Promise<MergeQueueR
   }
 }
 
-interface StackVerifyResolution {
+export interface StackVerifyResolution {
   ok: true
   /** The whole batch's commands: the project verifier first, then each item's own. */
   commands: string[]
