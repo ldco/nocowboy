@@ -125,12 +125,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_00e4feb490ee389ef6e475f3b90e8c3c": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_0107513d1cc8358f1b90f471be60ab59": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -706,12 +700,6 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_0a8cc4851b18a4eef1bc3f46e708e68d": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
     },
     "af_0abbc9941d95225814b1455790b818f6": {
       "owner": "nocowboy-core",
@@ -2578,12 +2566,6 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_2838d3dba3ce7244fafab4c5ecdc80c7": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
     },
     "af_283f92b449b943bd8d84e015f4e7b307": {
       "owner": "ldco",
@@ -5693,12 +5675,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_5c0df0dd026874f95b9c6dc054e1d896": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_5c1aa0cc0292ed9251e41a3a0ce87d86": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5730,12 +5706,6 @@
       "introduced": "2026-11-07"
     },
     "af_5c7b70b10ccee2460353928224c8a25b": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_5c8656e4da7c14e2317818de306e5073": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
@@ -6924,12 +6894,6 @@
       "introduced": "2026-11-07"
     },
     "af_6fdad8747f318797052dcfda6492818d": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
-    "af_6fdd372f5d9d599cbd23cdf66c34aad1": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
@@ -9958,12 +9922,6 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
-    },
-    "af_a67fdaedc4696b232c99ece965251c05": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
     },
     "af_a682c2cef939b4d49d49ad3f8a9ea4b1": {
       "owner": "nocowboy-core",
@@ -13079,12 +13037,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_da6d10932dd52fc469c5fc8c1da1bb57": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_da73f38c48c788417f25cb57146aca1d": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -13852,12 +13804,6 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
-    },
-    "af_e7e556a2f7bb236512c18ee75d06722b": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
     },
     "af_e7f83494a2dd73073744c3a1a18c5006": {
       "owner": "nocowboy-core",
@@ -20785,6 +20731,24 @@
       "expires": "2027-06-30",
       "removed": [
         "af_47fabe341d25392b1bff5d3ca5d9f059"
+      ]
+    },
+    {
+      "at": "2026-11-18T18:49:27.367Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_00e4feb490ee389ef6e475f3b90e8c3c",
+        "af_0a8cc4851b18a4eef1bc3f46e708e68d",
+        "af_2838d3dba3ce7244fafab4c5ecdc80c7",
+        "af_5c0df0dd026874f95b9c6dc054e1d896",
+        "af_5c8656e4da7c14e2317818de306e5073",
+        "af_6fdd372f5d9d599cbd23cdf66c34aad1",
+        "af_a67fdaedc4696b232c99ece965251c05",
+        "af_da6d10932dd52fc469c5fc8c1da1bb57",
+        "af_e7e556a2f7bb236512c18ee75d06722b"
       ]
     }
   ]

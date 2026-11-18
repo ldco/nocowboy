@@ -20,9 +20,9 @@
 // a hard timeout, a no-output watchdog and process-group cancellation. A merge
 // must never freeze the TUI with no output.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { AUDIT_BASELINES } from "@/nocowboy/audit/baseline"
-import { parseRenameMap, rewriteRoadmapVerify, rewriteVerifyPath } from "./verify-drift"
+import { rewriteVerifyPath } from "./verify-drift"
 import { runMergeQueue, stackCommandsFor, stackVerifyCommands, type QueueStepOutcome } from "./merge-queue"
 import {
   dedupeContracts,
@@ -46,14 +46,14 @@ import {
   type TouchMap,
 } from "./touch-map"
 import { clearWorkerSession, clearApproval, recordApproval } from "./worker-session"
+import { runFinish } from "./task-worktree-finish-run"
+import type { FinishDeps, FinishInput, FinishResult } from "./task-worktree-finish-types"
 import { ensureLinkedTask, type LinkedTaskSummary, type TaskLinkSender } from "./task-link"
 import { regenerateRoadmapDocs } from "./docs-regen"
 import {
   BUILTIN_COMMIT_PATHS,
   HARNESS_RUNTIME_DIRS,
-  isAllowedTrunkPath,
   isCommittableTrunkPath,
-  isHarnessStatePath,
   type RoadmapMetadataConfig,
 } from "./metadata"
 
@@ -86,12 +86,10 @@ import {
   validateReviewForApproval,
   verifyMergeArtifact,
   writeMergeArtifact,
-  writeVerifySection,
   worktreeTree,
   type ReviewSection,
   type SandboxSection,
   type VerifyCommandResult,
-  type VerifySection,
 } from "./merge-artifact"
 import { compileVerify, hasRunnableVerify } from "./verify"
 import {
@@ -128,8 +126,59 @@ import { governorLimits } from "@/nocowboy/governor/runtime"
 import type { GovernorLimits } from "@/nocowboy/governor/limits"
 import type { HeavyGovernor } from "@/nocowboy/governor/heavy"
 import type { MetricsSink } from "./metrics"
+import {
+  BASE_CONFIG_KEY,
+  BASE_SHA_CONFIG_KEY,
+  HUMAN_BACKLOG_PATHS,
+  WORKTREE_DIR,
+  isHumanBacklogPath,
+  isTaskWorktreeRoot,
+  parseWorktreeList,
+  taskWorktrees,
+  worktreePath,
+  type ListedWorktree,
+  type TaskWorktreeInfo,
+} from "./task-worktree-paths"
+import {
+  classifyTrunkChanges,
+  humanBacklogDestroyed,
+  isRoadmapDocPath,
+  parseNameStatus,
+  parseStatus,
+  type StatusEntry,
+} from "./task-worktree-status"
+import { conflictsFromOutput, evaluateMergeAudit, type AuditCheck, type MergeAudit } from "./task-worktree-merge-audit"
+import {
+  NOOP_LOG,
+  emitStep,
+  failure,
+  git,
+  interrupted,
+  makeContext,
+  type Ctx,
+  type GitResult,
+} from "./task-worktree-git"
+import { baseFor, baseShaFor, branchExists, currentBranch, ensureExcluded, locateRoot } from "./task-worktree-branch"
 
 export { TASK_BRANCH_PREFIX, normalizeID, taskBranch } from "./id"
+export {
+  BASE_CONFIG_KEY,
+  BASE_SHA_CONFIG_KEY,
+  HUMAN_BACKLOG_PATHS,
+  WORKTREE_DIR,
+  isHumanBacklogPath,
+  isTaskWorktreeRoot,
+  parseWorktreeList,
+  taskWorktrees,
+  worktreePath,
+  type ListedWorktree,
+  type TaskWorktreeInfo,
+}
+export { classifyTrunkChanges, humanBacklogDestroyed, isRoadmapDocPath, parseNameStatus, parseStatus }
+export type { StatusEntry }
+export { conflictsFromOutput, evaluateMergeAudit }
+export type { AuditCheck, MergeAudit }
+export type { GitResult }
 
 /** The `risk` marker on a roadmap feature, when it is `high`. */
 export function featureSandboxRisk(root: string, id: string): "high" | undefined {
@@ -256,56 +305,7 @@ function sandboxSection(record: SandboxRecord): SandboxSection {
   }
 }
 
-/** Worktrees live here, relative to the repository root. */
-export const WORKTREE_DIR = ".nocowboy/worktrees"
 
-/** The git config key that records the branch a task worktree was based on. */
-export const BASE_CONFIG_KEY = "nocowboyBase"
-
-/**
- * The git config key that records the commit a task worktree branched from.
- *
- * The base BRANCH is not enough to prove a merge: after `merge --ff-only` the
- * base branch points at the task branch's tip, so `base..task` is empty even
- * for real merged work. The base COMMIT stays fixed and answers the only
- * question reconcile must not get wrong: did this branch ever carry a commit
- * of its own?
- */
-export const BASE_SHA_CONFIG_KEY = "nocowboyBaseSha"
-
-/** Files a roadmap stage may leave dirty in the trunk and that `finish` commits. */
-const ROADMAP_DOC_PATHS: readonly string[] = BUILTIN_COMMIT_PATHS
-
-/**
- * The human-owned backlog: one folder, with the inbox at its root and the
- * harness-managed `working/` and `finished/` archives inside it.
- *
- * The direction is fixed: humans write the backlog, `docs/roadmap.json` is the
- * plan derived from it. Automation may append ideas and move a file along
- * inbox → working → finished, but a stage must never delete or rename one away
- * — a "docs consolidation" has no business destroying the user's research.
- */
-export const HUMAN_BACKLOG_PATHS = ["docs/backlog"]
-
-/** True for a file or directory inside the human-owned backlog. */
-export function isHumanBacklogPath(file: string): boolean {
-  const normalized = file.replace(/\\/g, "/").replace(/^\.\//, "")
-  return HUMAN_BACKLOG_PATHS.some((entry) => normalized === entry || normalized.startsWith(entry + "/"))
-}
-
-export interface TaskWorktreeInfo {
-  id: string
-  /** Absolute path of the worktree directory. */
-  directory: string
-  /** Branch name (`task/<id>`). */
-  branch: string
-  /** The trunk branch the worktree was based on, when known. */
-  base?: string
-  /** Uncommitted/untracked files in the worktree, when its status is readable. */
-  dirty?: string[]
-  /** Commits on the task branch that are not in the current HEAD. */
-  commits?: number
-}
 
 export interface WorktreeStep {
   cwd: "root" | "worktree"
@@ -313,15 +313,6 @@ export interface WorktreeStep {
   description: string
 }
 
-export function worktreePath(root: string, id: string): string {
-  return path.join(root, WORKTREE_DIR, id)
-}
-
-/** True when `directory` is the task-worktree root itself (not a child). */
-export function isTaskWorktreeRoot(root: string, directory: string): boolean {
-  const base = path.join(root, WORKTREE_DIR)
-  return path.resolve(directory) === path.resolve(base) || path.resolve(directory).startsWith(path.resolve(base) + path.sep)
-}
 
 export function planCreate(input: {
   root: string
@@ -390,393 +381,15 @@ export function planAbort(input: { root: string; id: string }): WorktreeStep[] {
   ]
 }
 
-/** One `git worktree list --porcelain` entry. */
-export interface ListedWorktree {
-  path: string
-  branch?: string
-  head?: string
-  detached?: boolean
-}
 
-export function parseWorktreeList(text: string): ListedWorktree[] {
-  const out: ListedWorktree[] = []
-  for (const raw of text.split("\n")) {
-    const line = raw.trim()
-    if (!line) continue
-    if (line.startsWith("worktree ")) {
-      out.push({ path: line.slice("worktree ".length).trim() })
-      continue
-    }
-    const current = out[out.length - 1]
-    if (!current) continue
-    if (line.startsWith("branch ")) current.branch = line.slice("branch ".length).trim().replace(/^refs\/heads\//, "")
-    else if (line.startsWith("HEAD ")) current.head = line.slice("HEAD ".length).trim()
-    else if (line === "detached") current.detached = true
-  }
-  return out
-}
 
-/** The task worktrees belonging to this repository. */
-export function taskWorktrees(root: string, listed: ListedWorktree[]): TaskWorktreeInfo[] {
-  const dir = path.join(root, WORKTREE_DIR)
-  return listed
-    .filter((entry) => entry.branch?.startsWith(TASK_BRANCH_PREFIX) === true)
-    .filter((entry) => path.resolve(entry.path).startsWith(path.resolve(dir) + path.sep))
-    .map((entry) => ({
-      id: (entry.branch ?? "").slice(TASK_BRANCH_PREFIX.length),
-      directory: path.resolve(entry.path),
-      branch: entry.branch ?? "",
-    }))
-}
-
-export interface StatusEntry {
-  path: string
-  /** Original path for a rename/copy; equal to `path` otherwise. */
-  from?: string
-  code: string
-}
-
-/** Parse `git status --porcelain` (v1) lines, including rename arrows. */
-export function parseStatus(text: string): StatusEntry[] {
-  const out: StatusEntry[] = []
-  for (const raw of text.split("\n")) {
-    if (!raw.trim()) continue
-    const code = raw.slice(0, 2)
-    let file = raw.slice(3).trim()
-    if (!file) continue
-    let from: string | undefined
-    const arrow = " -> "
-    const at = file.indexOf(arrow)
-    if (at >= 0) {
-      from = file.slice(0, at).trim()
-      file = file.slice(at + arrow.length).trim()
-    }
-    out.push({ path: unquote(file), ...(from ? { from: unquote(from) } : {}), code })
-  }
-  return out
-}
-
-function unquote(value: string): string {
-  const v = value.trim()
-  if (v.startsWith('"') && v.endsWith('"')) {
-    try {
-      return JSON.parse(v) as string
-    } catch {
-      return v.slice(1, -1)
-    }
-  }
-  return v
-}
-
-/** Changes that destroy human backlog entries: deletions and renames away. */
-export function humanBacklogDestroyed(entries: StatusEntry[]): StatusEntry[] {
-  return entries.filter((entry) => {
-    const deleted = entry.code.includes("D")
-    const fromProtected = entry.from !== undefined && isHumanBacklogPath(entry.from)
-    if (deleted) return isHumanBacklogPath(entry.path) || fromProtected
-    // `R` moves the entry elsewhere: from the human backlog is a loss even
-    // though the destination exists under a different name.
-    return entry.code.includes("R") && fromProtected && !isHumanBacklogPath(entry.path)
-  })
-}
-
-/** Parse `git diff --name-status` lines (A/M/D/R100<TAB>paths...). */
-export function parseNameStatus(text: string): StatusEntry[] {
-  const out: StatusEntry[] = []
-  for (const raw of text.split("\n")) {
-    const line = raw.trim()
-    if (!line) continue
-    const parts = line.split("\t")
-    if (parts.length < 2) continue
-    const code = parts[0].trim()
-    const first = unquote(parts[1])
-    const second = parts[2] ? unquote(parts[2]) : undefined
-    out.push(second ? { code, path: second, from: first } : { code, path: first })
-  }
-  return out
-}
-
-/** True when the path may be auto-committed by `finish` (roadmap metadata only). */
-export function isRoadmapDocPath(file: string): boolean {
-  const normalized = file.replace(/\\/g, "/")
-  return ROADMAP_DOC_PATHS.some((allowed) => normalized === allowed || normalized.startsWith(allowed + "/"))
-}
-
-export { isHarnessStatePath }
-
-/**
- * Split a dirty trunk into the paths finish may commit and the ones it must refuse.
- * `committable` is the project's metadata contract (ADR-018): built-in roadmap
- * paths plus the `roadmap.metadata_paths` the project declared.
- */
-export function classifyTrunkChanges(
-  entries: StatusEntry[],
-  committable: (file: string) => boolean = isRoadmapDocPath,
-): { allowed: StatusEntry[]; blocked: StatusEntry[] } {
-  const relevant = entries.filter(
-    (entry) => !isHarnessStatePath(entry.path) || (entry.from !== undefined && !isHarnessStatePath(entry.from)),
-  )
-  return {
-    allowed: relevant.filter((entry) => committable(entry.path) && (!entry.from || committable(entry.from))),
-    blocked: relevant.filter((entry) => !committable(entry.path) || (entry.from !== undefined && !committable(entry.from))),
-  }
-}
-
-/** Files named in a rebase/merge failure, deduped. */
-export function conflictsFromOutput(text: string): string[] {
-  const seen = new Set<string>()
-  const out: string[] = []
-  const add = (file: string) => {
-    const value = file.trim()
-    if (!value || seen.has(value)) return
-    seen.add(value)
-    out.push(value)
-  }
-  for (const line of text.split("\n")) {
-    const plain = /Merge conflict in (.+?)\s*$/.exec(line.trim())
-    if (plain) {
-      add(plain[1])
-      continue
-    }
-    const tagged = /CONFLICT \([^)]*\):\s*(.+?)(?:\s+(?:deleted|modified|added|renamed)\b.*)?$/.exec(line.trim())
-    if (tagged) add(tagged[1])
-  }
-  return out
-}
 
 // ── Git runner ────────────────────────────────────────────────────────────
 
-export interface GitResult {
-  ok: boolean
-  code: number | null
-  stdout: string
-  stderr: string
-  kind: CommandKind
-  timedOut: boolean
-  cancelled: boolean
-  elapsedMs: number
-  error?: string
-}
 
-export interface AuditCheck {
-  name: string
-  ok: boolean
-  detail?: string
-}
 
-export interface MergeAudit {
-  ok: boolean
-  checks: AuditCheck[]
-}
 
-/**
- * Deterministic post-merge audit of the merge itself (not the feature's
- * behaviour — that is the roadmap-wide audit). A fast-forward merge must leave
- * HEAD exactly on the branch tip and the same tree; a mismatch means the merge
- * did not land what the branch contained, so the trunk is rolled back.
- */
-export function evaluateMergeAudit(input: {
-  head: string
-  branchTip: string
-  ancestor: boolean
-  treeEqual: boolean
-  trunkDirty: string[]
-  /**
-   * A retry after an interrupted cleanup finds the branch already merged. The
-   * trunk may legitimately have moved on, so "HEAD is the branch tip" and
-   * "tree equals branch" no longer apply — only history and cleanliness do.
-   */
-  alreadyMerged?: boolean
-}): MergeAudit {
-  const checks: AuditCheck[] = input.alreadyMerged
-    ? [
-        { name: "branch-in-trunk-history", ok: input.ancestor },
-        ...(input.trunkDirty.length > 0
-          ? [{ name: "trunk-clean-after-merge", ok: false, detail: input.trunkDirty.join(", ") } satisfies AuditCheck]
-          : [{ name: "trunk-clean-after-merge", ok: true } satisfies AuditCheck]),
-      ]
-    : [
-        { name: "head-is-branch-tip", ok: input.head === input.branchTip, detail: `${input.head.slice(0, 12)} vs ${input.branchTip.slice(0, 12)}` },
-        { name: "branch-in-trunk-history", ok: input.ancestor },
-        { name: "tree-matches-branch", ok: input.treeEqual },
-        ...(input.trunkDirty.length > 0
-          ? [{ name: "trunk-clean-after-merge", ok: false, detail: input.trunkDirty.join(", ") } satisfies AuditCheck]
-          : [{ name: "trunk-clean-after-merge", ok: true } satisfies AuditCheck]),
-      ]
-  return { ok: checks.every((check) => check.ok), checks }
-}
 
-interface Ctx {
-  root: string
-  /** Roadmap item id; keys e2e leases and wait metrics. */
-  item: string
-  timeouts: WorktreeTimeouts
-  signal?: AbortSignal
-  onProgress?: (event: WorktreeProgress) => void
-  log: WorktreeLog
-  metrics?: MetricsSink
-  governor?: HeavyGovernor
-  governorLimits: GovernorLimits
-}
-
-/** Read-only probes must not create a log file on every call. */
-const NOOP_LOG: WorktreeLog = { path: "", write() {} }
-
-function makeContext(root: string, options: WorktreeRunOptions, id: string, log?: WorktreeLog): Ctx {
-  return {
-    root,
-    item: id,
-    timeouts: resolveTimeouts(options),
-    signal: options.signal,
-    onProgress: options.onProgress,
-    log: log ?? createWorktreeLog(root, id),
-    ...(options.metrics ? { metrics: options.metrics } : {}),
-    ...(options.governor ? { governor: options.governor } : {}),
-    governorLimits: options.governorLimits ?? governorLimits(),
-  }
-}
-
-function emitStep(ctx: Ctx, step: string, line: string, code: WorktreeProgress["code"] = "worktree.step") {
-  ctx.log.write(`[step] ${line}`)
-  ctx.onProgress?.({ phase: "start", code, step, line })
-}
-
-async function git(
-  ctx: Ctx,
-  cwd: string,
-  args: string[],
-  step: string,
-  options: { quiet?: boolean; cleanup?: boolean; timeoutMs?: number } = {},
-): Promise<GitResult> {
-  const result = await runCommand({
-    cwd,
-    argv: ["git", ...args],
-    stepKey: step,
-    step,
-    timeoutMs: options.timeoutMs ?? (options.cleanup ? ctx.timeouts.cleanupTimeoutMs : ctx.timeouts.timeoutMs),
-    stallMs: ctx.timeouts.stallMs,
-    signal: ctx.signal,
-    onProgress: ctx.onProgress,
-    log: ctx.log,
-    quiet: options.quiet,
-    item: ctx.item,
-    environmentRoot: ctx.root,
-    ...(ctx.metrics ? { metrics: ctx.metrics } : {}),
-    ...(ctx.governor ? { governor: ctx.governor } : {}),
-    governorLimits: ctx.governorLimits,
-  })
-  return {
-    ok: result.ok,
-    code: result.code,
-    // Porcelain status is XY-prefixed: trimming the leading space would turn
-    // " M docs/roadmap.json" into "M docs/roadmap.json" and corrupt the path.
-    stdout: result.stdout.replace(/\r?\n+$/, ""),
-    stderr: result.stderr.trim(),
-    kind: result.kind,
-    timedOut: result.timedOut,
-    cancelled: result.cancelled,
-    elapsedMs: result.elapsedMs,
-    ...(result.error ? { error: result.error } : {}),
-  }
-}
-
-function failure(result: GitResult, fallback: string): string {
-  if (result.kind === "timeout" || result.kind === "cancelled") return result.error ?? fallback
-  return result.stderr || result.stdout || result.error || fallback
-}
-
-function interrupted(result: GitResult): boolean {
-  return result.cancelled || result.timedOut || result.kind === "cancelled" || result.kind === "timeout"
-}
-
-/** Resolve the repository root and refuse a linked worktree as the operator. */
-async function locateRoot(ctx: Ctx, root: string): Promise<{ ok: true; root: string } | { ok: false; error: string }> {
-  const top = await git(ctx, root, ["rev-parse", "--show-toplevel"], "rev-parse", { quiet: true })
-  if (!top.ok) return { ok: false, error: `not a git repository: ${failure(top, root)}` }
-  const repo = path.resolve(top.stdout.trim())
-  const gitDir = await git(ctx, repo, ["rev-parse", "--absolute-git-dir"], "rev-parse", { quiet: true })
-  const common = await git(ctx, repo, ["rev-parse", "--git-common-dir"], "rev-parse", { quiet: true })
-  if (!gitDir.ok || !common.ok) return { ok: true, root: repo }
-  const commonAbs = path.resolve(repo, common.stdout.trim())
-  if (path.resolve(gitDir.stdout.trim()) !== commonAbs) {
-    return {
-      ok: false,
-      error: `run this from the primary worktree (${repo}), not from a linked worktree`,
-    }
-  }
-  return { ok: true, root: repo }
-}
-
-async function currentBranch(ctx: Ctx, root: string): Promise<string | undefined> {
-  const result = await git(ctx, root, ["rev-parse", "--abbrev-ref", "HEAD"], "rev-parse", { quiet: true })
-  if (!result.ok) return undefined
-  const branch = result.stdout.trim()
-  return branch && branch !== "HEAD" ? branch : undefined
-}
-
-async function branchExists(ctx: Ctx, root: string, branch: string): Promise<boolean> {
-  const result = await git(ctx, root, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], "show-ref", { quiet: true })
-  return result.ok
-}
-
-async function baseFor(ctx: Ctx, root: string, branch: string): Promise<string | undefined> {
-  const result = await git(ctx, root, ["config", "--get", `branch.${branch}.${BASE_CONFIG_KEY}`], "config", { quiet: true })
-  return result.ok && result.stdout.trim() ? result.stdout.trim() : undefined
-}
-
-/**
- * The commit the task branch was created from.
- *
- * New branches record it in git config. Branches created by older builds carry
- * only the base branch name, whose tip moves after a fast-forward merge — so
- * fall back to the oldest reflog entry, which is the commit the branch was
- * created at. If even that is unavailable, return `undefined`: reconcile then
- * leaves the branch alone, because a missed repair is recoverable while a
- * false merge is not.
- */
-async function baseShaFor(ctx: Ctx, root: string, branch: string): Promise<string | undefined> {
-  const recorded = await git(ctx, root, ["config", "--get", `branch.${branch}.${BASE_SHA_CONFIG_KEY}`], "config", { quiet: true })
-  if (recorded.ok && recorded.stdout.trim()) return recorded.stdout.trim()
-  // Worktrees created by older builds recorded only the base branch name.
-  // The branch reflog keeps the commit the branch was created at as its
-  // oldest entry, so recover the branch point from there instead of guessing.
-  const log = await git(ctx, root, ["reflog", "show", "--format=%H", branch], "История ветки", { quiet: true })
-  if (!log.ok) return undefined
-  const oldest = log.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .at(-1)
-  if (!oldest) return undefined
-  const verified = await git(ctx, root, ["rev-parse", "--verify", `${oldest}^{commit}`], "Проверка базового коммита", { quiet: true })
-  return verified.ok && verified.stdout.trim() ? verified.stdout.trim() : undefined
-}
-
-/**
- * Keep every harness runtime directory out of `git status` without editing a
- * tracked file. The exclude lives in `<git-common-dir>/info/exclude`, so it is
- * local to the clone and never becomes trunk drift itself (ADR-018). The list is
- * narrow on purpose: `.nocowboy/` also holds real project files.
- */
-async function ensureExcluded(ctx: Ctx, root: string): Promise<void> {
-  const entries: string[] = []
-  for (const dir of HARNESS_RUNTIME_DIRS) {
-    const probe = await git(ctx, root, ["check-ignore", "-q", `${dir}/`], "check-ignore", { quiet: true })
-    if (!probe.ok) entries.push(dir)
-  }
-  if (entries.length === 0) return
-  const exclude = await git(ctx, root, ["rev-parse", "--git-path", "info/exclude"], "rev-parse", { quiet: true })
-  if (!exclude.ok) return
-  const file = path.resolve(root, exclude.stdout.trim())
-  mkdirSync(path.dirname(file), { recursive: true })
-  const current = existsSync(file) ? readFileSync(file, "utf-8") : ""
-  const lines = current.split("\n").map((line) => line.trim())
-  const additions = entries
-    .map((dir) => `/${dir}/`)
-    .filter((entry) => !lines.includes(entry) && !lines.includes(entry.slice(1)))
-  if (additions.length === 0) return
-  writeFileSync(file, `${current}${current.endsWith("\n") || current === "" ? "" : "\n"}${additions.join("\n")}\n`)
-}
 
 export interface StartInput {
   root: string
@@ -886,35 +499,7 @@ async function runVerify(
   return { ok: true, results }
 }
 
-export type FinishResult =
-  | {
-      ok: true
-      info: TaskWorktreeInfo
-      sha: string
-      committed: boolean
-      warnings: string[]
-      audit: MergeAudit
-      /** The verify run recorded in the proof (new or reused for the same tree). */
-      verify: VerifySection
-      /** The required audit-diff gate; `ran: false` when the repo has not adopted it. */
-      auditGate?: { ran: boolean; ok: boolean; exitCode?: number }
-      logPath: string
-    }
-  | {
-      ok: false
-      error: string
-      conflicts?: string[]
-      merged?: boolean
-      rolledBack?: boolean
-      audit?: MergeAudit
-      logPath?: string
-      cancelled?: boolean
-      timedOut?: boolean
-      /** The worktree directory still exists (preserved for a retry). */
-      worktreeKept?: boolean
-      /** The audit-diff gate rejected the merge. */
-      auditGate?: { ran: boolean; ok: boolean; exitCode?: number }
-    }
+export type { FinishInput, FinishResult }
 
 export type AbortResult =
   | { ok: true; info: TaskWorktreeInfo; warnings: string[]; logPath: string; cancelled?: boolean }
@@ -1380,21 +965,6 @@ export async function approve(input: { root: string; id: string } & WorktreeRunO
   return result
 }
 
-export type FinishInput = {
-  root: string
-  id: string
-  message?: string
-  /**
-   * The batch-review verdict that governed this merge. The queue hands its own
-   * down; a direct `finish` has no gate and records an explicit `waived`. Either
-   * way the roadmap row carries durable promotion evidence instead of a hole.
-   */
-  batch?: FeatureReviewBatch
-  /** Current sandbox configuration, used to record a fallback profile honestly. */
-  sandbox?: SandboxConfig
-  /** Test seam: the environment the worker inherited (defaults to process.env). */
-  env?: Record<string, string | undefined>
-} & WorktreeRunOptions
 
 export interface ReviewResult {
   ok: boolean
@@ -1644,848 +1214,26 @@ function finishGate(root: string, id: string): { ok: true; review: ReviewSection
  * rebase onto the trunk's current HEAD, fast-forward merge, then remove the
  * worktree and branch. A conflict leaves everything in place and returns the
  * conflicted files.
+ *
+ * The order of the steps lives in `runFinish`; this function only binds the
+ * module's helpers as the pipeline's dependencies.
  */
 async function finishInternal(input: FinishInput): Promise<FinishResult> {
-  const id = normalizeID(input.id)
-  if (!id) return { ok: false, error: `invalid task id: ${JSON.stringify(input.id)}` }
-  const provisional = makeContext(input.root, input, id)
-  const located = await locateRoot(provisional, input.root)
-  if (!located.ok) return { ok: false, error: located.error, logPath: provisional.log.path }
-  const root = located.root
-  const ctx = makeContext(root, input, id)
-  const logPath = ctx.log.path
+  return runFinish(input, finishDeps)
+}
 
-  const branch = taskBranch(id)
-  const directory = worktreePath(root, id)
-  const listed = await git(ctx, root, ["worktree", "list", "--porcelain"], "Поиск worktree", { quiet: true })
-  if (!listed.ok) {
-    return {
-      ok: false,
-      error: failure(listed, "failed to list worktrees"),
-      logPath,
-      cancelled: listed.cancelled || input.signal?.aborted === true,
-      timedOut: listed.timedOut,
-    }
-  }
-  const entry = taskWorktrees(root, parseWorktreeList(listed.stdout)).find((item) => item.id === id)
-  if (!entry) {
-    return { ok: false, error: `no worktree for "${id}" (${directory}); start it before finishing`, logPath }
-  }
-
-  const recorded = await baseFor(ctx, root, branch)
-  const branchNow = await currentBranch(ctx, root)
-  if (recorded && branchNow !== recorded) {
-    return {
-      ok: false,
-      error: `the main workspace is on "${branchNow ?? "detached HEAD"}", but the task was based on "${recorded}". Switch back to "${recorded}" before finishing.`,
-      logPath,
-    }
-  }
-
-  // The human backlog is input, not an output: a stage may append to it, but a
-  // delete/rename means it is being archived behind the user's back. Refuse
-  // before committing anything.
-  const backlogGuard = await humanBacklogGuard(ctx, directory, recorded ?? branchNow)
-  if (!backlogGuard.ok) {
-    const aborted = input.signal?.aborted === true
-    return {
-      ok: false,
-      error: aborted ? "Операция отменена пользователем. Worktree и ветка сохранены; trunk не изменён." : backlogGuard.error,
-      logPath,
-      ...(aborted ? { cancelled: true, worktreeKept: true } : {}),
-    }
-  }
-
-  const warnings: string[] = []
-  const sandbox = resolveSandboxForFinish({
-    root,
-    id,
-    ...(input.sandbox ? { sandbox: input.sandbox } : {}),
-    ...(input.env ? { env: input.env } : {}),
-  })
-  if (!sandbox.ok) {
-    return {
-      ok: false,
-      error: `sandbox policy refused the merge of "${id}": ${sandbox.error}`,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-  warnings.push(...sandbox.warnings)
-
-  const work = await commitWorktree(ctx, directory, id, input.message)
-  if (!work.ok) {
-    return {
-      ok: false,
-      error: work.error,
-      logPath,
-      cancelled: work.cancelled,
-      timedOut: work.timedOut,
-      worktreeKept: true,
-    }
-  }
-  let committed = work.committed
-
-  if (input.signal?.aborted) {
-    return {
-      ok: false,
-      error: "Операция отменена пользователем. Worktree и ветка сохранены; trunk не изменён.",
-      logPath,
-      cancelled: true,
-      worktreeKept: true,
-    }
-  }
-
-  // The finish gate: the ticket must have gone through its own review first.
-  // in_review is written by worktree(action="review") before the reviewer
-  // runs; merged is only a retry after a crash that landed the merge. Finishing
-  // a planned/in_progress ticket would merge code nobody reviewed.
-  const roadmapPath = path.join(root, "docs", "roadmap.json")
-  const gate = finishGate(root, id)
-  if (!gate.ok) {
-    return { ok: false, error: gate.error, logPath, worktreeKept: true }
-  }
-
-  // Keep the crash state deterministic: the ticket stays in_review (already
-  // true when the review action ran) until the merge actually lands.
-
-  const preReviewOriginal = existsSync(roadmapPath) ? readFileSync(roadmapPath, "utf-8") : undefined
-  let preReview = existsSync(roadmapPath) ? markFeatureInReview(root, id) : undefined
-  if (preReview && !preReview.ok) {
-    // A repository may have a roadmap that does not list this feature (tests,
-    // ad-hoc worktrees). There is then nothing to record; the failure that
-    // matters is an existing feature whose status cannot be written.
-    if (/not in docs\/roadmap\.json/.test(preReview.error ?? "")) {
-      warnings.push(`roadmap has no feature "${id}"; review status not recorded before merge`)
-      preReview = undefined
-    } else {
-      return {
-        ok: false,
-        error: [
-          `could not record the review status before merging: ${preReview.error ?? "unknown error"}`,
-          "Refusing to merge: a merge that the roadmap cannot record is exactly how the trunk and the plan diverge.",
-          "The worktree and branch were kept; fix docs/roadmap.json and run finish again.",
-        ].join("\n"),
-        logPath,
-        worktreeKept: true,
-      }
-    }
-  }
-  // Restore the pre-review roadmap on a failure that keeps the merge out of the
-  // trunk. Existing rollbacks reset the metadata commit, but `--mixed` leaves
-  // the working tree at the committed (in_review) content.
-  const restorePreReview = () => {
-    if (!preReviewOriginal || !existsSync(roadmapPath)) return
-    try {
-      writeFileSync(roadmapPath, preReviewOriginal)
-    } catch (error: any) {
-      warnings.push(`could not restore docs/roadmap.json: ${error?.message ?? error}`)
-    }
-  }
-
-  const preDocs = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
-  const preDocsHead = preDocs.ok ? preDocs.stdout.trim() : undefined
-  const docs = await commitTrunkDocs(
-    ctx,
-    preReview?.changed ? `docs(roadmap): move ${id} to review` : undefined,
-    input.roadmap,
-  )
-  if (!docs.ok) {
-    restorePreReview()
-    return {
-      ok: false,
-      error: docs.error,
-      logPath,
-      cancelled: docs.cancelled,
-      timedOut: docs.timedOut,
-      worktreeKept: true,
-    }
-  }
-  committed = committed || docs.committed
-  warnings.push(...docs.warnings)
-
-  // Undo the stage-metadata commit when the merge will not happen. The worktree
-  // and branch always survive; only the trunk is restored.
-  const rollbackDocs = async (): Promise<string[]> => {
-    const out: string[] = []
-    if (docs.committed) {
-      const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", { quiet: true })
-      if (!reset.ok) out.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
-    }
-    restorePreReview()
-    return out
-  }
-
-  const head = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
-  if (!head.ok) {
-    return {
-      ok: false,
-      error: failure(head, "failed to resolve trunk HEAD"),
-      logPath,
-      cancelled: head.cancelled,
-      timedOut: head.timedOut,
-      worktreeKept: true,
-    }
-  }
-  const onto = head.stdout.trim()
-
-  // The required audit diff: the exact files this merge brings in, judged
-  // against the trunk's baseline. It runs BEFORE the rebase/merge, so a
-  // rejected change never lands. A failure rolls back the stage-metadata commit
-  // (the same recovery the rebase/merge failures use) and keeps the worktree.
-  const gateTip = await git(ctx, directory, ["rev-parse", "HEAD"], "HEAD ветки", { quiet: true })
-  let auditGate: { ran: boolean; ok: boolean; exitCode?: number; output: string; command: string } | undefined
-  if (!gateTip.ok) {
-    warnings.push(`audit diff gate skipped: the branch tip is unreadable (${failure(gateTip, "git rev-parse failed")})`)
-  } else {
-    const gateDiff = await git(
-      ctx,
-      directory,
-      ["diff", "--name-only", "--diff-filter=ACMRT", `${onto}...${gateTip.stdout.trim()}`],
-      "Файлы слияния",
-      { quiet: true },
-    )
-    if (!gateDiff.ok) {
-      warnings.push(`audit diff gate skipped: the merge file list is unreadable (${failure(gateDiff, "git diff failed")})`)
-    } else {
-      const gateFiles = gateDiff.stdout.split("\n").map((line) => line.trim()).filter(Boolean)
-      emitStep(ctx, "audit-gate", "→ Аудит изменений (audit diff)")
-      const gate = await runMergeGateAudit(ctx, { trunkRoot: root, tree: directory, files: gateFiles })
-      if (gate.ran) {
-        auditGate = {
-          ran: true,
-          ok: gate.ok,
-          ...(gate.exitCode !== undefined ? { exitCode: gate.exitCode } : {}),
-          output: gate.output,
-          command: gate.command,
-        }
-      }
-      if (gate.ran && !gate.ok) {
-        if (docs.committed) {
-          const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", {
-            quiet: true,
-          })
-          if (!reset.ok) warnings.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
-        }
-        restorePreReview()
-        const tail = gate.output.split("\n").slice(-30).join("\n")
-        return {
-          ok: false,
-          error: [
-            gate.cancelled
-              ? "Audit diff gate cancelled; nothing was merged."
-              : gate.timedOut
-                ? "Audit diff gate timed out; nothing was merged."
-                : `audit diff gate failed (exit ${gate.exitCode ?? "?"}): the merge would land a new confirmed finding or an unaudited change.`,
-            "",
-            tail,
-            "",
-            "The merge was not performed; the worktree and branch were kept.",
-            "Fix the finding (or add the missing rule), then run finish again.",
-            `Repro: ${gate.command}`,
-            ...(warnings.length ? ["", "warnings:", ...warnings.map((item) => `  ${item}`)] : []),
-          ].join("\n"),
-          logPath,
-          cancelled: gate.cancelled,
-          timedOut: gate.timedOut,
-          worktreeKept: true,
-          auditGate: { ran: gate.ran, ok: gate.ok, ...(gate.exitCode !== undefined ? { exitCode: gate.exitCode } : {}) },
-        }
-      }
-    }
-  }
-
-  emitStep(ctx, "rebase", `→ Rebase ${branch} на trunk ${onto.slice(0, 12)}`)
-  const rebased = await git(ctx, directory, ["rebase", onto], "Rebase на trunk")
-  if (!rebased.ok) {
-    const conflicts = conflictsFromOutput(`${rebased.stdout}\n${rebased.stderr}`)
-    warnings.push(...(await recoverInterrupted(ctx, directory, true)))
-    // Do not leave a "stage metadata" commit on the trunk for a stage that did
-    // not merge: put the metadata back as uncommitted changes so the conductor
-    // can finish again once the conflict is resolved.
-    if (docs.committed) {
-      const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", { quiet: true })
-      if (!reset.ok) warnings.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
-    }
-    restorePreReview()
-    const interruptedRun = interrupted(rebased)
-    return {
-      ok: false,
-      error: [
-        rebased.timedOut
-          ? failure(rebased, "rebase timed out")
-          : rebased.cancelled
-            ? "Операция отменена пользователем во время rebase. Worktree и ветка сохранены."
-            : `rebase onto ${onto.slice(0, 12)} failed; resolve the conflict inside ${directory}, then run finish again.`,
-        ...(conflicts.length ? [`conflicted files: ${conflicts.join(", ")}`] : []),
-        ...(warnings.length ? ["", "warnings:", ...warnings.map((item) => `  ${item}`)] : []),
-      ].join("\n"),
-      conflicts,
-      logPath,
-      cancelled: rebased.cancelled,
-      timedOut: rebased.timedOut,
-      worktreeKept: true,
-      ...(interruptedRun || conflicts.length > 0 ? {} : {}),
-    }
-  }
-
-  const tipResult = await git(ctx, directory, ["rev-parse", "HEAD"], "HEAD ветки", { quiet: true })
-  if (!tipResult.ok) {
-    return { ok: false, error: failure(tipResult, "failed to resolve the task branch tip"), logPath, cancelled: tipResult.cancelled, timedOut: tipResult.timedOut }
-  }
-  const tip = tipResult.stdout.trim()
-
-  const rebasedTreeResult = await git(ctx, directory, ["rev-parse", "HEAD^{tree}"], "Дерево ветки", { quiet: true })
-  if (!rebasedTreeResult.ok) {
-    await rollbackDocs()
-    return {
-      ok: false,
-      error: `could not resolve the rebased tree: ${failure(rebasedTreeResult, "git rev-parse failed")}`,
-      logPath,
-      cancelled: rebasedTreeResult.cancelled,
-      timedOut: rebasedTreeResult.timedOut,
-      worktreeKept: true,
-    }
-  }
-  const rebasedTree = rebasedTreeResult.stdout.trim()
-
-  // The rebase can change the tree the reviewer saw (the trunk moved).
-  //
-  // Two cases are distinguished by WHAT changed:
-  //   - code changed: the reviewer approved different content — stale, refuse;
-  //   - only harness metadata changed (the roadmap status/previous proof files):
-  //     the approved code is untouched, so re-anchor the same verdict to the
-  //     tree that will merge. This is what lets a merge queue stack approved
-  //     branches: the next branch's base gains the previous branch's metadata
-  //     commit, never its code.
-  let stagedReview = readReviewSection(root, id)
-  if (!stagedReview.ok) {
-    warnings.push(...(await rollbackDocs()))
-    return { ok: false, error: stagedReview.error, logPath, worktreeKept: true }
-  }
-  if (stagedReview.section.reviewed_tree !== rebasedTree) {
-    const drift = await git(
-      ctx,
-      root,
-      ["diff", "--name-only", stagedReview.section.reviewed_tree, rebasedTree],
-      "Дрейф дерева ревью",
-      { quiet: true },
-    )
-    const drifted = drift.ok ? drift.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : []
-    // The same metadata contract as the drift gate (ADR-018): metadata that
-    // rode the stage commit is not "code changed since review". A project's
-    // declared generated doc would otherwise make every finish stale.
-    const code = drifted.filter((file) => !isAllowedTrunkPath(file, input.roadmap))
-    if (!drift.ok || code.length > 0) {
-      warnings.push(...(await rollbackDocs()))
-      return {
-        ok: false,
-        error: [
-          `stale review: the reviewer covered tree ${stagedReview.section.reviewed_tree.slice(0, 12)}, but the rebase produced ${rebasedTree.slice(0, 12)}.`,
-          ...(code.length > 0 ? [`changed code since review: ${code.join(", ")}`] : []),
-          "The reviewer must approve the content that merges. Re-run the reviewer on the rebased worktree, then finish again.",
-          "The worktree (rebased) and branch were kept; the trunk was not changed.",
-        ].join("\n"),
-        logPath,
-        worktreeKept: true,
-      }
-    }
-    const reanchored = reanchorReview(root, id, rebasedTree)
-    if (!reanchored.ok) {
-      warnings.push(...(await rollbackDocs()))
-      return { ok: false, error: `could not re-anchor the review to the rebased tree: ${reanchored.error}`, logPath, worktreeKept: true }
-    }
-    const refreshed = readReviewSection(root, id)
-    if (!refreshed.ok) {
-      warnings.push(...(await rollbackDocs()))
-      return { ok: false, error: refreshed.error, logPath, worktreeKept: true }
-    }
-    stagedReview = refreshed
-    warnings.push(`review re-anchored to the rebased tree ${rebasedTree.slice(0, 12)} (metadata-only drift)`)
-  }
-
-  const alreadyMerged = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
-
-  // The feature's OWN verify directives, not a caller argument: a stage cannot
-  // merge while omitting the tests the roadmap says prove it.
-  const roadmap = readRoadmapMerged(root)
-  const feature = (roadmap.data?.features ?? []).find((item) => item?.id === id)
-  if (!feature) {
-    warnings.push(...(await rollbackDocs()))
-    return {
-      ok: false,
-      error: `"${id}" is not in docs/roadmap.json, so it has no verify directives; refusing to merge an unverifiable stage.`,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-  // A code move must move its proofs in the same merge. Apply the stage's rename
-  // map to the verify directives BEFORE they run, so a moved file is verified at
-  // its new path instead of failing on the old one.
-  const stageRenames = new Map<string, string>()
-  if (!alreadyMerged) {
-    const renameDiff = await git(
-      ctx,
-      root,
-      ["diff", "--find-renames=40%", "--name-status", onto, tip],
-      "Переименования stage",
-      { quiet: true },
-    )
-    if (renameDiff.ok) {
-      for (const [from, to] of parseRenameMap(renameDiff.stdout)) stageRenames.set(from, to)
-    }
-  }
-  const compiled = compileVerify(featureWithRenamedVerify(feature, stageRenames))
-  if (!compiled.ok) {
-    warnings.push(...(await rollbackDocs()))
-    return { ok: false, error: `cannot verify "${id}": ${compiled.error}`, logPath, worktreeKept: true }
-  }
-  const expected = compiled.commands.map((command) => command.cmd)
-
-  let verifySection: VerifySection
-  const cached = readVerifySection(root, id)
-  const reusable =
-    cached.ok &&
-    cached.section.tree === rebasedTree &&
-    cached.section.commands.length === expected.length &&
-    cached.section.commands.every((command, index) => command.cmd === expected[index] && command.exit === 0)
-  if (reusable && cached.ok) {
-    verifySection = cached.section
-    warnings.push(`verify reused for tree ${rebasedTree.slice(0, 12)}`)
-  } else {
-    const verified = await runVerify(ctx, directory, compiled.commands)
-    if (!verified.ok) {
-      warnings.push(...(await rollbackDocs()))
-      return {
-        ok: false,
-        error: verified.error,
-        logPath,
-        cancelled: verified.cancelled,
-        timedOut: verified.timedOut,
-        worktreeKept: true,
-      }
-    }
-    verifySection = {
-      tree: rebasedTree,
-      commands: verified.results,
-      at: new Date().toISOString(),
-      source: "finish",
-    }
-    const recorded = writeVerifySection(root, id, verifySection)
-    if (!recorded.ok) {
-      warnings.push(...(await rollbackDocs()))
-      return { ok: false, error: `could not record the verify proof: ${recorded.error}`, logPath, worktreeKept: true }
-    }
-  }
-
-  // A retry after an interrupted cleanup finds the branch already merged. Do
-  // not merge again (HEAD may have moved on) and audit by history, not by
-  // `HEAD == branch tip`.
-  if (alreadyMerged) emitStep(ctx, "merge", `→ Ветка ${branch} уже влита в trunk`)
-  // Trunk drift: the run owns the working tree, so a commit or edit that landed
-  // outside the roadmap metadata since the last observed point means a foreign
-  // writer. Stop BEFORE the merge and name every file, instead of discovering
-  // it hours later. `noteTrunk` bounds "since" to the run's own movements.
-  const drift = WorkspaceLease.assertTrunkStable(root, (file) => isAllowedTrunkPath(file, input.roadmap))
-  if (!drift.ok) {
-    // Split what a human can actually act on: a commit is a history change, an
-    // uncommitted path is a working-tree change. The old message named neither,
-    // so a conductor read it as "fix the worktree" and started resetting the
-    // trunk — the exact opposite of the safe recovery.
-    const status = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
-    const dirty = status.ok ? new Set(parseStatus(status.stdout).map((entry) => entry.path)) : new Set<string>()
-    const uncommitted = drift.files.filter((file) => dirty.has(file))
-    const committed = drift.files.filter((file) => !dirty.has(file))
-    const range = drift.since && drift.head ? `${drift.since}..${drift.head}` : undefined
-    const log = range ? await git(ctx, root, ["log", "--oneline", range], "Коммиты trunk", { quiet: true }) : undefined
-    const commits = log?.ok ? log.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : []
-    return {
-      ok: false,
-      error: [
-        "trunk drift outside the roadmap metadata; the merge was not attempted:",
-        ...drift.files.map((file) => `  ${file}`),
-        ...(committed.length > 0 ? ["", `committed outside the stage (${committed.length}):`, ...committed.map((file) => `  ${file}`)] : []),
-        ...(uncommitted.length > 0 ? ["", `uncommitted in the trunk (${uncommitted.length}):`, ...uncommitted.map((file) => `  ${file}`)] : []),
-        ...(commits.length > 0 ? ["", "foreign commits:", ...commits.map((line) => `  ${line}`)] : []),
-        "",
-        `trunk HEAD moved from ${drift.since.slice(0, 12) || "(unknown)"} to ${drift.head.slice(0, 12) || "(unknown)"}.`,
-        "The cause is the TRUNK, not this worktree: the worktree, the branch and the review verdict are untouched.",
-        "Bring the trunk back to the stage anchor, or move those commits to their own branch, then finish again.",
-        "Do NOT reset --hard and do NOT revert blindly: those commits may be real work.",
-        "A file this stage legitimately generates belongs in nocowboy.json → roadmap.metadata_paths so it joins the stage metadata commit.",
-      ].join("\n"),
-      logPath,
-      worktreeKept: true,
-    }
-  }
-  const merged = alreadyMerged
-    ? ({ ok: true } as GitResult)
-    : await git(ctx, root, ["merge", "--ff-only", branch], "Слияние с trunk")
-  if (!merged.ok) {
-    const conflicts = conflictsFromOutput(`${merged.stdout}\n${merged.stderr}`)
-    const recovery = interrupted(merged) ? await recoverInterrupted(ctx, root, false) : []
-    warnings.push(...recovery)
-    if (docs.committed) {
-      const reset = await git(ctx, root, ["reset", "--mixed", preDocsHead ?? "HEAD~1"], "Откат метаданных", { quiet: true })
-      if (!reset.ok) warnings.push(`metadata commit rollback failed: ${failure(reset, "unknown error")}`)
-    }
-    restorePreReview()
-    return {
-      ok: false,
-      error: [
-        merged.cancelled
-          ? "Операция отменена пользователем во время слияния. Trunk восстановлен, worktree и ветка сохранены."
-          : merged.timedOut
-            ? failure(merged, "merge timed out")
-            : `fast-forward merge of ${branch} failed: ${failure(merged, "git merge failed")}`,
-        ...(conflicts.length ? [`conflicted files: ${conflicts.join(", ")}`] : []),
-        ...(warnings.length ? ["", "warnings:", ...warnings.map((item) => `  ${item}`)] : []),
-      ].join("\n"),
-      conflicts,
-      logPath,
-      cancelled: merged.cancelled,
-      timedOut: merged.timedOut,
-      worktreeKept: true,
-    }
-  }
-
-  // The merge is the run's own trunk movement: observe it before the next
-  // stage's drift check.
-  if (!alreadyMerged) WorkspaceLease.noteTrunk(root)
-
-  // Merge gate — did the merge actually land the branch? This is cheap and
-  // deterministic, so it runs on every finish. A failure rolls the trunk back
-  // to the pre-merge HEAD and keeps the worktree/branch for a retry.
-  emitStep(ctx, "audit", "→ Аудит слияния")
-  const after = await git(ctx, root, ["rev-parse", "HEAD"], "HEAD trunk", { quiet: true })
-  const headAfter = after.ok ? after.stdout.trim() : ""
-  const ancestor = (await git(ctx, root, ["merge-base", "--is-ancestor", tip, "HEAD"], "merge-base", { quiet: true })).ok
-  const treeEqual = (await git(ctx, root, ["diff", "--quiet", tip, "HEAD"], "tree diff", { quiet: true })).ok
-  const dirty = await git(ctx, root, ["status", "--porcelain", "--untracked-files=all"], "Состояние trunk", { quiet: true })
-  const trunkDirty = dirty.ok ? parseStatus(dirty.stdout).map((entry) => entry.path).filter((file) => !isHarnessStatePath(file)) : []
-  const audit = evaluateMergeAudit({
-    head: headAfter,
-    branchTip: tip,
-    ancestor,
-    treeEqual,
-    trunkDirty: dirty.ok ? trunkDirty : [`status failed: ${failure(dirty, "unknown error")}`],
-    alreadyMerged,
-  })
-  if (!audit.ok) {
-    // If the status itself is unreadable we cannot tell whether `reset --hard`
-    // would destroy user work; never risk it.
-    if (!dirty.ok) {
-      return {
-        ok: false,
-        error: [
-          "post-merge audit failed because the trunk status could not be read.",
-          "Automatic rollback was skipped to avoid destroying uncommitted work; inspect the trunk manually.",
-          ...audit.checks.filter((check) => !check.ok).map((check) => `- ${check.name}${check.detail ? `: ${check.detail}` : ""}`),
-          "The worktree and branch were kept.",
-        ].join("\n"),
-        merged: true,
-        rolledBack: false,
-        audit,
-        logPath,
-        worktreeKept: true,
-      }
-    }
-
-    // Preserve uncommitted trunk edits before the rollback — they are exactly
-    // what the dirty-trunk check detected, and `reset --hard` would destroy
-    // them. The stash is popped after the merge is undone. Only a NEWLY created
-    // stash is popped: `stash push` exits 0 with no changes, and popping then
-    // would apply some unrelated older stash.
-    let stash: string | undefined
-    if (trunkDirty.length > 0) {
-      const stashBefore = await git(ctx, root, ["rev-parse", "--verify", "--quiet", "refs/stash"], "stash ref", { quiet: true })
-      const stashed = await git(ctx, root, ["stash", "push", "-u", "-m", `nocowboy: trunk edits during ${id} finish`], "Сохранение правок trunk", {
-        quiet: true,
-      })
-      const stashAfter = await git(ctx, root, ["rev-parse", "--verify", "--quiet", "refs/stash"], "stash ref", { quiet: true })
-      const created = stashed.ok && stashAfter.ok && stashAfter.stdout !== (stashBefore.ok ? stashBefore.stdout : "")
-      if (!created) {
-        return {
-          ok: false,
-          error: [
-            "post-merge audit failed and the uncommitted trunk edits could not be preserved in a stash.",
-            "Automatic rollback was skipped to avoid data loss; inspect the trunk manually.",
-            ...audit.checks.filter((check) => !check.ok).map((check) => `- ${check.name}${check.detail ? `: ${check.detail}` : ""}`),
-            "The worktree and branch were kept.",
-          ].join("\n"),
-          merged: true,
-          rolledBack: false,
-          audit,
-          logPath,
-          worktreeKept: true,
-        }
-      }
-      stash = stashAfter.stdout
-    }
-
-    const reset = await git(ctx, root, ["reset", "--hard", onto], "Откат trunk", { quiet: true })
-    if (!reset.ok) warnings.push(`trunk rollback failed: ${failure(reset, "unknown error")}`)
-    else WorkspaceLease.noteTrunk(root)
-    const uncommit =
-      reset.ok && docs.committed && preDocsHead
-        ? await git(ctx, root, ["reset", "--mixed", preDocsHead], "Откат метаданных", { quiet: true })
-        : undefined
-    if (uncommit && !uncommit.ok) warnings.push(`metadata commit rollback failed: ${failure(uncommit, "unknown error")}`)
-    if (stash) {
-      const popped = await git(ctx, root, ["stash", "pop"], "Возврат правок trunk", { quiet: true })
-      if (!popped.ok) warnings.push(`trunk edits preserved in stash ${stash}; pop failed: ${failure(popped, "git stash pop failed")}`)
-    }
-
-    const rolledBack = reset.ok && (!docs.committed || uncommit?.ok === true)
-    if (rolledBack) restorePreReview()
-    const preserved = stash ? (rolledBack ? ` Uncommitted trunk edits were preserved (stash ${stash.slice(0, 12)}).` : ` Uncommitted trunk edits remain in stash ${stash.slice(0, 12)}.`) : ""
-    const uncommitted = rolledBack && docs.committed ? " The stage-metadata commit was uncommitted." : ""
-    return {
-      ok: false,
-      error: [
-        rolledBack
-          ? "post-merge audit failed; the trunk was rolled back to the pre-merge commit." + uncommitted + preserved
-          : "post-merge audit failed and the automatic rollback did not complete; inspect the trunk before continuing." + preserved,
-        ...audit.checks.filter((check) => !check.ok).map((check) => `- ${check.name}${check.detail ? `: ${check.detail}` : ""}`),
-        "The worktree and branch were kept; investigate before finishing again.",
-      ].join("\n"),
-      merged: true,
-      rolledBack,
-      audit,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-
-  // Record the complete proof. This artifact is the ONLY thing the status
-  // writer accepts for `merged`: it names the reviewer's reviewed tree, the
-  // verify commands that ran on that same tree, and the audited merge. A
-  // metadata-only status write cannot claim this merge.
-  const treeResult = await git(ctx, root, ["rev-parse", "HEAD^{tree}"], "Дерево trunk", { quiet: true })
-  if (!treeResult.ok) {
-    return {
-      ok: false,
-      merged: true,
-      error: [
-        "post-merge audit passed, but the trunk tree could not be resolved, so the merge proof cannot be recorded.",
-        `The merge landed at ${headAfter.slice(0, 12)}; the worktree and branch were kept.`,
-        failure(treeResult, "git rev-parse failed"),
-      ].join("\n"),
-      audit,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-  const mergeTree = treeResult.stdout.trim()
-  if (mergeTree !== rebasedTree || mergeTree !== verifySection.tree || mergeTree !== stagedReview.section.reviewed_tree) {
-    return {
-      ok: false,
-      merged: true,
-      error: [
-        "the merge proof chain does not agree on one tree: refusing to record a stale proof.",
-        `reviewed: ${stagedReview.section.reviewed_tree.slice(0, 12)}`,
-        `verified: ${verifySection.tree.slice(0, 12)}`,
-        `merged:   ${mergeTree.slice(0, 12)}`,
-        `The merge landed at ${headAfter.slice(0, 12)}; inspect it manually before continuing.`,
-      ].join("\n"),
-      audit,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-  const proof = writeMergeArtifact(
-    root,
-    composeArtifact({
-      feature: id,
-      review: stagedReview.section,
-      verify: verifySection,
-      merge: {
-        branch,
-        merged_sha: tip,
-        head: headAfter,
-        tree: mergeTree,
-        at: new Date().toISOString(),
-        checks: audit.checks,
-      },
-      sandbox: sandboxSection(sandbox.record),
-    }),
-  )
-  if (!proof.ok) {
-    return {
-      ok: false,
-      merged: true,
-      error: [
-        `the merge landed, but its audit artifact could not be recorded: ${proof.error}`,
-        `The trunk is at ${headAfter.slice(0, 12)}; the worktree and branch were kept.`,
-        'Run worktree(action="status") to reconcile once the artifact can be written.',
-      ].join("\n"),
-      audit,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-
-  // Keep the proof graph attached to moved files. A stage may rename or move
-  // components (DS-17 moved 107); the worktree cannot edit the trunk-owned
-  // roadmap, so without this the old features' verify paths point at deleted
-  // paths and completion-audit re-opens honest done work. Apply the stage's rename map
-  // before the level-A check and the metadata commit.
-  if (!alreadyMerged && stageRenames.size > 0) {
-    const drift = rewriteRoadmapVerify(root, stageRenames)
-    if (!drift.ok) warnings.push(`verify-path drift not applied: ${drift.error}`)
-    else if (drift.updated > 0) {
-      warnings.push(`updated ${drift.updated} verify path(s) for moved files: ${drift.changed.join(", ")}`)
-    }
-  }
-
-  // The merge landed, so implementation is finished — but completion-audit has not
-  // accepted it. `finish` therefore writes `merged`, never `done`: the item
-  // must stay countable and auditable, and the audit is the only thing that may
-  // promote it to Completed. Downgrading a `done` written by the worker is
-  // intentional: the worker does not get to decide that the audit passed.
-  //
-  // This happens AFTER the merge: `merged` may only describe code that is in the
-  // trunk. The branch may have written its own `done`; the fast-forward merge
-  // makes the branch tree authoritative, so this write is the truth.
-  const reviewed = existsSync(roadmapPath) ? markFeatureMerged(root, id, undefined, tip) : undefined
-  if (reviewed?.ok) {
-    // Durable promotion evidence on the row. `markFeatureMerged` rebuilds the
-    // review trail, so this must run AFTER it. A failed write is reported by the
-    // audit as missing evidence; it must never fail a merge that already landed.
-    recordBatchVerdict(
-      root,
-      id,
-      input.batch ?? {
-        status: "waived",
-        reason: "merged without a batch-review gate configured for this merge",
-        at: new Date().toISOString(),
-      },
-    )
-  }
-  if (reviewed && !reviewed.ok && !/not in docs\/roadmap\.json/.test(reviewed.error ?? "")) {
-    return {
-      ok: false,
-      merged: true,
-      error: [
-        `the merge landed, but the roadmap review status could not be written: ${reviewed.error ?? "unknown error"}`,
-        "The item may still look planned; run worktree(action=\"status\") to reconcile it.",
-      ].join("\n"),
-      audit,
-      logPath,
-      worktreeKept: true,
-    }
-  }
-
-  // Level A: a cheap early signal that this merge regressed a done feature. It
-  // is not the final gate (level B, whole-roadmap, runs after the batch), but a
-  // regression must not silently pass into the next item — so a failure fails
-  // the finish (the merge stays, the item is not marked done).
-  const levelA = await runLevelAAudit(ctx, onto, tip)
-  if (!levelA.ok) {
-    return {
-      ok: false,
-      merged: true,
-      error: [
-        levelA.cancelled
-          ? "Операция отменена во время проверки регрессий. Слияние уже выполнено; item остаётся merged."
-          : levelA.timedOut
-            ? "Проверка регрессий (level A) превысила время ожидания. Слияние уже выполнено; item остаётся merged."
-            : "level-A audit failed: this merge regressed a done feature.",
-        `changed files: ${levelA.files.join(", ")}`,
-        "",
-        "--- level-A output (tail) ---",
-        levelA.output.slice(-2000),
-      ].join("\n"),
-      audit,
-      logPath,
-      cancelled: levelA.cancelled,
-      timedOut: levelA.timedOut,
-      worktreeKept: true,
-    }
-  }
-
-  // Archive other terminal features as before (this item is in review, so it is
-  // not one of them). The merge audit above already passed, and this commit is
-  // roadmap metadata, not stage work.
-  const archived = existsSync(roadmapPath) ? archiveTerminalFeatures(root) : undefined
-  if (archived && !archived.ok) {
-    warnings.push(`roadmap archive failed: ${archived.error ?? "unknown error"}`)
-  } else if (archived) {
-    warnings.push(...archived.warnings)
-  }
-
-  const artifactPath = mergeArtifactRelativePath(id)
-  if ((reviewed?.changed ?? false) || (archived?.moved ?? 0) > 0 || existsSync(proof.path)) {
-    // The proof is roadmap metadata like the status it authorizes: the same
-    // commit must carry both, so a later audit can always find the artifact
-    // that justified the `merged` row.
-    const paths = [
-      "docs/roadmap.json",
-      artifactPath,
-      ...(existsSync(path.join(root, "docs", "roadmap-finished.json")) ? ["docs/roadmap-finished.json"] : []),
-      ...(existsSync(path.join(root, "docs", "backlog")) ? ["docs/backlog"] : []),
-    ]
-    const add = await git(ctx, root, ["add", "--", ...paths], "Статус roadmap", { quiet: true })
-    const staged = add.ok
-      ? await git(ctx, root, ["diff", "--cached", "--quiet"], "Проверка статуса roadmap", { quiet: true })
-      : add
-    // `diff --cached --quiet` exits 0 when the index matches HEAD; then there
-    // is nothing to commit and a commit would fail with a misleading warning.
-    const commit = add.ok && !staged.ok
-      ? await git(ctx, root, [
-          "commit",
-          "--no-verify",
-          "-m",
-          reviewed?.changed
-            ? `docs(roadmap): ${archived && archived.moved > 0 ? `archive ${archived.moved} finished feature(s); ` : ""}move ${id} to merged`
-            : `docs(roadmap): record the merge audit for ${id}`,
-        ], "Коммит статуса roadmap", { quiet: true })
-      : staged
-    if (!add.ok) warnings.push(`could not commit the roadmap review status: ${failure(add, "git add failed")}`)
-    else if (!staged.ok && !commit.ok) warnings.push(`could not commit the roadmap review status: ${failure(commit, "git commit failed")}`)
-  }
-
-  // Cleanup: the merge is correct, so a cleanup failure is a warning — never a
-  // reason to hide a successful merge or skip the branch delete.
-  emitStep(ctx, "cleanup", "→ Удаление worktree и ветки")
-  const removed = await git(ctx, root, ["worktree", "remove", "--force", directory], "Удаление worktree", { cleanup: true })
-  if (!removed.ok) {
-    if (removed.cancelled || removed.timedOut) {
-      warnings.push(`очистка прервана (${removed.kind === "timeout" ? "таймаут" : "отмена"}); worktree сохранён: ${directory}`)
-    } else {
-      warnings.push(`worktree remove failed: ${failure(removed, "git failed")}`)
-    }
-  }
-  const deleted = removed.ok
-    ? await git(ctx, root, ["branch", "-d", branch], "Удаление ветки", { cleanup: true })
-    : undefined
-  if (deleted && !deleted.ok) {
-    if (deleted.cancelled || deleted.timedOut) {
-      warnings.push(`очистка прервана; ветка ${branch} сохранена`)
-    } else {
-      warnings.push(`branch delete failed: ${failure(deleted, "git failed")}`)
-    }
-  }
-  if (await branchExists(ctx, root, branch)) warnings.push(`branch ${branch} still exists after cleanup`)
-  const remaining = await git(ctx, root, ["worktree", "list", "--porcelain"], "Проверка очистки", { quiet: true })
-  if (remaining.ok && taskWorktrees(root, parseWorktreeList(remaining.stdout)).some((item) => item.id === id)) {
-    warnings.push(`worktree for ${id} is still registered after cleanup`)
-  }
-
-  clearWorkerSession(root, id)
-  clearApproval(root, id)
-  clearProofStaging(root, id)
-  return {
-    ok: true,
-    info: { id, directory, branch },
-    sha: headAfter,
-    committed,
-    warnings,
-    audit,
-    verify: verifySection,
-    ...(auditGate ? { auditGate: { ran: auditGate.ran, ok: auditGate.ok, ...(auditGate.exitCode !== undefined ? { exitCode: auditGate.exitCode } : {}) } } : {}),
-    logPath,
-  }
+const finishDeps: FinishDeps = {
+  commitWorktree,
+  finishGate,
+  commitTrunkDocs,
+  humanBacklogGuard,
+  resolveSandboxForFinish,
+  sandboxSection,
+  runMergeGateAudit,
+  recoverInterrupted,
+  runVerify,
+  featureWithRenamedVerify,
+  runLevelAAudit,
 }
 
 export type FinishQueueInput = {
