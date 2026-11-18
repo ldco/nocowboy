@@ -98,12 +98,6 @@
       "value": 689
     },
     {
-      "id": "af_0242e8d19d573fc7a3c90abf1a044b7b",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 110
-    },
-    {
       "id": "af_02445efc53c191d77675ae1885d20282",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/audit/baseline-notes.ts",
@@ -926,12 +920,6 @@
       "value": 319
     },
     {
-      "id": "af_170b3d22f66da39ac49527232848d9bc",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 264
-    },
-    {
       "id": "af_170f16d4749fa32f73e2dc9f143d97f0",
       "ruleId": "structure/file-length",
       "path": "packages/ui/src/theme/color.ts",
@@ -1296,12 +1284,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/nocowboy-indexing/src/indexing/orchestrator.ts",
       "value": 452
-    },
-    {
-      "id": "af_1e65271ead12853e0fc1675d59d5e55c",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 141
     },
     {
       "id": "af_1f13e73985084b9d10859cec71263f1d",
@@ -2346,12 +2328,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/codex-auth-refresh.test.ts",
       "value": 340
-    },
-    {
-      "id": "af_39100915bd4ef2ff9177939699d8b757",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 26
     },
     {
       "id": "af_39143dbb86cd607caabf1ed3618ee161",
@@ -4448,12 +4424,6 @@
       "value": 213
     },
     {
-      "id": "af_6d4199e84ef7e1e8f3f40c13adfff3d7",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 102
-    },
-    {
       "id": "af_6d59cc8d5088fc7c6e2d703624197891",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/cli/cmd/tui/routes/session/sidebar.tsx",
@@ -5426,12 +5396,6 @@
       "value": 208
     },
     {
-      "id": "af_82f7c239cc76afe115b4150078a31c74",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 127
-    },
-    {
       "id": "af_8302b60c50d5c82d15a7a98ac661e0f6",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/session/message-v2.test.ts",
@@ -5582,12 +5546,6 @@
       "value": 16
     },
     {
-      "id": "af_8728e16b7ba6f676d8dafd01ff51ee85",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 51
-    },
-    {
       "id": "af_874a653146c8f5a614ac88123ca9c47b",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/voice-transcribe.test.ts",
@@ -5708,18 +5666,6 @@
       "value": 290
     },
     {
-      "id": "af_8bdd728a9f471c6d561f5fe14227ed74",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 479
-    },
-    {
-      "id": "af_8c0f4d20008dfd36b557e979e76e50a5",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 60
-    },
-    {
       "id": "af_8c3f96d9c47863d1139c1d730af63631",
       "ruleId": "structure/file-length",
       "path": "packages/app/test/session-flow.test.ts",
@@ -5796,12 +5742,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/nocowboy-indexing/test/nocowboy/indexing/processors/scanner.test.ts",
       "value": 513
-    },
-    {
-      "id": "af_8e194b903aca1489b82b48ddead27aa9",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 201
     },
     {
       "id": "af_8e79ebcf1c0caa5568d05a91884f48ea",
@@ -6188,12 +6128,6 @@
       "value": 16
     },
     {
-      "id": "af_995efe5352efcd950f2ffe7c90c400e3",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 175
-    },
-    {
       "id": "af_99842ad42386f1a2619c3ca3e0fa149f",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/shrink-report.ts",
@@ -6570,12 +6504,6 @@
       "ruleId": "structure/function-length",
       "path": "packages/nocowboy-indexing/src/indexing/embedders/openai-compatible.ts",
       "value": 92
-    },
-    {
-      "id": "af_a1d13abc969dd7265ecfafa33e1cd9dd",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 15
     },
     {
       "id": "af_a1d792fbe7fdee3f1d587a6cb0f6c6fc",
@@ -7014,12 +6942,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/audit/design/design-styles.test.ts",
       "value": 643
-    },
-    {
-      "id": "af_ae364042a360c578117918f677d073e2",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 18
     },
     {
       "id": "af_ae4bf5723020a79ec79d579afdf28437",
@@ -9110,12 +9032,6 @@
       "value": 853
     },
     {
-      "id": "af_e2454c68bfac9fc0a073aa9531eeba6a",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 51
-    },
-    {
       "id": "af_e2fc98084a32d7fda3af48a17b400274",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/audit/infra/adapters/containers.ts",
@@ -9176,12 +9092,6 @@
       "value": 18
     },
     {
-      "id": "af_e3c5eacbe5aa6c57193a8db0cd48db61",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 16
-    },
-    {
       "id": "af_e3f7c88574566f5ae744a331a39e1670",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "script/upstream/fix-kilocode-markers.ts",
@@ -9204,12 +9114,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/roadmap/auto-merge.ts",
       "value": 957
-    },
-    {
-      "id": "af_e45a9f30dd9b5afa3fd94d41e28f68de",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 2881
     },
     {
       "id": "af_e45f6cbaad913183cf069d757b23a888",
@@ -9318,12 +9222,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/merge-artifact.test.ts",
       "value": 301
-    },
-    {
-      "id": "af_e668e29442bcd3535691498ccb324c42",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 21
     },
     {
       "id": "af_e69bfc6166bcaf8d31e7c7e834655b0d",
@@ -10260,12 +10158,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/session/schema-decoding.test.ts",
       "value": 313
-    },
-    {
-      "id": "af_fb8dfffbddf96d1ec0ea799072358aae",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/audit.ts",
-      "value": 18
     },
     {
       "id": "af_fbb1774fd3f74da79025a3587b952b35",

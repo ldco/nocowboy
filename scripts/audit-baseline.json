@@ -3122,11 +3122,6 @@
       "path": "packages/opencode/src/nocowboy/session-export/worker.ts"
     },
     {
-      "id": "af_a5105a14946bcf8cd5b4819e70333258",
-      "ruleId": "graph/import-cycles",
-      "path": "packages/opencode/src/provider/provider.ts"
-    },
-    {
       "id": "af_a514645bfdbfbd84353527ccbf9acc11",
       "ruleId": "graph/dead-exports",
       "path": "packages/nutausik/src/service/progress.ts"
@@ -3285,11 +3280,6 @@
       "id": "af_aa8e685a31b5c3fad2035cc3fa526193",
       "ruleId": "graph/unreachable-symbols",
       "path": "packages/opencode/src/lsp/server/apple-clang.ts"
-    },
-    {
-      "id": "af_aa9a87178259cac6c67397e7df4cbef5",
-      "ruleId": "graph/unreachable-symbols",
-      "path": "packages/opencode/src/acp/agent.ts"
     },
     {
       "id": "af_ab1ca00669b2135700a0862c5cbfa63d",
@@ -4307,11 +4297,6 @@
       "path": "packages/opencode/src/nocowboy/plugins/sidebar-background-processes.tsx"
     },
     {
-      "id": "af_e41f36bb777cea9e6c2871fa4fbc4a68",
-      "ruleId": "graph/unreachable-symbols",
-      "path": "packages/opencode/src/acp/agent.ts"
-    },
-    {
       "id": "af_e466fd1299f305a217440b05040baa87",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/mcp/lifecycle.ts"
@@ -4370,11 +4355,6 @@
       "id": "af_e76bd0fe1133e2675253edf27bca1eb6",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/external-tools/presets.ts"
-    },
-    {
-      "id": "af_e77d02f9b4f6047b027136d93b34cbc1",
-      "ruleId": "graph/unreachable-symbols",
-      "path": "packages/opencode/src/acp/agent.ts"
     },
     {
       "id": "af_e7a1f68668bfe3f4fe4866e767981729",
