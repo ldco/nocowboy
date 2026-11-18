@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
+import { projectRootOf } from '../backend/open.js'
 import {
   VALID_ESCALATION_SEVERITIES,
   type EscalationChannel,
@@ -32,6 +33,11 @@ export interface Escalation {
   resolvedAt: string | null
   /** True when `escalationCreate` returned an already-open identical blocker. */
   alreadyOpen?: boolean
+  /**
+   * The repository this blocker belongs to. Null when the row predates the
+   * column; a renderer then shows no marker instead of guessing.
+   */
+  projectRoot: string | null
 }
 
 /** The routing decision for a severity — the single source of truth for P0/P1/P2. */
@@ -49,6 +55,12 @@ export interface EscalationCreateInput {
   taskID?: string | null
   reason: string
   target?: string | null
+  /**
+   * The repository the blocker belongs to. Defaults to the backend's own
+   * project: the store is per-repository, so a filing session can only reach
+   * its own database, and the row must say which one it was.
+   */
+  projectRoot?: string | null
 }
 
 const ROUTES: Record<EscalationSeverity, EscalationRoute> = {
@@ -90,6 +102,7 @@ function toEscalation(row: EscalationRow): Escalation {
     ackedAt: row.acked_at,
     resolution: row.resolution,
     resolvedAt: row.resolved_at,
+    projectRoot: row.project_root ?? null,
   }
 }
 
@@ -118,6 +131,8 @@ export function escalationCreate(be: SQLiteBackend, input: EscalationCreateInput
   const id = randomUUID()
   const createdAt = utcnowIso()
   const taskID = input.taskID?.trim() || null
+  const requested = input.projectRoot?.trim()
+  const projectRoot = requested && requested.length > 0 ? requested : projectRootOf(be)
   const dedupKey = escalationDedupKey({ severity: route.severity, taskID, reason })
 
   // The same unresolved blocker filed twice is one work item, not two: return
@@ -136,6 +151,7 @@ export function escalationCreate(be: SQLiteBackend, input: EscalationCreateInput
     blocking: route.blocking ? 1 : 0,
     created_at: createdAt,
     dedup_key: dedupKey,
+    project_root: projectRoot,
   })
 
   return {
@@ -151,6 +167,7 @@ export function escalationCreate(be: SQLiteBackend, input: EscalationCreateInput
     ackedAt: null,
     resolution: null,
     resolvedAt: null,
+    projectRoot,
   }
 }
 

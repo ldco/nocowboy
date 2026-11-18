@@ -731,7 +731,7 @@
       "id": "af_1286f8827ef69b7470913e1135790517",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/tests/unit/backend/crud.test.ts",
-      "value": 441
+      "value": 480
     },
     {
       "id": "af_12ee69d3d791b90e6affbbdc7a90bcd2",
@@ -887,7 +887,7 @@
       "id": "af_15815e93c27110961f9809b2f78885af",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/src/backend/schema.ts",
-      "value": 595
+      "value": 596
     },
     {
       "id": "af_15cc83f2fdc0a5072fa7aedd0732f4b5",
@@ -1109,7 +1109,7 @@
       "id": "af_1a7a11ee69211810299632992a139237",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/src/types/index.ts",
-      "value": 577
+      "value": 583
     },
     {
       "id": "af_1abdf03c0e05460ed19a2c0b77f27305",
@@ -1595,7 +1595,7 @@
       "id": "af_24f6e8ede88ec54a4771164eae5e5da3",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/tests/integration/mcp/handlers.test.ts",
-      "value": 383
+      "value": 401
     },
     {
       "id": "af_253b0595bb8d3af2f890b4900c2b4913",
@@ -1692,12 +1692,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/session/llm.test.ts",
       "value": 1319
-    },
-    {
-      "id": "af_26d2ff9bd497a82450cc31c0d5a2f612",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/session/open-escalations.ts",
-      "value": 15
     },
     {
       "id": "af_26d6526b6f37735acd2140da0f0531c0",
@@ -1835,7 +1829,7 @@
       "id": "af_2980aef88bc7ecf809379303d9bb0ce3",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/tests/integration/backend/migration.test.ts",
-      "value": 406
+      "value": 430
     },
     {
       "id": "af_29aec9e4202b051fd89046a2aef9ad07",
@@ -2450,6 +2444,12 @@
       "value": 240
     },
     {
+      "id": "af_3951c01196202a374b28c4a700a56b59",
+      "ruleId": "structure/file-length",
+      "path": "packages/nutausik/src/backend/migrations/index.ts",
+      "value": 205
+    },
+    {
       "id": "af_3982265fe0d9c7d6baa161fd9c90c8be",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/audit/batch-review/cache.ts",
@@ -2525,7 +2525,7 @@
       "id": "af_3ab465902e547cdb68067ef0e6407609",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/session/prompt.ts",
-      "value": 5214
+      "value": 5218
     },
     {
       "id": "af_3aea2e80e906205ef47780b6f0a7869d",
@@ -3215,7 +3215,7 @@
       "id": "af_4bd3998be1f09907296cb75c716a2bb2",
       "ruleId": "structure/function-length",
       "path": "packages/nutausik/src/mcp/handlers.ts",
-      "value": 176
+      "value": 177
     },
     {
       "id": "af_4beb3d0a018d56a042bfab7d55609677",
@@ -4073,13 +4073,13 @@
       "id": "af_60754d56a340898f8f8a38ec2e16e567",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/src/service/escalation.ts",
-      "value": 227
+      "value": 244
     },
     {
       "id": "af_60c3ca0edeb0a2ee28a8bcd1e1e21be7",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 1814
+      "value": 1834
     },
     {
       "id": "af_60f99377c3cb7d90895601a756945eef",
@@ -4163,7 +4163,7 @@
       "id": "af_62c2eef266a9213e4dec9514961322fe",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/roadmap/task-worktree.ts",
-      "value": 3880
+      "value": 2628
     },
     {
       "id": "af_62f818ac13e555db86b82b4baa26f30e",
@@ -8264,6 +8264,12 @@
       "value": 533
     },
     {
+      "id": "af_c5bf2eed7ad76c3ff6137476fc59d3bc",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
+      "value": 80
+    },
+    {
       "id": "af_c610fc96a37bdd43eb9b03f4939528af",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/plugins/roadmap-checklist-model.ts",
@@ -8663,7 +8669,7 @@
       "id": "af_d04947406f8ec3dde7cf7b335519ebaf",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/autopilot.test.ts",
-      "value": 1625
+      "value": 1648
     },
     {
       "id": "af_d06d77db6a87bc4deef848505dbdb446",
@@ -8903,7 +8909,7 @@
       "id": "af_d51d0adff7231a8d8b5708832b340baf",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/src/mcp/handlers.ts",
-      "value": 249
+      "value": 255
     },
     {
       "id": "af_d54ff1df71bdf6aa69bae18799dab6e9",
@@ -9173,7 +9179,7 @@
       "id": "af_dc2294abb60ff2ed108eba1e7fe31cfc",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/src/backend/crud.ts",
-      "value": 436
+      "value": 438
     },
     {
       "id": "af_dc4c209de21cc010d55e430a510fc703",
@@ -10385,7 +10391,7 @@
       "id": "af_f69f374d553af337a5a19e3b71d5d089",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/session/autopilot.ts",
-      "value": 100
+      "value": 101
     },
     {
       "id": "af_f6bb02e9687c76a77483005bca7e7a6b",

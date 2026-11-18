@@ -1,6 +1,6 @@
 import { dirname } from 'path'
 import { loadConfig } from '../config.js'
-import { openProjectBackend } from '../backend/open.js'
+import { openProjectBackend, projectRootOf } from '../backend/open.js'
 import { ftsSearch } from '../backend/fts.js'
 import type { SQLiteBackend } from '../backend/database.js'
 import * as crud from '../backend/crud.js'
@@ -17,11 +17,6 @@ import * as serviceCoherence from '../service/coherence.js'
 import * as serviceLoopClose from '../service/loop-close.js'
 import * as serviceEscalation from '../service/escalation.js'
 
-
-/** `<root>/.nutausik/nutausik.db` -> `<root>`. */
-function projectRootOf(be: SQLiteBackend): string {
-  return dirname(dirname(be.dbPath))
-}
 
 function str(v: unknown): string { return String(v ?? '') }
 
@@ -60,6 +55,16 @@ function taskFields(args: Record<string, unknown>): Record<string, unknown> {
   return f
 }
 
+/** An explicit project wins (a diagnosis may name another checkout); else this one. */
+function escalationProject(value: unknown, be: SQLiteBackend): string | null {
+  return opt(value) ?? projectRootOf(be)
+}
+
+/** `<root>/.nutausik/nutausik.db` -> `<root>` for call sites that require a directory. */
+function projectDirOf(be: SQLiteBackend): string {
+  return dirname(dirname(be.dbPath))
+}
+
 export async function toolHandler(name: string, args: Record<string, unknown>): Promise<string> {
   const projectDir = (args.projectDir as string) || process.env.NUTAUSIK_PROJECT_DIR
   const be = openProjectBackend(projectDir)
@@ -75,7 +80,7 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
   switch (name) {
     // ── Status & diagnostics ──
     case 'nutausik_status': {
-      const cfg = loadConfig(projectRootOf(be))
+      const cfg = loadConfig(projectDirOf(be))
       const s = {
         project: cfg.project || 'default',
         version: String(cfg.version ?? '?'),
@@ -97,7 +102,7 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
       const feature = opt(args.feature)
       if (feature) {
         return JSON.stringify(serviceTaskLink.linkFeatureTask(be, {
-          projectRoot: projectRootOf(be),
+          projectRoot: projectDirOf(be),
           featureId: feature,
           start: true,
           ...(opt(args.title) ? { title: str(args.title) } : {}),
@@ -107,10 +112,10 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
       }
       const slug = str(args.slug)
       if (!slug) throw new Error("task_start needs either 'slug' (an existing task) or 'feature' (a roadmap item).")
-      return serviceTask.taskStart(be, slug, { projectRoot: projectRootOf(be) })
+      return serviceTask.taskStart(be, slug, { projectRoot: projectDirOf(be) })
     }
     case 'nutausik_task_link': return JSON.stringify(serviceTaskLink.linkFeatureTask(be, {
-      projectRoot: projectRootOf(be),
+      projectRoot: projectDirOf(be),
       featureId: str(args.feature),
       start: args.start === true,
       ...(opt(args.title) ? { title: str(args.title) } : {}),
@@ -120,7 +125,7 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
     case 'nutausik_task_done': {
       const memoryStatus = opt(args.memory_status)
       return JSON.stringify(await serviceTask.taskDone(be, str(args.slug), !!args.ac_verified, {
-        projectRoot: projectRootOf(be),
+        projectRoot: projectDirOf(be),
         ...(memoryStatus ? { memoryStatus } : {}),
       }))
     }
@@ -231,6 +236,7 @@ async function dispatch(name: string, args: Record<string, unknown>, be: SQLiteB
       taskID: opt(args.task_id),
       reason: str(args.reason),
       target: opt(args.target),
+      projectRoot: escalationProject(args.project_root, be),
     }), null, 2)
     case 'nutausik_escalation_list': return JSON.stringify(serviceEscalation.escalationList(be, {
       includeAcked: args.include_acked === true,

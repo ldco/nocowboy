@@ -2453,12 +2453,6 @@
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
     },
-    "af_26d2ff9bd497a82450cc31c0d5a2f612": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_26d6526b6f37735acd2140da0f0531c0": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -3622,6 +3616,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_3951c01196202a374b28c4a700a56b59": {
+      "owner": "nocowboy-core",
+      "reason": "escalation-project-scope adds one nullable project_root column and one optional project field to legacy-baseline files (schema, migrations, crud, escalation service, types, handlers, autopilot, prompt) plus their tests; preflightInstruction grows by one input line (autopilot split is tracked in backlog/1.28.0/autopilot-split)",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
     },
     "af_397e017c401ceb13cfc25dd790bb8959": {
       "owner": "ldco",
@@ -11807,6 +11807,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_c5bf2eed7ad76c3ff6137476fc59d3bc": {
+      "owner": "nocowboy-core",
+      "reason": "escalation-project-scope adds one nullable project_root column and one optional project field to legacy-baseline files (schema, migrations, crud, escalation service, types, handlers, autopilot, prompt) plus their tests; preflightInstruction grows by one input line (autopilot split is tracked in backlog/1.28.0/autopilot-split)",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_c610fc96a37bdd43eb9b03f4939528af": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -19079,6 +19085,16 @@
       "added": [
         "af_19f84700dfd61ef37a012d7268f905ed"
       ]
+    },
+    {
+      "at": "2026-11-18T18:56:39.979Z",
+      "kind": "structure",
+      "reason": "escalation-project-scope adds one nullable project_root column and one optional project field to legacy-baseline files (schema, migrations, crud, escalation service, types, handlers, autopilot, prompt) plus their tests; preflightInstruction grows by one input line (autopilot split is tracked in backlog/1.28.0/autopilot-split)",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_3951c01196202a374b28c4a700a56b59",
+        "af_c5bf2eed7ad76c3ff6137476fc59d3bc"
+      ]
     }
   ],
   "prunes": [
@@ -20749,6 +20765,16 @@
         "af_a67fdaedc4696b232c99ece965251c05",
         "af_da6d10932dd52fc469c5fc8c1da1bb57",
         "af_e7e556a2f7bb236512c18ee75d06722b"
+      ]
+    },
+    {
+      "at": "2026-11-18T18:57:05.246Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_26d2ff9bd497a82450cc31c0d5a2f612"
       ]
     }
   ]

@@ -4111,6 +4111,7 @@ export const layer = Layer.effect(
           commandArguments = `${commandArguments}\n\n${Autopilot.preflightInstruction({
             health: formatRoadmapHealth(health),
             escalations: openEscalations,
+            project: directory,
             inProgress: prepared.roadmap.inProgress,
             inReview: prepared.roadmap.inReview,
             merged: prepared.roadmap.merged,
@@ -4311,6 +4312,7 @@ export const layer = Layer.effect(
             const preflight = Autopilot.preflightInstruction({
               health: healthText,
               escalations: openEscalations,
+              project: directory,
               inProgress: prepared.roadmap.inProgress,
               inReview: prepared.roadmap.inReview,
               merged: prepared.roadmap.merged,
@@ -4323,6 +4325,7 @@ export const layer = Layer.effect(
             const text = Autopilot.resumeHandoff({
               condition: goal.condition,
               escalations: openEscalations,
+              project: directory,
               turn: goal.react,
               maxTurns: goal.maxTurns,
               // In flight is the pool's active claims, not the roadmap's
@@ -4363,6 +4366,7 @@ export const layer = Layer.effect(
           const preflight = Autopilot.preflightInstruction({
             health: healthText,
             escalations: openEscalations,
+            project: directory,
             inProgress: prepared.roadmap.inProgress,
             inReview: prepared.roadmap.inReview,
             merged: prepared.roadmap.merged,

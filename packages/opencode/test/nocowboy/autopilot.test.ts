@@ -1559,6 +1559,29 @@ describe("Autopilot.escalationInstruction", () => {
   it("does not invent work when the list is empty", () => {
     expect(Autopilot.escalationInstruction([])).not.toContain("OPEN ESCALATIONS")
   })
+
+  // The store is per repository, but a diagnosis filed while working in
+  // NoCowboy can name another checkout. Only that row carries a marker.
+  it("marks an escalation filed by another repository and leaves its own unmarked", () => {
+    const rows = [
+      { id: "own", severity: "P1" as const, reason: "local audit finding", projectRoot: "/work/NoCowboy" },
+      { id: "foreign", severity: "P1" as const, reason: "PM4 verifier deadlock", projectRoot: "/work/PuppetMaster4" },
+      { id: "legacy", severity: "P2" as const, reason: "written before projects were recorded" },
+    ]
+    const text = Autopilot.escalationInstruction(rows, "/work/NoCowboy")
+    const line = (id: string) => text.split("\n").find((item) => item.includes(` ${id} `)) ?? ""
+    expect(line("own")).not.toContain("другой репозиторий")
+    expect(line("legacy")).not.toContain("другой репозиторий")
+    expect(line("foreign")).toContain("[другой репозиторий: /work/PuppetMaster4]")
+  })
+
+  it("compares project paths after normalisation, not by string identity", () => {
+    const text = Autopilot.escalationInstruction(
+      [{ id: "own", severity: "P1" as const, reason: "same checkout", projectRoot: "/work/NoCowboy/" }],
+      "/work/NoCowboy",
+    )
+    expect(text).not.toContain("другой репозиторий")
+  })
 })
 
 describe("Autopilot preflight/resume carry escalations", () => {

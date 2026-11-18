@@ -186,6 +186,13 @@ const MIGRATIONS: Record<number, (db: SqlDatabase) => void> = {
     if (!hasColumn(db, 'escalations', 'dedup_key')) db.exec('ALTER TABLE escalations ADD COLUMN dedup_key TEXT;')
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_dedup ON escalations(dedup_key) WHERE dedup_key IS NOT NULL;')
   },
+  41: (db) => {
+    // An escalation names the repository it belongs to. Nullable: rows written
+    // before this column read back unchanged and render without a marker.
+    if (!hasColumn(db, 'escalations', 'project_root')) {
+      db.exec('ALTER TABLE escalations ADD COLUMN project_root TEXT;')
+    }
+  },
 }
 
 export function runMigrations(db: SqlDatabase, fromVersion: number, toVersion: number): void {

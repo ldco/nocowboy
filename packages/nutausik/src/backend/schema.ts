@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 40
+export const SCHEMA_VERSION = 41
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -572,7 +572,8 @@ CREATE TABLE IF NOT EXISTS escalations (
     acked_at TEXT,
     resolution TEXT,
     resolved_at TEXT,
-    dedup_key TEXT
+    dedup_key TEXT,
+    project_root TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_escalations_open

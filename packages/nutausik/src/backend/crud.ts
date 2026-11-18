@@ -357,12 +357,13 @@ export function escalationAdd(
     blocking: number
     created_at: string
     dedup_key?: string | null
+    project_root?: string | null
   },
 ): void {
   be.db.prepare(
     `INSERT INTO escalations
-       (id, severity, source_agent, source_task_id, reason, target, channel, blocking, created_at, ack, acked_at, dedup_key)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)`,
+       (id, severity, source_agent, source_task_id, reason, target, channel, blocking, created_at, ack, acked_at, dedup_key, project_root)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`,
   ).run(
     row.id,
     row.severity,
@@ -374,6 +375,7 @@ export function escalationAdd(
     row.blocking,
     row.created_at,
     row.dedup_key ?? null,
+    row.project_root ?? null,
   )
 }
 

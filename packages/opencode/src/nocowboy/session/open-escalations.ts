@@ -27,18 +27,32 @@ export async function readOpenEscalations(projectDir: string): Promise<Autopilot
   const out: Autopilot.OpenEscalation[] = []
   for (const item of parsed) {
     if (!item || typeof item !== "object") continue
-    const record = item as Record<string, unknown>
-    if (typeof record.id !== "string") continue
-    if (record.severity !== "P0" && record.severity !== "P1" && record.severity !== "P2") continue
-    out.push({
-      id: record.id,
-      severity: record.severity,
-      reason: typeof record.reason === "string" ? record.reason : "",
-      ...(typeof record.target === "string" && record.target.length > 0 ? { target: record.target } : {}),
-      ...(record.blocking === true ? { blocking: true } : {}),
-    })
+    const escalation = parseEscalation(item as Record<string, unknown>)
+    if (escalation) out.push(escalation)
   }
   return out
+}
+
+const SEVERITIES = new Set(["P0", "P1", "P2"])
+
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}
+
+function parseEscalation(record: Record<string, unknown>): Autopilot.OpenEscalation | undefined {
+  const severity = record.severity as Autopilot.OpenEscalation["severity"] | undefined
+  if (typeof record.id !== "string" || !severity || !SEVERITIES.has(severity)) return undefined
+  const target = nonEmpty(record.target)
+  // Rows written before projects were recorded carry no root: they stay local.
+  const projectRoot = nonEmpty(record.projectRoot)
+  return {
+    id: record.id,
+    severity,
+    reason: typeof record.reason === "string" ? record.reason : "",
+    ...(target ? { target } : {}),
+    ...(projectRoot ? { projectRoot } : {}),
+    ...(record.blocking === true ? { blocking: true } : {}),
+  }
 }
 
 /**

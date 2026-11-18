@@ -177,6 +177,10 @@ add('nutausik_escalate', 'Record a blocker escalation and route it by severity (
   agent: { type: 'string', description: 'Role that escalated (the current agent name)' },
   task_id: { type: 'string', description: 'Task slug or work item the escalation belongs to' },
   target: { type: 'string', description: 'Optional explicit addressee; defaults by severity' },
+  project_root: {
+    type: 'string',
+    description: 'Repository the blocker belongs to (absolute path); defaults to the project the call opened',
+  },
 }, ['severity', 'reason', 'agent'])
 add('nutausik_escalation_list', 'List escalations (open by default, most severe first)', {
   include_acked: { type: 'boolean', description: 'Include acknowledged escalations' },

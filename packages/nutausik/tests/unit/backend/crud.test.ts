@@ -431,6 +431,45 @@ describe('Escalation lifecycle', () => {
     expect(second.escalation.resolution).toBe('first proof')
   })
 
+  it('stores the project root and defaults it to null for an in-memory store', () => {
+    const own = serviceEscalation.escalationCreate(be, {
+      severity: 'P1',
+      agent: 'worker',
+      taskID: 'pm4-verify-deadlock',
+      reason: 'verifier refuses a project it does not own',
+      projectRoot: '/work/PuppetMaster4',
+    })
+    expect(own.projectRoot).toBe('/work/PuppetMaster4')
+    expect(serviceEscalation.escalationOpen(be)[0].projectRoot).toBe('/work/PuppetMaster4')
+
+    // No explicit project and no project-backed database: the row claims none.
+    const anonymous = serviceEscalation.escalationCreate(be, {
+      severity: 'P2',
+      agent: 'worker',
+      reason: 'filed without a project context',
+    })
+    expect(anonymous.projectRoot).toBeNull()
+  })
+
+  it('reads a legacy row written before the project_root column as null', () => {
+    crud.escalationAdd(be, {
+      id: 'legacy-row',
+      severity: 'P1',
+      source_agent: 'worker',
+      source_task_id: null,
+      reason: 'written by an older build',
+      target: 'reviewer',
+      channel: 'review',
+      blocking: 0,
+      created_at: utcnowIso(),
+    })
+    const open = serviceEscalation.escalationOpen(be)
+    const legacy = open.find((item) => item.id === 'legacy-row')
+    expect(legacy).toBeDefined()
+    expect(legacy!.projectRoot).toBeNull()
+    expect(legacy!.reason).toBe('written by an older build')
+  })
+
   it('a human ack also releases the dedup key', () => {
     const escalation = create()
     serviceEscalation.escalationAck(be, escalation.id)

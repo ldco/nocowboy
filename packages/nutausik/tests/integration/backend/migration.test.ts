@@ -241,6 +241,30 @@ describe('initSchema (with migrations)', () => {
     db.close()
   })
 
+  // A v40 database has escalations without `project_root`. The migration adds
+  // the column and leaves every existing row readable, unmarked.
+  it('adds project_root to a v40 escalations table without losing rows', () => {
+    const db = createDb()
+    initFreshSchema(db)
+    createLegacyEscalations(db)
+    db.exec("UPDATE meta SET value = '40' WHERE key = 'schema_version';")
+    db.prepare(
+      `INSERT INTO escalations (id, severity, source_agent, reason, target, channel, blocking, created_at, ack)
+       VALUES ('old', 'P1', 'worker', 'filed before projects were recorded', 'reviewer', 'review', 0, '2026-11-01T00:00:00Z', 0)`,
+    ).run()
+    expect(listColumns(db, 'escalations')).not.toContain('project_root')
+
+    initFreshSchema(db)
+    expect(listColumns(db, 'escalations')).toContain('project_root')
+    const row = db.prepare('SELECT reason, project_root FROM escalations WHERE id = ?').get('old') as {
+      reason: string
+      project_root: string | null
+    }
+    expect(row.reason).toBe('filed before projects were recorded')
+    expect(row.project_root).toBeNull()
+    db.close()
+  })
+
   // A database older than the version bookkeeping has tables and no
   // `schema_version` row. Stamping it would skip every migration and then fail
   // the post-migration indexes forever — a permanent self-inflicted brick.

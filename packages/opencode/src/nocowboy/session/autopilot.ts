@@ -911,9 +911,26 @@ export namespace Autopilot {
     reason: string
     target?: string
     blocking?: boolean
+    /**
+     * The repository the blocker belongs to. Absent on rows written before the
+     * column existed; such a row is not marked as foreign either way.
+     */
+    projectRoot?: string
   }
 
   const ESCALATION_RANK: Record<OpenEscalation["severity"], number> = { P0: 0, P1: 1, P2: 2 }
+
+  /** Both paths known and different: the blocker belongs to another checkout. */
+  function isForeignEscalation(item: OpenEscalation, currentProject: string | undefined): boolean {
+    if (!item.projectRoot || !currentProject) return false
+    return normalizeProjectPath(item.projectRoot) !== normalizeProjectPath(currentProject)
+  }
+
+  /** A path comparison, not a filesystem probe: the renderer stays pure. */
+  function normalizeProjectPath(value: string): string {
+    const normalized = path.normalize(value.trim())
+    return normalized.length > 1 ? normalized.replace(/[\\/]+$/, "") : normalized
+  }
 
   /**
    * ADR-015: an open escalation is work, not a badge. It is delivered as the
@@ -925,7 +942,7 @@ export namespace Autopilot {
    * this text is reached, so the loop waits instead of spending tokens on work
    * the answer may invalidate.
    */
-  export function escalationInstruction(escalations: readonly OpenEscalation[]): string {
+  export function escalationInstruction(escalations: readonly OpenEscalation[], currentProject?: string): string {
     if (escalations.length === 0) return ""
     const ordered = [...escalations].sort((a, b) => ESCALATION_RANK[a.severity] - ESCALATION_RANK[b.severity])
     const lines = [
@@ -933,8 +950,9 @@ export namespace Autopilot {
       `OPEN ESCALATIONS: ${ordered.length}. This is recorded blocker work, not a note: resolve it before starting new work.`,
     ]
     for (const item of ordered) {
+      const foreign = isForeignEscalation(item, currentProject) ? ` [другой репозиторий: ${item.projectRoot}]` : ""
       lines.push(
-        `- ${item.severity} ${item.id}${item.blocking ? " (blocking)" : ""}${item.target ? ` -> ${item.target}` : ""}: ${item.reason}`,
+        `- ${item.severity} ${item.id}${item.blocking ? " (blocking)" : ""}${item.target ? ` -> ${item.target}` : ""}${foreign}: ${item.reason}`,
       )
     }
     lines.push(
@@ -999,6 +1017,7 @@ export namespace Autopilot {
      * silently starting the next item.
      */
     escalations?: readonly OpenEscalation[]
+    project?: string
     /**
      * Items whose subagent retry budget is spent (harness-computed from the
      * durable records). Such an item cannot reach a verdict or a merge until
@@ -1015,7 +1034,7 @@ export namespace Autopilot {
     /** Durable per-item stage: an approved-but-unmerged item needs its worker. */
     stages?: PreflightStages
   }): string {
-    const escalationBlock = escalationInstruction(input.escalations ?? [])
+    const escalationBlock = escalationInstruction(input.escalations ?? [], input.project)
     const lines = ["<roadmap-preflight>", ...(escalationBlock ? [escalationBlock, ""] : []), input.health]
     const stuckReviews = input.stuckReviews ?? []
     const width = batchWidth(input.parallel)
@@ -1145,9 +1164,10 @@ export namespace Autopilot {
     preflight?: string
     /** Open escalations (ADR-015) — first priority inside the continuation. */
     escalations?: readonly OpenEscalation[]
+    project?: string
   }): string {
     const width = batchWidth(input.parallel)
-    const escalationBlock = escalationInstruction(input.escalations ?? [])
+    const escalationBlock = escalationInstruction(input.escalations ?? [], input.project)
     // Work this run inherited or was already doing, apart from what it claimed
     // this step: a brand-new run has nothing to "resume", only a batch to start.
     const carried = input.inProgress.filter((id) => !(input.claimed ?? []).includes(id))

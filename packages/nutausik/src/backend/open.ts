@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { isNutausikProject, findProjectRoot, nutausikDir } from '../config.js'
 import { SQLiteBackend } from './database.js'
 
@@ -33,4 +34,15 @@ export function openProjectBackend(projectDir?: string): SQLiteBackend {
   }
   if (!isNutausikProject(dir)) throw new Error('Not a nutausik project')
   return new SQLiteBackend(findProjectRoot(dir) + '/.nutausik/nutausik.db')
+}
+
+/**
+ * The repository a backend belongs to: `<root>/.nutausik/nutausik.db` -> `<root>`.
+ * Null when the backend is not backed by a project file (in-memory test stores),
+ * so a record never claims a directory it cannot name.
+ */
+export function projectRootOf(be: SQLiteBackend): string | null {
+  const dir = dirname(be.dbPath)
+  if (basename(dir) !== '.nutausik') return null
+  return dirname(dir)
 }

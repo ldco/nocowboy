@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { CLI, runShell } from '../../helpers/cli.js'
@@ -324,6 +324,24 @@ describe('MCP — escalations', () => {
 
     const open = JSON.parse(await viaHandler('nutausik_escalation_list', {})) as unknown[]
     expect(open).toHaveLength(0)
+  })
+
+  it('records the project the call opened and honours an explicit project_root', async () => {
+    const own = JSON.parse(
+      await viaHandler('nutausik_escalate', { severity: 'P1', reason: 'local blocker', agent: 'worker' }),
+    ) as { projectRoot: string | null }
+    expect(own.projectRoot).toBeTruthy()
+    expect(realpathSync(own.projectRoot!)).toBe(realpathSync(tmpDir))
+
+    const other = JSON.parse(
+      await viaHandler('nutausik_escalate', {
+        severity: 'P1',
+        reason: 'diagnosed in another checkout',
+        agent: 'worker',
+        project_root: '/work/PuppetMaster4',
+      }),
+    ) as { projectRoot: string | null }
+    expect(other.projectRoot).toBe('/work/PuppetMaster4')
   })
 
   it('rejects an empty resolution', async () => {

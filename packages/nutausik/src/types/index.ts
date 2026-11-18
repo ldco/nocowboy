@@ -368,6 +368,12 @@ export interface EscalationRow {
   resolved_at: string | null
   /** sha1 of severity+task+reason; makes a repeated identical blocker idempotent. */
   dedup_key: string | null
+  /**
+   * The repository this blocker belongs to. Null for rows written before the
+   * column existed; the store is per-project, but the filing session may have
+   * been diagnosing another checkout.
+   */
+  project_root: string | null
 }
 
 // ── Gate config types ─────────────────────────────────────────────────
