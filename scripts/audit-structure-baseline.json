@@ -1808,12 +1808,6 @@
       "value": 319
     },
     {
-      "id": "af_296c7499278ae99e48222a0ed49813f4",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 244
-    },
-    {
       "id": "af_2980aef88bc7ecf809379303d9bb0ce3",
       "ruleId": "structure/file-length",
       "path": "packages/nutausik/tests/integration/backend/migration.test.ts",
@@ -3452,12 +3446,6 @@
       "value": 334
     },
     {
-      "id": "af_50fe5505a43e24cbc696e0b801463ba5",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 113
-    },
-    {
       "id": "af_510e1acb8e8936cb039233d2f15df041",
       "ruleId": "structure/function-length",
       "path": "script/upstream/utils/report.ts",
@@ -4152,12 +4140,6 @@
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/sandbox/policy.ts",
       "value": 81
-    },
-    {
-      "id": "af_63b02440b3a93d0e22c1a5df188037cd",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 30
     },
     {
       "id": "af_63d0ab3c843361bfd5ac5df0a5a24a28",
@@ -8294,12 +8276,6 @@
       "value": 25
     },
     {
-      "id": "af_c929c766c0493b0809de053381ecb3fb",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 16
-    },
-    {
       "id": "af_c9478f1eb67b6dc94d5c8ee7dfdf73a4",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/languages/shell/rules.ts",
@@ -8382,12 +8358,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/legal/patterns.ts",
       "value": 504
-    },
-    {
-      "id": "af_cb4802b9df087811e9da0bf995c060b8",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 1993
     },
     {
       "id": "af_cb6ad1956506ba4d6bd2e1cf7f08dcd9",
@@ -8846,12 +8816,6 @@
       "value": 99
     },
     {
-      "id": "af_d68ca6e8596ee27a1ebbf2ec42059fe2",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 32
-    },
-    {
       "id": "af_d6a83c5d59d7b1c1131636ee87ee7290",
       "ruleId": "structure/function-length",
       "path": "packages/ui/src/hooks/create-auto-scroll.tsx",
@@ -9272,12 +9236,6 @@
       "value": 51
     },
     {
-      "id": "af_e29015c8eb855aa149df4b28d2b0e309",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 182
-    },
-    {
       "id": "af_e2fc98084a32d7fda3af48a17b400274",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/audit/infra/adapters/containers.ts",
@@ -9618,12 +9576,6 @@
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/audit/languages/conformance.ts",
       "value": 36
-    },
-    {
-      "id": "af_e94dc80aa48a7b755831793618a94f27",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 32
     },
     {
       "id": "af_e94e3de295b45d881b966dd147ef74ba",
@@ -10584,12 +10536,6 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/mcp/lifecycle.test.ts",
       "value": 881
-    },
-    {
-      "id": "af_ff0331ffc23c790b33efc1081519bcf9",
-      "ruleId": "structure/function-length",
-      "path": "packages/opencode/src/acp/agent.ts",
-      "value": 317
     },
     {
       "id": "af_ff38f6de866eb10238cbfbc8856ab1a6",
