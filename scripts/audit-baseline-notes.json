@@ -5171,6 +5171,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_541a05ab139c714394cf73d20c0803dc": {
+      "owner": "nocowboy-core",
+      "reason": "workflow baseline drifted from the tree: the graph entrypoint set no longer matches the lsp/acp/provider sources (30 unreachable/dead-export ids absent since 1c943e6050), and the test-suite split moved two committed test fixtures (a fake apiKey and an {env:...} template) into new files; both were already accepted under their old paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_541c543a856575882d668a71d59cd872": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -12071,6 +12077,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_cda9028f60df1f0ae98c3456a38217cf": {
+      "owner": "nocowboy-core",
+      "reason": "workflow baseline drifted from the tree: the graph entrypoint set no longer matches the lsp/acp/provider sources (30 unreachable/dead-export ids absent since 1c943e6050), and the test-suite split moved two committed test fixtures (a fake apiKey and an {env:...} template) into new files; both were already accepted under their old paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-18"
+    },
     "af_cdd7d7dc599bc515390850214d13dc8e": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -18870,6 +18882,44 @@
         "af_b08f046b504c2a6b44de96b896621feb",
         "af_b7fbd5d86156511dd3bd69b9d5ed286a",
         "af_c9d8d9baae5b7dac924b1bba6968197a",
+        "af_d363fbd88e7236c25db751622170e4b4",
+        "af_d907b7ac46edd1938f8ce3afe9293120",
+        "af_eb8856909b7555c601e24bc8255ee514",
+        "af_ec1238f81a323e11f701bca7cf8308df",
+        "af_fa4012cff52ec60a94b0dc712b119a95",
+        "af_fa71cd2b94a292955cba32a90a3d7fa0",
+        "af_fe53845de080dad13834347bca7468fb",
+        "af_fe5af3fe5364c5720033b3c172dd49f9"
+      ]
+    },
+    {
+      "at": "2026-11-18T23:28:34.151Z",
+      "kind": "workflow",
+      "reason": "workflow baseline drifted from the tree: the graph entrypoint set no longer matches the lsp/acp/provider sources (30 unreachable/dead-export ids absent since 1c943e6050), and the test-suite split moved two committed test fixtures (a fake apiKey and an {env:...} template) into new files; both were already accepted under their old paths",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_00880123380807aa284ff7e3ec4711c2",
+        "af_08e773b4af3585a55e2e4ff78fc3c053",
+        "af_0d49972bac602d40adcf1fd5c3fd904d",
+        "af_2110edd5975f61b54926104e1269eaef",
+        "af_23e074684dd43a6f6523bcd8380157d3",
+        "af_2aaca054da9d8d2be3e6daa6d976c78d",
+        "af_2e8589e24629ca4f87b27fd08a2563e8",
+        "af_34b31017f03198bd66d27fadbe7e6a9c",
+        "af_38caa6ac9b0102df0560aa878324b14b",
+        "af_50103c47d14df833bfd7b02583e83e83",
+        "af_509f2f8b023eb0ecc914a6e35a47cf00",
+        "af_541a05ab139c714394cf73d20c0803dc",
+        "af_5cb0da8a590ebfd4a0f8481cd776bc17",
+        "af_7177cdc63a91b8ba7fbc815716fcef23",
+        "af_7cc9b324548e0a13931d884664a68909",
+        "af_86c851bd6262e8651ad15f07ca3c70bd",
+        "af_95ca86951ad0bb70922596b311b9562f",
+        "af_aa8e685a31b5c3fad2035cc3fa526193",
+        "af_b08f046b504c2a6b44de96b896621feb",
+        "af_b7fbd5d86156511dd3bd69b9d5ed286a",
+        "af_c9d8d9baae5b7dac924b1bba6968197a",
+        "af_cda9028f60df1f0ae98c3456a38217cf",
         "af_d363fbd88e7236c25db751622170e4b4",
         "af_d907b7ac46edd1938f8ce3afe9293120",
         "af_eb8856909b7555c601e24bc8255ee514",
