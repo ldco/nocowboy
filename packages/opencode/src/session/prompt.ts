@@ -18,6 +18,7 @@ import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocow
 import { ToolDeadline, ToolDeadlineError, isToolDeadlineError } from "@/nocowboy/session/tool-deadline" // nocowboy_change - per-tool wall-clock deadline
 import { subagentStallTimeoutMs, toolHeartbeatIntervalMs, toolHeartbeatMaxMs } from "@/nocowboy/session/watchdog" // nocowboy_change
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
+import { runTurnBoundary } from "@/nocowboy/session/turn-boundary" // nocowboy_change - pre-step stage with a deadline
 import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
 import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import { readStageNotes } from "@/nocowboy/session/preflight-stages" // the durable stage decides who works on an item now
@@ -2668,7 +2669,6 @@ export const layer = Layer.effect(
       // nocowboy_change - track consecutive continuations on an unchanged stage
       const autoStages = new Map<string, { key: string; count: number }>()
       // nocowboy_change - throttled self-heal of merged-but-unrecorded stages
-      const roadmapReconcileAt = new Map<string, number>()
       const ctx = yield* InstanceState.context
       const leaseRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
       // Releasing is scoped to the run this session owns: a pause or a finish
@@ -2937,16 +2937,26 @@ export const layer = Layer.effect(
         }
         yield* sessions.updateMessage(msg)
 
-        // nocowboy_change — a stale harness must not keep running an autonomous
-        // goal. The lifecycle tools refuse mutations, but a model can still work
-        // around a refusal with raw `git` or a hand-edited roadmap. Stop before
-        // the next model step, deterministically, and leave a visible reason.
+        // nocowboy_change — the pre-step stage (stale stop, reconcile, approval
+        // enqueue, merge drain, item pipeline) lives in turn-boundary.ts. It must
+        // not hold the first LLM step: a slow verifier inside the drain used to
+        // look like a hung session (2026-11-14, 327 s of silence with a blank chat).
         {
-          const halt = Autopilot.staleBuildStop({
-            stale: BuildIdentity.staleReason(),
-            auto: GoalService.get(sessionID)?.auto === true,
-          })
-          if (halt.stop) {
+          const boundaryConfig = yield* config.get()
+          const boundary = yield* Effect.promise(() =>
+            runTurnBoundary({
+              root: ctx.worktree !== "/" ? ctx.worktree : ctx.directory,
+              directory: ctx.directory,
+              sessionID,
+              config: boundaryConfig,
+              goal: GoalService.get(sessionID),
+            }),
+          )
+          for (const note of boundary.notes) {
+            const log = note.level === "warn" ? slog.warn : slog.info
+            yield* log(note.message, note.data ?? {})
+          }
+          if (boundary.stop) {
             // Latch this process, not the persisted goal: the run stays armed on
             // disk and resumes in the fresh process after the restart.
             Autopilot.markStaleHalt(sessionID)
@@ -2955,151 +2965,21 @@ export const layer = Layer.effect(
               sessionID,
               goal: current ? { ...current, auto: false } : null,
             })
+          }
+          for (const part of boundary.text) {
             yield* sessions.updatePart({
               id: PartID.ascending(),
               messageID: msg.id,
               sessionID,
               type: "text",
-              text: halt.text ?? "Stale harness build: run paused.",
+              text: part,
             })
+          }
+          if (boundary.stop) {
             msg.finish = "stop"
             msg.time.completed = Date.now()
             yield* sessions.updateMessage(msg)
-            yield* slog.warn("autopilot paused: stale harness build", {})
             break
-          }
-        }
-
-        // nocowboy_change — self-heal the roadmap even during a long turn.
-        // The turn-boundary reconcile never runs while the model keeps making
-        // tool calls, which is exactly when a raw `git merge` or a crashed
-        // finish leaves code in HEAD that the plan still calls in_progress.
-        // Running it at a step boundary turns that into `merged` (never
-        // `done`), so the next audit can accept it instead of the run drifting.
-        // It runs AFTER the stale check: a stale process must not mutate state.
-        {
-          const liveGoal = GoalService.get(sessionID)
-          if (liveGoal?.auto && liveGoal.roadmap) {
-            const last = roadmapReconcileAt.get(sessionID) ?? 0
-            if (Date.now() - last >= 60_000) {
-              roadmapReconcileAt.set(sessionID, Date.now())
-              const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-              if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
-                const rec = yield* Effect.promise(() => TaskWorktree.reconcile({ root, repair: true }))
-                if (rec.repaired.length > 0 || rec.reverted.length > 0 || rec.proven.length > 0) {
-                  yield* slog.info("roadmap reconciled at a step boundary", {
-                    repaired: rec.repaired,
-                    reverted: rec.reverted,
-                    proven: rec.proven,
-                  })
-                }
-              }
-            }
-          }
-        }
-
-        // nocowboy_change — finish an approved stage in the harness. `approve`
-        // records the reviewer's PASS; the model never has to call finish (and
-        // cannot forget). Merges stay serial: one item at a time, roadmap order.
-        {
-          const liveGoal = GoalService.get(sessionID)
-          if (liveGoal?.auto && liveGoal.roadmap) {
-            const root = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-            if (!TaskWorktree.isTaskWorktreeRoot(root, ctx.directory)) {
-              const summary = yield* Effect.promise(() => Autopilot.readRoadmap(root))
-              // An explicit `approve` (a verdict recorded before auto-merge, or a
-              // retry after a reported failure) is not finished item by item:
-              // it enters the same merge queue as a verdict, so the whole
-              // approved batch is verified as ONE rebase stack and merged in
-              // roadmap order. The conductor never calls finish per item.
-              for (const id of summary.inReview) {
-                if (!hasApproval(root, id)) continue
-                clearApproval(root, id)
-                const queued = AutoMerge.enqueuePending(root, id)
-                if (!queued.ok) {
-                  yield* slog.warn("auto-merge enqueue failed", { id, error: queued.error })
-                }
-              }
-
-              // nocowboy_change — auto-merge on PASS. ADR-027: an APPROVED verdict
-              // enqueues durably inside the reviewer's tool call; THIS boundary
-              // drains the queue (no reviewer fiber owns the merge, so a cancelled
-              // reviewer cannot orphan it). A success is a report line (and bumps
-              // the goal counter), while a conflict, audit failure, isolated FAIL,
-              // rejection or stale verdict is a message the conductor must act on.
-              // It also recovers a queue left pending by a crash, with a short wait
-              // so a merge in flight is not stalled.
-              if (AutoMerge.readPending(root).length > 0) {
-                const mergeCfg = yield* config.get()
-                const mergeRoadmap = roadmapMetadataFromConfig(mergeCfg)
-                // ADR-027: the verdict only enqueues, so this boundary drain owns
-                // the merge — it must carry the cross-item batch-review gate the
-                // inline drain used. The gate is lazy: a single item, no interaction
-                // surface, or a cached verdict spends no token (see wiring.ts).
-                const batchReview = yield* Effect.promise(() =>
-                  createProjectBatchReviewGate({
-                    root,
-                    settings: semanticSettingsFromConfig(mergeCfg),
-                  }),
-                )
-                yield* Effect.promise(() =>
-                  AutoMerge.drainPending({
-                    root,
-                    waitMs: 1_000,
-                    sessionID,
-                    batchReview,
-                    ...(mergeRoadmap ? { roadmap: mergeRoadmap } : {}),
-                  }),
-                )
-              }
-              const mergeEvents = AutoMerge.takeMergeEvents(root)
-              const digest = AutoMerge.digestEvents(root, mergeEvents)
-              for (const merged of digest.merged) GoalService.markMerged(sessionID)
-              if (digest.text) {
-                yield* sessions.updatePart({
-                  id: PartID.ascending(),
-                  messageID: msg.id,
-                  sessionID,
-                  type: "text",
-                  text: digest.text,
-                })
-              }
-
-              // nocowboy_change — per-item pipeline. The harness owns each
-              // item's stage independently of the batch: a finished worker goes
-              // straight to in_review, that item's reviewer runs next, and a
-              // second REJECTED verdict blocks the item with the exact finding.
-              // The batch stays the selection + width mechanism, never a review
-              // barrier. Only compact events reach the conductor; it never polls
-              // the roadmap or the worktrees for stage state.
-              // ADR-026: activation is explicit project config, not the roadmap.
-              const pipelineEnabled = roadmapPipelineFromConfig(yield* config.get())
-              const pipeline = yield* Effect.promise(() =>
-                ItemPipeline.drive({
-                  root,
-                  width: roadmapParallel(liveGoal.parallel),
-                  enabled: pipelineEnabled,
-                  // Entering the reviewer stage is the harness's transition:
-                  // `review` commits the worker's worktree and the roadmap
-                  // metadata, then the conductor only spawns that item's
-                  // reviewer. No model turn decides whether to review.
-                  beginReview: (id) => TaskWorktree.review({ root, id }),
-                }),
-              )
-              if (pipeline.error) yield* slog.warn("item pipeline step failed", { error: pipeline.error })
-              if (pipeline.blocked.length > 0) {
-                yield* slog.warn("item pipeline blocked items after the review budget", { blocked: pipeline.blocked })
-              }
-              if (pipeline.text) {
-                yield* sessions.updatePart({
-                  id: PartID.ascending(),
-                  messageID: msg.id,
-                  sessionID,
-                  type: "text",
-                  text: pipeline.text,
-                })
-              }
-            }
           }
         }
 
