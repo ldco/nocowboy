@@ -13,7 +13,22 @@ import { roadmapMetadataFromConfig, roadmapPipelineFromConfig } from "@/nocowboy
 import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
 import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
 import * as ItemPipeline from "@/nocowboy/roadmap/item-pipeline"
+import type { WorktreeProgress } from "@/nocowboy/roadmap/worktree-runner"
+import { verifyProgressLine } from "@/nocowboy/roadmap/verify-progress"
 import { withinDeadline, type BoundaryConfig, type TurnBoundaryNote, type TurnBoundarySeams } from "./turn-boundary-stages"
+
+
+/** An explicit `approve` enters the same queue as a verdict, so the batch is verified as ONE stack. */
+function enqueueApprovals(root: string, inReview: string[]): TurnBoundaryNote[] {
+  const notes: TurnBoundaryNote[] = []
+  for (const id of inReview) {
+    if (!hasApproval(root, id)) continue
+    clearApproval(root, id)
+    const queued = AutoMerge.enqueuePending(root, id)
+    if (!queued.ok) notes.push({ level: "warn", message: "auto-merge enqueue failed", data: { id, error: queued.error } })
+  }
+  return notes
+}
 
 /**
  * ADR-027: a verdict only enqueues; this stage drains. Explicit `approve` enters
@@ -26,17 +41,13 @@ export async function drainStage(input: {
   config: BoundaryConfig
   deadline: number
   seams: TurnBoundarySeams
+  onProgress?: (line: string) => void
 }): Promise<{ text: string[]; notes: TurnBoundaryNote[]; merged: string[]; background: boolean }> {
   const now = input.seams.now ?? Date.now
   const text: string[] = []
   const notes: TurnBoundaryNote[] = []
   const summary = input.seams.summary ? await input.seams.summary() : await Autopilot.readRoadmap(input.root)
-  for (const id of summary.inReview) {
-    if (!hasApproval(input.root, id)) continue
-    clearApproval(input.root, id)
-    const queued = AutoMerge.enqueuePending(input.root, id)
-    if (!queued.ok) notes.push({ level: "warn", message: "auto-merge enqueue failed", data: { id, error: queued.error } })
-  }
+  notes.push(...enqueueApprovals(input.root, summary.inReview))
 
   let background = false
   if ((input.seams.pending ? input.seams.pending() : AutoMerge.readPending(input.root)).length > 0) {
@@ -47,6 +58,12 @@ export async function drainStage(input: {
     })
     const drain = input.seams.drain ?? AutoMerge.drainPending
     const started = now()
+    const report = input.onProgress
+      ? (event: WorktreeProgress) => {
+          const line = verifyProgressLine(event, now() - started)
+          if (line) input.onProgress?.(line)
+        }
+      : undefined
     const drained = await withinDeadline(
       drain({
         root: input.root,
@@ -54,6 +71,7 @@ export async function drainStage(input: {
         sessionID: input.sessionID,
         batchReview,
         ...(mergeRoadmap ? { roadmap: mergeRoadmap } : {}),
+        ...(report ? { onProgress: report } : {}),
       }),
       input.deadline,
     )

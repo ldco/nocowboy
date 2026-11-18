@@ -2943,6 +2943,32 @@ export const layer = Layer.effect(
         // look like a hung session (2026-11-14, 327 s of silence with a blank chat).
         {
           const boundaryConfig = yield* config.get()
+          // nocowboy_change — a verifier inside the drain can run for minutes.
+          // One text part is created on the first progress line and REPLACED as
+          // the elapsed time grows: "Проверка идёт 4:12: cmd" instead of a blank
+          // chat. The part is not duplicated per tick (2026-11-14: 327 s of
+          // silence, indistinguishable from a hang).
+          const verifyProgress: { line: string; done: boolean } = { line: "", done: false }
+          const flushProgress = Effect.gen(function* () {
+            let part: MessageV2.TextPart | undefined
+            while (!verifyProgress.done && !msg.time.completed) {
+              if (verifyProgress.line && verifyProgress.line !== part?.text) {
+                part = yield* sessions.updatePart(
+                  part
+                    ? { ...part, text: verifyProgress.line }
+                    : {
+                        id: PartID.ascending(),
+                        messageID: msg.id,
+                        sessionID,
+                        type: "text",
+                        text: verifyProgress.line,
+                      },
+                )
+              }
+              yield* Effect.sleep("500 millis")
+            }
+          })
+          const progressFiber = yield* Effect.forkChild(flushProgress)
           const boundary = yield* Effect.promise(() =>
             runTurnBoundary({
               root: ctx.worktree !== "/" ? ctx.worktree : ctx.directory,
@@ -2950,6 +2976,9 @@ export const layer = Layer.effect(
               sessionID,
               config: boundaryConfig,
               goal: GoalService.get(sessionID),
+              onProgress: (line) => {
+                verifyProgress.line = line
+              },
             }),
           )
           for (const note of boundary.notes) {

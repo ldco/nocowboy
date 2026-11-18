@@ -64,6 +64,36 @@ describe("turn boundary", () => {
     }
   })
 
+  it("publishes the verifier command before the drain finishes", async () => {
+    const state = input()
+    const lines: string[] = []
+    let release: (() => void) | undefined
+    try {
+      const result = await runTurnBoundary({
+        ...state,
+        deadlineMs: 50,
+        onProgress: (line) => lines.push(line),
+        seams: {
+          ...state.seams,
+          pending: () => ["item-a"],
+          drain: async (args) => {
+            args.onProgress?.({ phase: "start", code: "worktree.step", line: "", step: "Проверка: bun run test:unit" })
+            await new Promise<void>((resolve) => {
+              release = resolve
+            })
+          },
+          drive: async () => emptyDrive,
+        },
+      })
+      expect(lines[0]).toContain("Проверка идёт")
+      expect(lines[0]).toContain("bun run test:unit")
+      expect(result.text.join("\n")).toContain("still running")
+    } finally {
+      release?.()
+      rmSync(state.root, { recursive: true, force: true })
+    }
+  })
+
   it("reports a drain failure as a warning instead of throwing", async () => {
     const state = input()
     try {

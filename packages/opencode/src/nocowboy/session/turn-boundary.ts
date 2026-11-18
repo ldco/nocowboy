@@ -36,6 +36,11 @@ export interface TurnBoundaryInput {
   goal: Goal | undefined
   deadlineMs?: number
   seams?: TurnBoundarySeams
+  /**
+   * Called with the single verifier progress line while the drain runs. The
+   * caller owns the part: it replaces the text instead of adding rows.
+   */
+  onProgress?: (line: string) => void
 }
 
 /**
@@ -60,7 +65,7 @@ export async function runTurnBoundary(input: TurnBoundaryInput): Promise<TurnBou
 
   const reconciled = await reconcileStage({ root, sessionID, deadline, seams })
   notes.push(...reconciled.notes)
-  const drained = await drainStage({ root, sessionID, config, deadline, seams })
+  const drained = await drainStage({ root, sessionID, config, deadline, seams, ...(input.onProgress ? { onProgress: input.onProgress } : {}) })
   text.push(...drained.text)
   notes.push(...drained.notes)
   for (const _merged of drained.merged) GoalService.markMerged(sessionID)

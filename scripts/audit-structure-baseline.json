@@ -2543,7 +2543,7 @@
       "id": "af_3ab465902e547cdb68067ef0e6407609",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/session/prompt.ts",
-      "value": 5305
+      "value": 5214
     },
     {
       "id": "af_3aea2e80e906205ef47780b6f0a7869d",
@@ -3821,7 +3821,7 @@
       "id": "af_5ac0c373bae4e86a8d7427c06114cd43",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/roadmap/auto-merge.ts",
-      "value": 186
+      "value": 189
     },
     {
       "id": "af_5b1a1884279fd2eb9d14180d8db5ab1d",
@@ -7541,7 +7541,7 @@
       "id": "af_b419ecbdfe5082a7c9d5baebe124a2a6",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/roadmap/auto-merge.ts",
-      "value": 50
+      "value": 51
     },
     {
       "id": "af_b42c34dc055be8ddc41cb5629fe1656b",
@@ -9521,7 +9521,7 @@
       "id": "af_e42d69eea890bc60dfcc566d808ed0be",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/roadmap/auto-merge.ts",
-      "value": 953
+      "value": 957
     },
     {
       "id": "af_e45a9f30dd9b5afa3fd94d41e28f68de",

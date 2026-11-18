@@ -42,6 +42,7 @@ import { callTool } from "@/nocowboy/nutausik-client"
 import * as Log from "@nocowboy/core/util/log"
 import type { RoadmapMetadataConfig } from "./metadata"
 import type { BatchReviewGate } from "@/nocowboy/audit/batch-review/production"
+import type { WorktreeProgress } from "./worktree-runner"
 
 /** The directory the harness owns for worktree state; git-excluded. */
 const STATE_DIR = path.join(".nocowboy", "worktrees", ".sessions")
@@ -572,6 +573,8 @@ export async function drainPending(input: {
   batchReview?: BatchReviewGate
   /** The project's trunk metadata contract (ADR-018). */
   roadmap?: RoadmapMetadataConfig
+  /** Progress of the verified stack; the turn boundary shows a long verifier instead of a frozen chat. */
+  onProgress?: (event: WorktreeProgress) => void
 }): Promise<DrainResult> {
   const root = input.root
   const lock = path.join(stateDir(root), DRAIN_LOCK)
@@ -647,6 +650,7 @@ export async function drainPending(input: {
         reanchor: true,
         ...(input.batchReview ? { batchReview: input.batchReview } : {}),
         ...(input.roadmap ? { roadmap: input.roadmap } : {}),
+        ...(input.onProgress ? { onProgress: input.onProgress } : {}),
       })
       land(result.merged)
       if (result.merged.length > 0) clearStopStreak(root)
