@@ -6218,12 +6218,6 @@
       "value": 15
     },
     {
-      "id": "af_9718faef6b40dd0388688f6d3e31dd4e",
-      "ruleId": "structure/file-length",
-      "path": "packages/opencode/src/cli/cmd/tui/context/i18n-catalog.ts",
-      "value": 2518
-    },
-    {
       "id": "af_97d66a66a5e4224dbe7349dc755d9e06",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/workspace/lease.ts",

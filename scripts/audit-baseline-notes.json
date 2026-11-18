@@ -8981,12 +8981,6 @@
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
     },
-    "af_9718faef6b40dd0388688f6d3e31dd4e": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_97508cc15f8188b1910b7fbc674b69b0": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -20694,6 +20688,16 @@
         "af_e29015c8eb855aa149df4b28d2b0e309",
         "af_e94dc80aa48a7b755831793618a94f27",
         "af_ff0331ffc23c790b33efc1081519bcf9"
+      ]
+    },
+    {
+      "at": "2026-11-18T21:18:02.781Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_9718faef6b40dd0388688f6d3e31dd4e"
       ]
     }
   ]
