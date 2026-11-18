@@ -16,20 +16,13 @@ import { IdleCompaction } from "@/nocowboy/session/idle-compaction" // nocowboy_
 import { ToolCancellation } from "@/nocowboy/session/tool-cancellation" // nocowboy_change - abort reaches running tools
 import { KiloCostPropagation } from "@/nocowboy/session/cost-propagation"
 import { runTurnBoundary } from "@/nocowboy/session/turn-boundary" // nocowboy_change - pre-step stage with a deadline
+import { runTurnEnd, type TurnEndState } from "@/nocowboy/session/turn-end" // nocowboy_change - post-turn decision stage
+import { PROCESS_STARTED_AT } from "@/nocowboy/session/turn-end/preflight" // nocowboy_change - one process-start epoch for restored goals
 import { resolveTools } from "@/nocowboy/session/tool-runtime" // nocowboy_change - tool layer: deadlines, busy lease, heartbeat
-import { GoalService, isRestoredFromPreviousRun, restoredGoalNotice, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
-import { Autopilot, AUTO_CONTINUE_MAX } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
+import { GoalService, isRestoredFromPreviousRun, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
+import { Autopilot } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import { readStageNotes } from "@/nocowboy/session/preflight-stages" // the durable stage decides who works on an item now
-import { hasBlockingEscalation, readOpenEscalations } from "@/nocowboy/session/open-escalations" // nocowboy_change - ADR-015 escalation dispatch
-import {
-  REPEATED_FINAL_LIMIT,
-  collectProgress,
-  evidenceText,
-  repeatedFinals,
-  sameProgress,
-  wallClockExhausted,
-  type ProgressSnapshot,
-} from "@/nocowboy/session/goal-liveness" // nocowboy_change - measured liveness for an autonomous goal
+import { readOpenEscalations } from "@/nocowboy/session/open-escalations" // nocowboy_change - ADR-015 escalation dispatch
 import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
@@ -180,8 +173,6 @@ const elog = EffectLogger.create({ service: "session.prompt" })
 
 // Used to tell a goal restored from disk (created by an earlier process) apart
 // from one set in this run, so the user is warned exactly once.
-const PROCESS_STARTED_AT = Date.now() - Math.round(process.uptime() * 1000)
-const restoredGoalNotified = new Set<SessionID>()
 
 type ReferencePromptMetadata = {
   name: string
@@ -1695,15 +1686,11 @@ export const layer = Layer.effect(
       closeReasons.delete(sessionID)
       let compactionAttempts = 0
       let stopHookContinues = 0
-      let autoContinues = 0 // nocowboy_change - autopilot per-turn continuation budget
-      // nocowboy_change - liveness of a judged goal: the repository fingerprint
-      // and the last assistant finals. A goal that keeps "verifying" the same
-      // state is stopped instead of re-injected forever (2026-11-10 loop).
-      let progress: ProgressSnapshot | undefined
-      let progressCount = 0
-      const recentFinals: string[] = []
-      // nocowboy_change - track consecutive continuations on an unchanged stage
-      const autoStages = new Map<string, { key: string; count: number }>()
+      // nocowboy_change - autopilot turn-end state: the per-turn continuation
+      // budget, the judged-goal liveness (repository fingerprint and recent
+      // assistant finals) and the stall key per session. The turn-end stage owns
+      // it, so the core keeps no continuation logic.
+      const turnEnd: TurnEndState = { autoContinues: 0, progressCount: 0, recentFinals: [], autoStages: new Map() }
       // nocowboy_change - throttled self-heal of merged-but-unrecorded stages
       const ctx = yield* InstanceState.context
       const leaseRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
@@ -2339,478 +2326,36 @@ export const layer = Layer.effect(
           }
 
           // nocowboy_change - Goal judge + autopilot continuation. Evaluated once
-          // the model has stopped for this turn.
-          // A tool-call step is mid-turn, not a turn boundary: judging there
-          // inflates the turn counter and can stop a run mid-ReAct. The judge
-          // runs against the fresh transcript so it sees the step it judges
-          // (the top-of-loop `msgs` snapshot predates this step).
+          // the model has stopped for this turn; the stage owns every decision
+          // (preflight, completion, judge, liveness, continuation).
           const goal = result !== "stop" && finished ? GoalService.get(sessionID) : undefined
-          let roadmapBlocked = false
-          if (goal) goalBlock: {
-            // A stale process must not inject the next turn: the lifecycle tools
-            // refuse mutations, and injecting continuations would burn tokens in
-            // a stop/inject loop. The latch is cleared by process restart.
-            if (Autopilot.isStaleHalted(sessionID)) {
-              yield* slog.warn("autopilot continuation suppressed: stale harness build", {})
-              break goalBlock
-            }
-            // A goal persisted by an earlier process is restored here: tell the
-            // user once, so a session that keeps working is explained.
-            if (isRestoredFromPreviousRun(goal, PROCESS_STARTED_AT) && !restoredGoalNotified.has(sessionID)) {
-              restoredGoalNotified.add(sessionID)
-              yield* sessions.updatePart({
-                id: PartID.ascending(),
-                messageID: handle.message.id,
+          if (goal) {
+            const end = yield* runTurnEnd(
+              {
                 sessionID,
-                type: "text",
-                text: restoredGoalNotice(goal),
-                ignored: true,
-              })
-            }
-            // Deterministic roadmap signal. The default autopilot scope is the
-            // whole roadmap, so its completion is decided from docs/roadmap.json
-            // — the LLM judge only sees the transcript and can false-positive
-            // "met" while later items are still pending (the R01 → R02 stop).
-            const roadmapRootForRun = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-            let summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
-            // A live run must not keep implementing a plan the human has to
-            // repair. A broken roadmap (dependency cycle, unknown status,
-            // duplicate/colliding id, malformed verify) is not a soft warning:
-            // pause the run and show the exact errors instead of working the
-            // wrong item. The command gate does the same before arming.
-            if (goal.roadmap) {
-              const health = readRoadmapHealth(roadmapRootForRun)
-              if (!health.ok) {
-                const paused = GoalService.setAuto(sessionID, false)
-                yield* releaseRunLease()
-                yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: paused ?? null })
-                yield* sessions.updatePart({
-                  id: PartID.ascending(),
-                  messageID: handle.message.id,
-                  sessionID,
-                  type: "text",
-                  text: `${formatRoadmapHealth(health)}\n\nRoadmap run paused: fix these errors, then resume it. Nothing was merged or audited.`,
-                  ignored: true,
-                })
-                yield* Effect.logWarning("roadmap run paused: roadmap health errors", {
-                  errors: health.errors.map((issue) => issue.code),
-                })
-                roadmapBlocked = true
-                break goalBlock
-              }
-            }
-            // Completion audit runs BEFORE the completion decision, not after. The last
-            // merged item must be checked against the whole roadmap too; ending
-            // the run on `roadmapComplete` alone would declare success while the
-            // final merge stays unaudited. ensureAuditBase first so a restored or
-            // legacy goal has a baseline, then run the audit when one is due.
-            GoalService.ensureAuditBase(sessionID, summary.done)
-            const auditState = GoalService.get(sessionID) ?? goal
-            const auditResult = goal.roadmap
-              ? yield* Effect.promise(() =>
-                  RoadmapAudit.runIfDue({
-                    root: roadmapRootForRun,
-                    sessionID,
-                    goal: auditState,
-                  }),
-                )
-              : { pending: false, ran: false, text: "" }
-            // A passing audit promotes in_review -> done and archives it, so the
-            // pre-audit summary is stale by construction. Re-read it before the
-            // completion decision, otherwise a successful final audit could
-            // never let the run end.
-            if (auditResult.ran) {
-              summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
-            }
-            let auditDue = auditResult.pending
-            let audit = auditResult.text
-            if (auditDue && !audit) {
-              audit = Autopilot.auditInstruction({
-                pending: true,
-                merged: auditState.mergedSinceAudit,
-                last: auditState.audit,
-                inProgress: summary.inProgress,
-              })
-            }
-            if (Autopilot.runShouldEnd(goal, summary, auditDue)) {
-              yield* Effect.logInfo("roadmap complete and audited, stopping autopilot")
-              GoalService.clear(sessionID)
-              yield* releaseRunLease()
-              yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
-              return "break" as const
-            }
-            // ADR-024: the machine frontier is empty and every remaining blocker
-            // is escalated. Stopping here is honest; spinning until the turn
-            // budget is not, and reporting "done" would be a lie.
-            const humanBlocked = Autopilot.humanBlockedStop(summary)
-            if (humanBlocked.stop) {
-              yield* Effect.logInfo("roadmap run paused: only escalated work remains", {
-                sessionID,
-                items: humanBlocked.items,
-              })
-              yield* bus
-                .publish(TuiEvent.ToastShow, {
-                  title: "Roadmap paused — needs a human",
-                  message: humanBlocked.text ?? "Only escalated items remain.",
-                  variant: "warning",
-                  duration: 15000,
-                })
-                .pipe(Effect.ignore)
-              GoalService.clear(sessionID)
-              yield* releaseRunLease()
-              yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
-              return "break" as const
-            }
-            // The judge runs for a custom goal, or for a roadmap goal when the
-            // roadmap cannot be read (no deterministic signal to trust).
-            const useJudge = Autopilot.judgeRequired(goal.roadmap === true, summary)
-            // The judge transcript is only needed when the judge runs. Building
-            // it is O(history) and used to run every turn even for a roadmap
-            // goal, so it is gated to keep the unbounded roadmap run cheap.
-            const judgeModelMsgs = useJudge
-              ? yield* MessageV2.toModelMessagesEffect(
-                  NoCowboySessionPromptQueue.scope(sessionID, yield* MessageV2.filterCompactedEffect(sessionID)),
-                  model,
-                )
-              : []
-            // Resolve the real language model for the judge. Passing the
-            // Provider.Model metadata (the old `model as any`) made
-            // generateObject throw, so a goal could never be judged "met".
-            // Skipped entirely when the roadmap decides completion, so a
-            // roadmap run never depends on the judge model being reachable.
-            const judgeModel = useJudge
-              ? yield* provider.getLanguage(model).pipe(Effect.catchCause(() => Effect.succeed(undefined)))
-              : undefined
-            if (useJudge && !judgeModel) {
-              // Structural failure (provider/model cannot be resolved), not a
-              // "not met" verdict. Auto-injecting here would spend tokens on a
-              // goal that can never be judged satisfied, so the autopilot
-              // continuation is suppressed for this turn.
-              yield* Effect.logWarning("goal judge model unavailable; autopilot continuation suppressed", {
-                sessionID,
-              })
-            }
-            const goalMet = useJudge && judgeModel
-              ? yield* Effect.promise(() =>
-                  GoalService.evaluate({
-                    condition: goal.condition,
-                    messages: judgeModelMsgs,
-                    model: judgeModel,
-                    evidence: evidenceText(progress),
-                  }),
-                )
-              : null
-            if (goalMet?.ok || goalMet?.impossible) {
-              yield* Effect.logInfo(goalMet?.ok ? "goal met, stopping" : "goal impossible, stopping")
-              GoalService.clear(sessionID)
-              yield* releaseRunLease()
-              yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
-              return "break" as const
-            }
-            if (GoalService.exhausted(sessionID)) {
-              yield* Effect.logInfo("goal turn budget exhausted, stopping")
-              GoalService.clear(sessionID)
-              yield* releaseRunLease()
-              yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
-              return "break" as const
-            }
-            GoalService.bumpReact(sessionID)
-            // Carry the current roadmap step, progress and the remaining-work
-            // checklist on every bump, so the TUI can show which item the run is
-            // on and the sidebar can list what is left. `summary` is already read
-            // above; a custom goal omits these instead of inventing them.
-            // No `?? goal` fallback here: a concurrent /goal clear must publish
-            // null (the goal is gone), not resurrect the stale in-memory object.
-            const bumped = GoalService.get(sessionID)
-            const roadmapInfo =
-              goal.roadmap && summary.hasFeatures
-                ? {
-                    stage: Autopilot.currentStage(summary),
-                    done: summary.done,
-                    total: summary.total,
-                    items: Autopilot.actionItems(summary),
-                  }
-                : undefined
-            yield* bus.publish(NoCowboySession.Event.Goal, {
-              sessionID,
-              goal: bumped ? (roadmapInfo ? { ...bumped, ...roadmapInfo } : bumped) : null,
-            })
-
-            // Deterministic stage gate (+ stall guard): read the roadmap so every
-            // continuation says whether a stage is still in progress (finish and
-            // get it reviewed first) or whether the next item may start. The
-            // stall key tracks actionable roadmap items only for a roadmap goal;
-            // a custom judged goal keeps the old in-progress key so its own
-            // budget, not the roadmap, decides when it stops.
-            let inProgress = summary.inProgress
-            const stallKey =
-              goal.roadmap && summary.hasFeatures
-                ? [...summary.actionable].sort().join(",")
-                : [...inProgress].sort().join(",")
-            const stall = Autopilot.stallAction({ key: stallKey, previous: autoStages.get(sessionID) })
-            autoStages.set(sessionID, { key: stallKey, count: stall.count })
-
-            // Autopilot: the model stopped on its own but the goal is not met.
-            // Inject a synthetic continuation so the run keeps going with no
-            // human "continue". hasFollowup guards against piling up when the
-            // user already queued something newer. A stalled stage (with no
-            // progress across many turns) stops the injection instead of burning
-            // tokens forever.
-            // nocowboy_change - liveness guard for a judged goal. The repository
-            // is the only proof that a turn did work: a continuation repeating
-            // the same fingerprint is the 2026-11-10 loop (a goal re-sending a
-            // task a routed turn had already completed). Roadmap runs are
-            // excluded — the roadmap itself bounds and changes them.
-            if (goal.auto && goal.roadmap !== true) {
-              const measured = collectProgress(leaseRoot)
-              const stopGoal = (reason: string, message: string) =>
-                Effect.gen(function* () {
-                  yield* Effect.logInfo("autopilot liveness stop", { sessionID, reason, head: measured?.head })
-                  yield* bus
-                    .publish(TuiEvent.ToastShow, { message, variant: "warning", duration: 8000 })
-                    .pipe(Effect.ignore)
-                  GoalService.clear(sessionID)
-                  yield* releaseRunLease()
-                  yield* bus.publish(NoCowboySession.Event.Goal, { sessionID, goal: null })
-                  return "break" as const
-                })
-              if (measured) {
-                const state = sameProgress(
-                  progress ? { fingerprint: progress.fingerprint, count: progressCount } : undefined,
-                  measured.fingerprint,
-                )
-                progress = measured
-                progressCount = state.count
-                if (state.stalled) {
-                  return yield* stopGoal(
-                    "stalled: no repo change",
-                    `Autopilot stopped: no repository change across ${state.count} turns (HEAD ${measured.head}). The goal is cleared — report the blocker or re-arm it explicitly.`,
-                  )
-                }
-              }
-              // The final text lives on the persisted message, not on the
-              // processor handle (which carries the info only).
-              const persisted = yield* sessions.findMessage(sessionID, (m) => m.info.id === handle.message.id)
-              if (Option.isSome(persisted)) recentFinals.push(assistantText(persisted.value))
-              if (recentFinals.length > REPEATED_FINAL_LIMIT) recentFinals.shift()
-              if (repeatedFinals(recentFinals)) {
-                return yield* stopGoal(
-                  "stalled: repeated report",
-                  "Autopilot stopped: the last turns reported the same state. The goal is cleared.",
-                )
-              }
-              if (
-                wallClockExhausted({
-                  createdAt: goal.createdAt,
-                  now: Date.now(),
-                  auto: goal.auto,
-                  // The surrounding branch already excluded roadmap goals.
-                  roadmap: false,
-                })
-              ) {
-                return yield* stopGoal(
-                  "wall clock exhausted",
-                  "Autopilot stopped: the goal exceeded its wall-clock budget. The goal is cleared; re-arm it if the work is still needed.",
-                )
-              }
-            }
-
-            // ADR-015 stop-gate: read the open escalations once per boundary and
-            // let a blocking P0 halt the continuation (best-effort read).
-            const escalationCtx = yield* InstanceState.context
-            const boundaryEscalations = yield* Effect.promise(() => readOpenEscalations(escalationCtx.directory))
-            if (
-              // A stop hook already injected this turn's continuation; do not
-              // also inject the goal one, or the loop would start two turns.
-              !stopHookContinued &&
-              stall.action !== "stop" &&
-              // A roadmap goal needs no judge: its stop is deterministic, so it
-              // must keep going even when the judge model cannot be resolved.
-              (!useJudge || judgeModel) &&
-              Autopilot.shouldContinue({
-                auto: goal.auto,
-                stopped: !!finished,
-                blocked: result === "stop",
-                // ADR-015 stop-gate: an open blocking P0 waits for a human
-                // decision instead of letting the loop burn another step.
-                blockingEscalation: hasBlockingEscalation(boundaryEscalations),
-                continues: autoContinues,
-                // The goal's turn budget is the real autopilot budget; the
-                // default AUTO_CONTINUE_MAX only applies when a goal gives none.
-                // An unbounded roadmap goal (maxTurns 0) has no cap, but a
-                // roadmap goal without a readable roadmap falls back to the
-                // per-turn cap so it cannot spin forever.
-                max: goal.roadmap && !summary.hasFeatures ? AUTO_CONTINUE_MAX : goal.maxTurns,
-                // A prompt queued behind the turn — including behind a handoff
-                // chain — is pending USER input: the autopilot must not inject.
-                followupPending: NoCowboySessionPromptQueue.hasFollowup(sessionID),
-                // A live handoff chain is its own driver for this turn. Injecting
-                // here would re-send the goal condition the chain is already
-                // executing (the 2026-11-10 loop).
-                handoffActive: NoCowboySessionPromptQueue.handoffActive(sessionID),
-              })
-            ) {
-              autoContinues++
-              // The audit was already evaluated above (before the completion
-              // check); reuse that result so the expensive verifier never runs
-              // twice in one turn.
-              //
-              // A goal cleared during the turn (goal_clear, the session being
-              // deleted, a transfer to another window) must stop the loop. The
-              // start-of-turn snapshot is stale by definition: falling back to
-              // it re-injected work nobody owned (the 2026-11-05 ghost run).
-              continuation: {
-              const contGoal = GoalService.get(sessionID)
-              if (!contGoal) {
-                yield* Effect.logInfo("autopilot stopped: goal was cleared during the turn", { sessionID })
-                break continuation
-              }
-              const isolated = goal.roadmap === true && goal.isolate !== false
-              // Roadmap runs work in batches: width comes from the goal, and
-              // a custom goal is always sequential. The stored value may be
-              // absent for a run started by an older build. Parallelism
-              // requires isolation — --no-isolate runs sequential whatever the
-              // goal stores, because workers without worktrees would overwrite
-              // each other in the human's tree.
-              const parallel = isolated ? roadmapParallel(goal.parallel) : 1
-              // The batch is the items that may START now: actionable,
-              // dependency-satisfied, roadmap order, capped by the stored width;
-              // in-flight items keep it. Width is the real batch size, so a
-              // sequential roadmap gets sequential instructions instead of a
-              // batch prompt (and no worktrees for blocked prerequisites).
-              // A worktree left by an interrupted process IS work in flight even
-              // when its row never reached in_progress; it leads the batch, or a
-              // restart orphans the half-done item and starts the next one.
-              let resumableIDs: string[] = []
-              let worktreesKnown = false
-              if (isolated && !TaskWorktree.isTaskWorktreeRoot(roadmapRootForRun, ctx.directory)) {
-                // Reconcile merged-but-unrecorded stages before resuming: a
-                // crashed finish must not leave the plan describing stale state.
-                // It can also UNDO a false merge (a crash-recovery bug once
-                // moved four unfinished tickets to merged because a branch
-                // with no commits is trivially an ancestor of HEAD), so the
-                // summary must be re-read before the batch is computed.
-                yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRootForRun, repair: true }))
-                const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRootForRun }))
-                resumableIDs = listed.ok ? listed.items.map((item) => item.id) : []
-                worktreesKnown = listed.ok
-                summary = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRootForRun))
-                inProgress = summary.inProgress
-              }
-              // nocowboy_change — durable slot pool: a claim is persisted,
-              // survives a restart and is never duplicated; a merged/blocked item
-              // releases its slot and the next ready item is claimed at once.
-              // A review whose agent spent its retry budget cannot progress on
-              // its own. The harness names it first and claims no new item
-              // beside it: a stuck review is a blocker, not a free slot.
-              const stuckReviews = exhaustedTasks(roadmapRootForRun, [...inProgress, ...summary.inReview])
-              const pool = Autopilot.poolBatch({
-                root: roadmapRootForRun,
-                summary,
-                width: parallel,
-                inProgress,
-                existingWorktrees: resumableIDs,
-                ...(worktreesKnown ? { worktreeEvidence: true } : {}),
-                stuckReviews,
-                fill: !auditDue,
-              })
-              // An item in flight keeps its row `planned` until it merges, so
-              // the roadmap's `in_progress` list cannot be the in-flight set.
-              // The pool's active claims are; the continuation names them and
-              // never claims a batch the harness did not grant.
-              const batch = pool.active
-              const width = Math.max(1, batch.length)
-              const worktrees: TaskWorktree.TaskWorktreeInfo[] = []
-              let worktreeError: string | undefined
-              let dirty: string[] = []
-              let insideWorktree = false
-              // While completion-audit is pending, no NEW work may start, but items
-              // already in flight must still finish and merge. Re-attach their
-              // worktrees so the continuation carries the directories even when
-              // the pending audit suppresses starting a new batch.
-              if (isolated && (!auditDue || inProgress.length > 0)) {
-                const repoRoot = ctx.worktree !== "/" ? ctx.worktree : ctx.directory
-                const alreadyInside = TaskWorktree.isTaskWorktreeRoot(repoRoot, ctx.directory)
-                insideWorktree = alreadyInside
-                if (!alreadyInside) {
-                  // The harness provisions the worktrees — the conductor should
-                  // never have to remember a git command. Idempotent: an existing
-                  // branch/worktree from an interrupted run is re-attached.
-                  // Entering with auditDue is only possible for in-flight items,
-                  // so no new work starts while the audit is pending.
-                  const metrics = roadmapMetrics(roadmapRootForRun, goal)
-                  for (const item of batch) {
-                    const prepared = yield* Effect.promise(() =>
-                      TaskWorktree.ensure({ root: roadmapRootForRun, id: item, ...(metrics ? { metrics } : {}) }),
-                    )
-                    if (prepared.ok) worktrees.push(prepared.info)
-                    else worktreeError ??= prepared.error
-                  }
-                  const trunkRoadmap = roadmapMetadataFromConfig(yield* config.get())
-                  const changes = yield* Effect.promise(() =>
-                    TaskWorktree.trunkChanges(roadmapRootForRun, trunkRoadmap ? { roadmap: trunkRoadmap } : {}),
-                  )
-                  if (changes.ok) dirty = changes.blocked
-                }
-              }
-              const isolation =
-                isolated && (!auditDue || inProgress.length > 0)
-                  ? Autopilot.isolationInstruction({
-                      enabled: isolated,
-                      parallel: width,
-                      inProgress,
-                      worktrees,
-                      ...(worktreeError ? { error: worktreeError } : {}),
-                      ...(dirty.length > 0 ? { dirty } : {}),
-                      ...(insideWorktree ? { inside: true } : {}),
-                      ...(auditDue ? { auditDue: true } : {}),
-                    })
-                  : ""
-              const remediation = Autopilot.remediationInstruction(summary.remediations ?? [])
-              // Only the first continuation carries the long scope+resume
-              // briefing: every later turn already has the protocol in context
-              // and receives the harness-resolved batch and worktrees below.
-              const fullBriefing = contGoal.react <= 1
-              const continuation = Autopilot.buildContinuation({
-                sessionID,
-                goal: contGoal,
-                evidence: evidenceText(progress),
-                // The pool, not the roadmap status column, is the in-flight set.
-                inProgress: batch,
-                claimed: pool.claimed,
-                escalate: stall.action === "escalate",
-                parallel: width,
-                isolation,
-                audit,
-                remediation,
-                blocked: Autopilot.blockedInstruction(summary),
-                inReview: summary.inReview,
-                stages: readStageNotes(roadmapRootForRun, [...inProgress, ...summary.inReview]),
-                stuckReviews,
-                auditDue,
-                roadmap: goal.roadmap === true,
-                full: fullBriefing,
-                previous: {
-                  agent: agent.name,
-                  model: {
-                    providerID: model.providerID,
-                    modelID: model.id,
-                    variant: overrideAgent?.variant ?? lastUser.model.variant,
-                  },
-                  tools: lastUser.tools,
-                },
-              })
-              yield* sessions.updateMessage(continuation.info)
-              yield* sessions.updatePart(continuation.part)
-              // The queued synthetic message is hidden by scope() unless it is
-              // retargeted as an owned follow-up, so the next turn sees it.
-              NoCowboySessionPromptQueue.retarget(sessionID, continuation.info.id)
-              yield* Effect.logInfo("autopilot injected a continuation", { turn: contGoal.react })
-              }
-            }
+                message: handle.message,
+                model,
+                provider,
+                agent,
+                lastUser,
+                ...(overrideAgent ? { overrideAgent } : {}),
+                directory: ctx.directory,
+                worktree: ctx.worktree,
+                bus,
+                sessions,
+                config,
+                releaseRunLease: releaseRunLease(),
+                leaseRoot,
+                metricsFor: (target) => roadmapMetrics(leaseRoot, target),
+                warn: (message, fields) => Effect.sync(() => slog.warn(message, fields)),
+              },
+              turnEnd,
+              { result, finished: !!finished, stopHookContinued },
+              goal,
+            )
+            if (end.action === "break") return "break" as const
           }
 
-          if (roadmapBlocked) return "break" as const
           if (result === "stop") {
             if (handle.message.error) closeReasons.set(sessionID, "error")
             return "break" as const
