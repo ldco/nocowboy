@@ -5,11 +5,12 @@
 // into docs/roadmap.json is a separate, deliberate step.
 
 import { afterEach, describe, expect, it } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createBacklogTicket } from "@/nocowboy/roadmap/backlog-new"
+import { detectProjectRoot } from "@/nocowboy/roadmap/project-root"
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url))
 const INDEX = join(REPO_ROOT, "packages", "opencode", "src", "index.ts")
@@ -86,6 +87,40 @@ describe("createBacklogTicket", () => {
     expect(existsSync(join(root, "docs", "backlog", "1.27.8"))).toBe(false)
   })
 
+  it("writes into the root backlog when run from a package subdirectory", () => {
+    const root = project({ versions: [], features: [{ id: "x", title: "X", status: "planned" }] })
+    const sub = join(root, "packages", "opencode")
+    mkdirSync(sub, { recursive: true })
+
+    const spawned = Bun.spawnSync(
+      ["bun", "run", "--conditions=browser", INDEX, "backlog", "new", "1.24.0", "From subfolder"],
+      { cwd: sub, stdout: "pipe", stderr: "pipe" },
+    )
+    const stdout = new TextDecoder().decode(spawned.stdout)
+    const stderr = new TextDecoder().decode(spawned.stderr)
+
+    expect(stderr).toBe("")
+    expect(spawned.exitCode).toBe(0)
+    expect(stdout).toContain(join(root, "docs", "backlog", "1.24.0", "from-subfolder.md"))
+    expect(existsSync(join(root, "docs", "backlog", "1.24.0", "from-subfolder.md"))).toBe(true)
+    expect(existsSync(join(sub, "docs"))).toBe(false)
+  }, 60000)
+
+  it("falls back to cwd outside git and without a roadmap", () => {
+    const bare = mkdtempSync(join(tmpdir(), "nocowboy-backlog-bare-"))
+    roots.push(bare)
+
+    const spawned = Bun.spawnSync(
+      ["bun", "run", "--conditions=browser", INDEX, "backlog", "new", "1.24.0", "No roadmap"],
+      { cwd: bare, stdout: "pipe", stderr: "pipe" },
+    )
+    const stdout = new TextDecoder().decode(spawned.stdout)
+
+    expect(spawned.exitCode).toBe(0)
+    expect(stdout).toContain(join(bare, "docs", "backlog", "1.24.0", "no-roadmap.md"))
+    expect(existsSync(join(bare, "docs", "backlog", "1.24.0", "no-roadmap.md"))).toBe(true)
+  }, 60000)
+
   it("creates the ticket through the real CLI tree", () => {
     const root = project()
     const spawned = Bun.spawnSync(
@@ -97,7 +132,7 @@ describe("createBacklogTicket", () => {
 
     expect(stderr).toBe("")
     expect(spawned.exitCode).toBe(0)
-    expect(stdout).toContain("Created docs/backlog/1.24.0/cli-ticket.md")
+    expect(stdout).toContain(join(root, "docs", "backlog", "1.24.0", "cli-ticket.md"))
     expect(existsSync(join(root, "docs", "backlog", "1.24.0", "cli-ticket.md"))).toBe(true)
 
     const duplicate = Bun.spawnSync(
@@ -107,4 +142,25 @@ describe("createBacklogTicket", () => {
     expect(duplicate.exitCode).toBe(1)
     expect(new TextDecoder().decode(duplicate.stderr)).toContain("already exists")
   }, 60000)
+})
+
+describe("detectProjectRoot", () => {
+  it("returns a git worktree root from a package subdirectory", () => {
+    const root = mkdtempSync(join(tmpdir(), "nocowboy-root-git-"))
+    roots.push(root)
+    const sub = join(root, "packages", "opencode")
+    mkdirSync(sub, { recursive: true })
+    mkdirSync(join(root, "docs"), { recursive: true })
+    writeFileSync(join(root, "docs", "roadmap.json"), '{ "versions": [], "features": [] }\n')
+    const init = Bun.spawnSync(["git", "init", "-q"], { cwd: root })
+    expect(init.exitCode).toBe(0)
+
+    expect(realpathSync(detectProjectRoot(sub))).toBe(realpathSync(root))
+  })
+
+  it("falls back to cwd when no ancestor has a roadmap", () => {
+    const bare = mkdtempSync(join(tmpdir(), "nocowboy-root-bare-"))
+    roots.push(bare)
+    expect(detectProjectRoot(bare)).toBe(bare)
+  })
 })

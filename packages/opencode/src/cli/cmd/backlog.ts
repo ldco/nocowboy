@@ -6,7 +6,9 @@
 // the feature's `source` and moves the file to `working/`.
 
 import { EOL } from "os"
+import { join } from "path"
 import { createBacklogTicket } from "@/nocowboy/roadmap/backlog-new"
+import { detectProjectRoot } from "@/nocowboy/roadmap/project-root"
 import { cmd } from "./cmd"
 
 export const BacklogCommand = cmd({
@@ -21,16 +23,19 @@ export const BacklogCommand = cmd({
         command: "new <version> <title>",
         describe: "create docs/backlog/<version>/<slug>.md from the ticket template",
         handler: (args: any) => {
+          // Run from a package subdirectory the ticket must still land in the
+          // root backlog: the importer reads only the root's docs/backlog.
+          const root = detectProjectRoot()
           const result = createBacklogTicket({
-            root: process.cwd(),
+            root,
             version: String(args.version ?? ""),
             title: String(args.title ?? ""),
           })
-          if (!result.ok) {
-            process.stderr.write(`❌ ${result.error}${EOL}`)
+          if (!result.ok || !result.path) {
+            process.stderr.write(`❌ ${result.error ?? "no ticket path"}${EOL}`)
             process.exit(1)
           }
-          process.stdout.write(`✅ Created ${result.path}${EOL}`)
+          process.stdout.write(`✅ Created ${join(root, result.path)}${EOL}`)
           process.exit(0)
         },
       })

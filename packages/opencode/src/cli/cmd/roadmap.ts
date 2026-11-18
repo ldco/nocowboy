@@ -10,6 +10,7 @@ import { cliImportRefusal } from "@/nocowboy/roadmap/backlog-import-guard"
 import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import { closeTasksForFinishedFeatures } from "@/nocowboy/roadmap/task-link"
+import { detectProjectRoot } from "@/nocowboy/roadmap/project-root"
 import { roadmapWork } from "@/nocowboy/roadmap/work"
 import { runMetricsCli } from "@/nocowboy/roadmap/metrics"
 import { runWidthBenchmarkCli } from "@/nocowboy/roadmap/width-benchmark"
@@ -20,49 +21,6 @@ import type { VerifyDef } from "@/nocowboy/roadmap/verify"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import { cmd } from "./cmd"
 import { UI } from "../ui"
-
-/** True when a roadmap.json exists at `dir` and declares at least one feature. */
-function hasFeatures(dir: string): boolean {
-  try {
-    const raw = readFileSync(join(dir, "docs", "roadmap.json"), "utf-8")
-    const data = JSON.parse(raw) as { features?: unknown[] }
-    return Array.isArray(data.features) && data.features.length > 0
-  } catch {
-    return false
-  }
-}
-
-/** Detect project root: prefer the roadmap that actually has features.
- *
- * A stale empty `docs/roadmap.json` template (e.g. left inside a package
- * directory) must never shadow the real roadmap — that silently turns the
- * whole verification step into a no-op. */
-function detectProjectRoot(): string {
-  const cwd = process.cwd()
-  const candidates: string[] = [cwd]
-
-  try {
-    const gitRoot = execSync("git rev-parse --show-toplevel", {
-      encoding: "utf-8",
-      timeout: 5000,
-      killSignal: "SIGKILL",
-      // Suppress git's stderr: outside a repo this prints a scary "fatal: not a
-      // git repository" even though we handle the failure. NoCowboy works fine
-      // outside git — don't leak that message to the user's terminal.
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim()
-    candidates.push(gitRoot, dirname(cwd), dirname(dirname(cwd)))
-  } catch {
-    candidates.push(dirname(cwd), dirname(dirname(cwd)))
-  }
-
-  const unique = [...new Set(candidates)]
-  // 1. The first candidate whose roadmap actually has features.
-  for (const dir of unique) if (hasFeatures(dir)) return dir
-  // 2. Otherwise the first candidate that has a roadmap at all.
-  for (const dir of unique) if (existsSync(join(dir, "docs", "roadmap.json"))) return dir
-  return unique[0] ?? cwd
-}
 
 const PROJECT_ROOT = detectProjectRoot()
 const DATA_PATH = join(PROJECT_ROOT, "docs", "roadmap.json")
