@@ -4289,6 +4289,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_450c53648a9a60ce2770cff92793223d": {
+      "owner": "nocowboy-core",
+      "reason": "tui-session-route-split: functions moved verbatim out of routes/session/index.tsx into message/ and tools/; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_4531122ba891e3a2b73cfedbabc37500": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5470,6 +5476,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_57eb72bdcbdd45a062c4dc793508e7dd": {
+      "owner": "nocowboy-core",
+      "reason": "tui-session-route-split: functions moved verbatim out of routes/session/index.tsx into message/ and tools/; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_5823e210e896ce6ef142dc3418e7f93b": {
       "owner": "nocowboy-core",
@@ -7030,6 +7042,12 @@
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
+    },
+    "af_72e11cb6e46eb7d40a28a9eb9a311ed0": {
+      "owner": "nocowboy-core",
+      "reason": "tui-session-route-split: functions moved verbatim out of routes/session/index.tsx into message/ and tools/; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_730df6adc265227fa17e20ffe78ac45d": {
       "owner": "nocowboy-core",
@@ -11273,6 +11291,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_bf15e17a35eeece91ee531d8c936215e": {
+      "owner": "nocowboy-core",
+      "reason": "tui-session-route-split: functions moved verbatim out of routes/session/index.tsx into message/ and tools/; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_bf5605018ca7ffdad33e7ead0eede8b4": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -13318,6 +13342,12 @@
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
+    },
+    "af_e2248951aa13e76cd672b0a3e41ba70c": {
+      "owner": "nocowboy-core",
+      "reason": "tui-session-route-split: functions moved verbatim out of routes/session/index.tsx into message/ and tools/; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_e273a9d7e4eb36ffa56f39731e092803": {
       "owner": "nocowboy-core",
@@ -19062,6 +19092,19 @@
         "af_d68f96748cabd1ad8201608287e7858b",
         "af_d8608db059b9567dd422c9d125ce1071",
         "af_f3eee580a21c60f3b054cf5c09cebf3e"
+      ]
+    },
+    {
+      "at": "2026-11-19T01:43:38.472Z",
+      "kind": "structure",
+      "reason": "tui-session-route-split: functions moved verbatim out of routes/session/index.tsx into message/ and tools/; same bodies, same lengths, new paths",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_450c53648a9a60ce2770cff92793223d",
+        "af_57eb72bdcbdd45a062c4dc793508e7dd",
+        "af_72e11cb6e46eb7d40a28a9eb9a311ed0",
+        "af_bf15e17a35eeece91ee531d8c936215e",
+        "af_e2248951aa13e76cd672b0a3e41ba70c"
       ]
     }
   ],
