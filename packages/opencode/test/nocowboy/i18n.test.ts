@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { I18n, phrases, translatePhrase } from "@tui/context/i18n-catalog"
 import { resetI18n, tData } from "@tui/context/i18n"
@@ -77,10 +77,11 @@ describe("i18n dictionary", () => {
   })
 
   test("the prompt status bar has no hardcoded English system messages", () => {
-    const src = readFileSync(
-      path.join(import.meta.dir, "../../src/nocowboy/cli/cmd/tui/component/prompt/index.tsx"),
-      "utf-8",
-    )
+    // The prompt is split across modules: the invariant covers the directory.
+    const dir = path.join(import.meta.dir, "../../src/nocowboy/cli/cmd/tui/component/prompt")
+    const files = readdirSync(dir).filter((name) => name.endsWith(".ts") || name.endsWith(".tsx"))
+    expect(files.length).toBeGreaterThan(10)
+    const src = files.map((name) => readFileSync(path.join(dir, name), "utf-8")).join("\n")
     for (const literal of [
       "again to exit",
       "again to interrupt",
@@ -90,7 +91,7 @@ describe("i18n dictionary", () => {
       "retrying in",
       "gemini is way too hot right now",
     ]) {
-      expect(src, `prompt/index.tsx still has the literal ${literal}`).not.toContain(literal)
+      expect(src, `prompt/ still has the literal ${literal}`).not.toContain(literal)
     }
     expect(src).toContain('"status.stallBetweenEvents"')
     expect(src).toContain('t("status.stallAborting"')

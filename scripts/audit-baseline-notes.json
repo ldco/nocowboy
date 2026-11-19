@@ -905,6 +905,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_0eefa6f2e830de2bb5759a8631894082": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_0f36948d3cf8fba80723d3bc264449f5": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -4121,6 +4127,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_42a5c5f596cad7c06a97819f80ceceb6": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_42b5ee3625f116871a3cef83edba2d09": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -4702,6 +4714,12 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
+    },
+    "af_4d3cb4981397762a0797be504f7b918f": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_4d42a7f92e31f938c474efa488c80706": {
       "owner": "nocowboy-core",
@@ -5357,6 +5375,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_56c9cdab3615e95838fa03a1d2f178b2": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_56ca6810c9119e7fcb7d31f5e28ad4cf": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5902,6 +5926,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_60441c316f71d7e4ec1bcb8e74f50437": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_605963d06f8ad0f0a874e965f50f0b0b": {
       "owner": "nocowboy-core",
@@ -6484,6 +6514,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_6b781f3e63385d35b925905e29ed5d31": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_6b9fa036ab609a013c9f0db1275db6e8": {
       "owner": "nocowboy-core",
@@ -7373,6 +7409,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_79f7891bedc300460099118531b390ea": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_7a231e829725584f7612fae961e56619": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -7594,6 +7636,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_7d295cf19da79baf352eea9f1b23349d": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_7d42321cfb239ea6f1457f3676c0fb90": {
       "owner": "nocowboy-core",
@@ -8387,6 +8435,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_8da379143e3769c1ec7259495e41839d": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_8dca01f9a2184870ad80b555a4eb9f41": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -8579,6 +8633,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_916ee5449809bc272d42c9ba87018be8": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_91a6c64071abc7a3b672a68c2f52ec6c": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -8728,6 +8788,12 @@
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
+    },
+    "af_93c41e3513dd8187860c728960ef4331": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_93d9563cddbe151951a55f2a79efe0ed": {
       "owner": "nocowboy-core",
@@ -8951,6 +9017,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_978a89a74f7f9254c78f41e874f97c72": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_978c5e26db976cf0f27c62a846c09d10": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -8974,6 +9046,12 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
+    },
+    "af_97e35e0baced2a4da68cf19f113fee6c": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_980bb0556b69829a10aae364ee6cd019": {
       "owner": "nocowboy-core",
@@ -11285,6 +11363,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
+    "af_c0e1c35f07336f9031de2e07eea80f80": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_c0ea7046917e079fc000e84b5c66af51": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -11872,6 +11956,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_ca220af8a95e2943a73d727a4f75f2fb": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_ca2df0c4069f07760ad337131f1beab4": {
       "owner": "nocowboy-core",
@@ -12617,6 +12707,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_d68f96748cabd1ad8201608287e7858b": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_d699649ee1caf732d6ea8f80a7687466": {
       "owner": "nocowboy-core",
       "reason": "graph baseline lags the router exports introduced by fbb7c11; accepted legacy debt pending their consumer or removal",
@@ -12736,6 +12832,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_d8608db059b9567dd422c9d125ce1071": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_d89725609e19faa4b911bc40176351f9": {
       "owner": "nocowboy-core",
@@ -14392,6 +14494,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_f3eee580a21c60f3b054cf5c09cebf3e": {
+      "owner": "nocowboy-core",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_f4135c7a2ad8bafd35fcc3d65f0461d3": {
       "owner": "nocowboy-core",
@@ -18928,6 +19036,32 @@
         "af_fa71cd2b94a292955cba32a90a3d7fa0",
         "af_fe53845de080dad13834347bca7468fb",
         "af_fe5af3fe5364c5720033b3c172dd49f9"
+      ]
+    },
+    {
+      "at": "2026-11-19T00:15:39.266Z",
+      "kind": "structure",
+      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_0eefa6f2e830de2bb5759a8631894082",
+        "af_42a5c5f596cad7c06a97819f80ceceb6",
+        "af_4d3cb4981397762a0797be504f7b918f",
+        "af_56c9cdab3615e95838fa03a1d2f178b2",
+        "af_60441c316f71d7e4ec1bcb8e74f50437",
+        "af_6b781f3e63385d35b925905e29ed5d31",
+        "af_79f7891bedc300460099118531b390ea",
+        "af_7d295cf19da79baf352eea9f1b23349d",
+        "af_8da379143e3769c1ec7259495e41839d",
+        "af_916ee5449809bc272d42c9ba87018be8",
+        "af_93c41e3513dd8187860c728960ef4331",
+        "af_978a89a74f7f9254c78f41e874f97c72",
+        "af_97e35e0baced2a4da68cf19f113fee6c",
+        "af_c0e1c35f07336f9031de2e07eea80f80",
+        "af_ca220af8a95e2943a73d727a4f75f2fb",
+        "af_d68f96748cabd1ad8201608287e7858b",
+        "af_d8608db059b9567dd422c9d125ce1071",
+        "af_f3eee580a21c60f3b054cf5c09cebf3e"
       ]
     }
   ],

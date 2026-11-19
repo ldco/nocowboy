@@ -596,6 +596,12 @@
       "value": 791
     },
     {
+      "id": "af_0eefa6f2e830de2bb5759a8631894082",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/extmarks.ts",
+      "value": 90
+    },
+    {
       "id": "af_0f36948d3cf8fba80723d3bc264449f5",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/stacks/packs/phoenix.ts",
@@ -2441,7 +2447,7 @@
       "id": "af_3ab465902e547cdb68067ef0e6407609",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/session/prompt.ts",
-      "value": 5226
+      "value": 3816
     },
     {
       "id": "af_3aea2e80e906205ef47780b6f0a7869d",
@@ -2744,6 +2750,12 @@
       "value": 849
     },
     {
+      "id": "af_42a5c5f596cad7c06a97819f80ceceb6",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/submit.tsx",
+      "value": 365
+    },
+    {
       "id": "af_42b5ee3625f116871a3cef83edba2d09",
       "ruleId": "structure/file-length",
       "path": "packages/nocowboy-indexing/test/nocowboy/indexing/orchestrator.test.ts",
@@ -2921,7 +2933,7 @@
       "id": "af_475b26624b89351429b91d73c24010e4",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx",
-      "value": 2300
+      "value": 575
     },
     {
       "id": "af_476e849f468518d06d18d6a23df62bfc",
@@ -3174,6 +3186,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/sandbox/proof.ts",
       "value": 255
+    },
+    {
+      "id": "af_4d3cb4981397762a0797be504f7b918f",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/submit.tsx",
+      "value": 319
     },
     {
       "id": "af_4d42a7f92e31f938c474efa488c80706",
@@ -3566,6 +3584,12 @@
       "value": 256
     },
     {
+      "id": "af_56c9cdab3615e95838fa03a1d2f178b2",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/commands.tsx",
+      "value": 88
+    },
+    {
       "id": "af_56ca6810c9119e7fcb7d31f5e28ad4cf",
       "ruleId": "structure/file-length",
       "path": "packages/nocowboy-indexing/src/indexing/embedders/ollama.ts",
@@ -3918,6 +3942,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/llm/src/route/executor.ts",
       "value": 374
+    },
+    {
+      "id": "af_60441c316f71d7e4ec1bcb8e74f50437",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/view-system-row.tsx",
+      "value": 122
     },
     {
       "id": "af_605963d06f8ad0f0a874e965f50f0b0b",
@@ -4368,6 +4398,12 @@
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/cli/cmd/init.ts",
       "value": 118
+    },
+    {
+      "id": "af_6b781f3e63385d35b925905e29ed5d31",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/commands-editor.tsx",
+      "value": 88
     },
     {
       "id": "af_6b9fa036ab609a013c9f0db1275db6e8",
@@ -4829,7 +4865,7 @@
       "id": "af_74c018face01643b5a5628995b13f205",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/session/compaction.test.ts",
-      "value": 2169
+      "value": 2168
     },
     {
       "id": "af_7507877b46da99be8eb394da45425462",
@@ -5030,6 +5066,12 @@
       "value": 218
     },
     {
+      "id": "af_79f7891bedc300460099118531b390ea",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/view-input.tsx",
+      "value": 85
+    },
+    {
       "id": "af_7a32341a112b769a1a94028683278123",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/cli/cmd/run/runtime.ts",
@@ -5172,6 +5214,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/audit/contract/contract.test.ts",
       "value": 552
+    },
+    {
+      "id": "af_7d295cf19da79baf352eea9f1b23349d",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/status.ts",
+      "value": 90
     },
     {
       "id": "af_7d42321cfb239ea6f1457f3676c0fb90",
@@ -5720,6 +5768,12 @@
       "value": 895
     },
     {
+      "id": "af_8da379143e3769c1ec7259495e41839d",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/view-token-row.tsx",
+      "value": 94
+    },
+    {
       "id": "af_8dca01f9a2184870ad80b555a4eb9f41",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/cli/registry.ts",
@@ -5864,6 +5918,12 @@
       "value": 20
     },
     {
+      "id": "af_916ee5449809bc272d42c9ba87018be8",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/paste.ts",
+      "value": 115
+    },
+    {
       "id": "af_91b2378290ee4c8b49187f07bf8dca89",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/session/prompt.ts",
@@ -5946,6 +6006,12 @@
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/plan-followup.ts",
       "value": 81
+    },
+    {
+      "id": "af_93c41e3513dd8187860c728960ef4331",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/view-model-meta.tsx",
+      "value": 80
     },
     {
       "id": "af_9461dd41a5ac8455500b21f2adeadd12",
@@ -6074,6 +6140,12 @@
       "value": 15
     },
     {
+      "id": "af_978a89a74f7f9254c78f41e874f97c72",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/attach.ts",
+      "value": 107
+    },
+    {
       "id": "af_97d66a66a5e4224dbe7349dc755d9e06",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/workspace/lease.ts",
@@ -6084,6 +6156,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/audit/codex-level.test.ts",
       "value": 417
+    },
+    {
+      "id": "af_97e35e0baced2a4da68cf19f113fee6c",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/derived.ts",
+      "value": 150
     },
     {
       "id": "af_980bb0556b69829a10aae364ee6cd019",
@@ -6731,7 +6809,7 @@
       "id": "af_a8578c22e585db0e12020b9769c37a4d",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/index.tsx",
-      "value": 2137
+      "value": 455
     },
     {
       "id": "af_a8584878816b7dfe75d0bf510838f911",
@@ -7736,6 +7814,12 @@
       "value": 80
     },
     {
+      "id": "af_c0e1c35f07336f9031de2e07eea80f80",
+      "ruleId": "structure/file-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/submit.tsx",
+      "value": 427
+    },
+    {
       "id": "af_c0f0a65a63b9e3b00f21faeceac27b6c",
       "ruleId": "structure/function-length",
       "path": "packages/core/src/github-copilot/chat/openai-compatible-chat-language-model.ts",
@@ -7757,7 +7841,7 @@
       "id": "af_c187e53c3f2befdeaea8db77b5eee8ad",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
-      "value": 1523
+      "value": 1317
     },
     {
       "id": "af_c1e40e559c71cc1b5a37e0033227abd3",
@@ -8118,6 +8202,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/nocowboy/sessions/remote-sender.test.ts",
       "value": 1179
+    },
+    {
+      "id": "af_ca220af8a95e2943a73d727a4f75f2fb",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/bindings-mode.tsx",
+      "value": 118
     },
     {
       "id": "af_ca665b05529cd833b9d607e4bf4968ab",
@@ -8624,6 +8714,12 @@
       "value": 99
     },
     {
+      "id": "af_d68f96748cabd1ad8201608287e7858b",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/submit.tsx",
+      "value": 47
+    },
+    {
       "id": "af_d6a83c5d59d7b1c1131636ee87ee7290",
       "ruleId": "structure/function-length",
       "path": "packages/ui/src/hooks/create-auto-scroll.tsx",
@@ -8706,6 +8802,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/nocowboy-indexing/test/nocowboy/indexing/embedders/bedrock.test.ts",
       "value": 579
+    },
+    {
+      "id": "af_d8608db059b9567dd422c9d125ce1071",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/workspace.tsx",
+      "value": 121
     },
     {
       "id": "af_d89725609e19faa4b911bc40176351f9",
@@ -8867,7 +8969,7 @@
       "id": "af_dcf661d16704b6dadf561ba6f7a6ed07",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/cli/cmd/roadmap.ts",
-      "value": 683
+      "value": 641
     },
     {
       "id": "af_dcff9cea392eaf5619b8a6ddbc5dc186",
@@ -9840,6 +9942,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/cli/run/entry.body.test.ts",
       "value": 473
+    },
+    {
+      "id": "af_f3eee580a21c60f3b054cf5c09cebf3e",
+      "ruleId": "structure/function-length",
+      "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/prompt/bindings.tsx",
+      "value": 103
     },
     {
       "id": "af_f4135c7a2ad8bafd35fcc3d65f0461d3",

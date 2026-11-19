@@ -1,9 +1,5 @@
-/**
- * TUI source-structure tests — compile-time verification of files, imports and
- * labels. Pure and fast: no pty, no spawned process, no server. The runtime
- * (real TUI on a pty) checks live in `tui-pty.test.ts` so a slow or leaking
- * integration harness can never hang this suite.
- */
+// TUI source-structure tests: files, imports and labels, without a pty. The
+// runtime checks live in `tui-pty.test.ts` so a leaking harness cannot hang this.
 import { expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { readdir } from "node:fs/promises"
@@ -22,9 +18,7 @@ const PROJECT_ROOT = findProjectRoot(import.meta.dirname)
 const PLATFORM_ROOT = resolve(PROJECT_ROOT, "src/cli/cmd/tui")
 const FEATURE_ROOT = resolve(PROJECT_ROOT, "src/nocowboy/cli/cmd/tui")
 const SRC_ROOT = resolve(PROJECT_ROOT, "src")
-// The TUI is split into a shared platform and a NoCowboy feature layer. Tests
-// address files by their TUI-relative path and resolve against whichever root
-// owns them.
+// Files are addressed by TUI-relative path and resolved against the layer that owns them.
 const tui = (rel: string) => {
   const feature = resolve(FEATURE_ROOT, rel)
   return existsSync(feature) ? feature : resolve(PLATFORM_ROOT, rel)
@@ -74,10 +68,8 @@ test("B6. Theme mappings use semantic names (warning, error, success)", async ()
 })
 
 test("B7. LSP sidebar plugin exposes a click target", async () => {
-  // LSP status moved out of the settings editor into its own feature plugin.
+  // FoldSection owns the click target; the section stays interactive and labelled.
   const f = await readFile(tui("feature-plugins/sidebar/lsp.tsx"))
-  // FoldSection owns the click target through the shared SectionHeader; the
-  // section still has to be interactive and labelled.
   expect(f).toContain("FoldSection")
   expect(f).toContain('t("sidebar.lsp")')
 })
@@ -118,8 +110,7 @@ test("B11. Config file exists at PROJECT_ROOT/nocowboy.jsonc", async () => {
 
 test("B12. The app tree wraps the UI in the i18n provider", async () => {
   const app = await readFile(tui("app.tsx"))
-  // The bridge must sit inside SyncProvider (it reads the synced language) and
-  // wrap the rest of the tree.
+  // The bridge sits inside SyncProvider (it reads the synced language).
   const syncAt = app.indexOf("<SyncProvider>")
   const i18nAt = app.indexOf("<NoCowboyI18n>")
   const closeAt = app.indexOf("</NoCowboyI18n>")
@@ -134,10 +125,8 @@ test("B12. The app tree wraps the UI in the i18n provider", async () => {
 test("B13. The sidebar and session list read their labels from the dictionary", async () => {
   const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
   expect(sidebar).toContain("useI18n")
-  // Tab labels keep the key in data and translate at render, so a language
-  // switch re-renders them instead of freezing the label at mount time.
   expect(sidebar).toContain('labelKey: "settings.title"')
-  // Icons are translated through the hint line, so the key still lives in data.
+  // Icons are translated through the hint line: the key lives in data.
   expect(sidebar).toContain("t(tip().labelKey)")
   const sessionList = await readFile(tui("component/dialog-session-list.tsx"))
   expect(sessionList).toContain("useI18n")
@@ -145,18 +134,21 @@ test("B13. The sidebar and session list read their labels from the dictionary", 
 })
 
 test("B14. The prompt registers the attach and paste commands used by the buttons", async () => {
-  const prompt = await readFile(tui("component/prompt/index.tsx"))
+  // Split across modules: a command that moves still has to be registered.
+  const dir = resolve(SRC_ROOT, "nocowboy/cli/cmd/tui/component/prompt")
+  const files = (await readdir(dir)).filter((name) => /\.[jt]sx?$/.test(name))
+  expect(files.length).toBeGreaterThan(10)
+  const prompt = (await Promise.all(files.map((name) => readFile(resolve(dir, name))))).join("\n")
   expect(prompt).toContain('name: "prompt.attach"')
   expect(prompt).toContain('name: "prompt.paste"')
-  const attach = await readFile(resolve(SRC_ROOT, "nocowboy/components/attach-button.tsx"))
-  expect(attach).toContain('dispatchCommand("prompt.attach")')
-  const paste = await readFile(resolve(SRC_ROOT, "nocowboy/components/paste-button.tsx"))
-  expect(paste).toContain('dispatchCommand("prompt.paste")')
+  for (const name of ["attach", "paste"]) {
+    const button = await readFile(resolve(SRC_ROOT, `nocowboy/components/${name}-button.tsx`))
+    expect(button).toContain(`dispatchCommand("prompt.${name}")`)
+  }
 })
 
 test("B16. No dialog title or placeholder is a hardcoded English literal", async () => {
-  // Localization is only real if new dialogs keep using the dictionary: a
-  // `title="Something"` literal would silently stay English in both languages.
+  // A `title="Something"` literal would silently stay English in both locales.
   const offenders: string[] = []
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -195,14 +187,13 @@ test("B15. The sidebar mounts the language switcher and keeps no debug logging",
 })
 
 test("B17. The task list moved from the Info tab into the Roadmap tab", async () => {
-  // The todo plugin used to register into `sidebar_content` (the Info tab), so
-  // it competed for space with ~10 unrelated plugins. The Roadmap tab owns it.
+  // It used to share the Info tab with ~10 plugins; the Roadmap tab owns it now.
   const todo = await readFile(tui("feature-plugins/sidebar/todo.tsx"))
   expect(todo).toContain("sidebar_roadmap_tasks")
   expect(todo).not.toContain("sidebar_content")
 
   const sidebar = await readFile(tui("routes/session/sidebar.tsx"))
+  // The icon must not be muted while the session still has tasks.
   expect(sidebar).toContain('name="sidebar_roadmap_tasks"')
-  // The tab icon must not be muted while the session still has tasks.
   expect(sidebar).toContain("sync.data.todo[props.sessionID]")
 })
