@@ -905,12 +905,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_0eefa6f2e830de2bb5759a8631894082": {
-      "owner": "nocowboy-core",
-      "reason": "tui-prompt-component-split: blocks moved verbatim out of prompt/index.tsx (2300 -> 569 lines); the raised file/function findings are the same code at its new path, no new behaviour",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-19"
-    },
     "af_0f36948d3cf8fba80723d3bc264449f5": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -1102,6 +1096,12 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
+    },
+    "af_136175d3c6be7673026aad2fe92ed895": {
+      "owner": "nocowboy-core",
+      "reason": "ui-message-part-split: getToolInfo, AssistantParts, ContextToolGroup and its trigger moved verbatim out of message-part.tsx into message-part/*; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_136a5e58656ae04ceedb55bde88f8530": {
       "owner": "nocowboy-core",
@@ -1298,12 +1298,6 @@
     "af_15a284f228cca0eb63784150b6dcb37b": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_15cc83f2fdc0a5072fa7aedd0732f4b5": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -2429,12 +2423,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_269b46105e5eca75b29531f513725fa5": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_26a1ee32d5b3f9497be5ca18d52a0d32": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -2777,12 +2765,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_2beaa73cc25775c073a2c47f1e7d086c": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_2c1a39e5d90cabab1a9692c7577ff18b": {
       "owner": "nocowboy-core",
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
@@ -2954,12 +2936,6 @@
     "af_2fcfa428cf778bb1b516cf6781e2c9b9": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_2fd978e096bd525d1f31b5184cde33a1": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
@@ -3455,12 +3431,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_3842ccd4abdff5edee6f885c4adc9f38": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_386b254be0ad1054aec8d4b07174fda7": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -3863,12 +3833,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_3d7224207d23ce439bfdcfcad90a22c2": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_3d7c5e8edaa7dca954b26df10445a050": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -3994,6 +3958,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_3fa8af4029c56b89bfeb7d232b8b7b8a": {
+      "owner": "nocowboy-core",
+      "reason": "ui-message-part-split: getToolInfo, AssistantParts, ContextToolGroup and its trigger moved verbatim out of message-part.tsx into message-part/*; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_3fb051f82258cd4045394cc82c2563c3": {
       "owner": "ldco",
@@ -5315,12 +5285,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_559df22cf7c146339565b644ac623eff": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_55d977a7102bb728123e17ffc6c86844": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -5908,12 +5872,6 @@
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
       "expires": "2026-12-14",
       "introduced": "2026-11-14"
-    },
-    "af_5ff8511f9aab2a9275cadeb696ab65c6": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
     },
     "af_5ff8bec1cc65196ea76552e00941289d": {
       "owner": "nocowboy-core",
@@ -6641,12 +6599,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
     },
-    "af_6d7b8d43f58302959a50fb0782cc3293": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_6d9d37a558f739527d4542d2d4897889": {
       "owner": "nocowboy-core",
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
@@ -7024,12 +6976,6 @@
       "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
       "expires": "2027-06-30",
       "introduced": "2026-11-14"
-    },
-    "af_72d1459f6c0bcf3e4d4608c86ee66631": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
     },
     "af_72d434f840958a50094eaa08dff55793": {
       "owner": "nocowboy-core",
@@ -7602,12 +7548,6 @@
       "introduced": "2026-11-07"
     },
     "af_7c6188b1138b36055e875691a3e5b7bf": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
-    "af_7c6bb9cc3fbc86e9d731a92b197ee6d8": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
@@ -8483,6 +8423,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_8df3c696c544dc1fece6cf6ac287003c": {
+      "owner": "nocowboy-core",
+      "reason": "ui-message-part-split: getToolInfo, AssistantParts, ContextToolGroup and its trigger moved verbatim out of message-part.tsx into message-part/*; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
+    },
     "af_8dfb45c9c96c1c5025d9e633978d4bea": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -8938,6 +8884,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_961b50fa13ad31187315d1d6114be9ba": {
+      "owner": "nocowboy-core",
+      "reason": "ui-message-part-split: getToolInfo, AssistantParts, ContextToolGroup and its trigger moved verbatim out of message-part.tsx into message-part/*; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_962f6953c558902869189a6f0ee32db7": {
       "owner": "nocowboy-core",
@@ -11549,12 +11501,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_c352aa817a6eb7dcd5360815c0781743": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_c36e492ec025b637f1a9524823914ccd": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -13679,12 +13625,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_e760a80a24d3ee0c1f5ceb2c9d693405": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_e76ae8c4732d6616f780036309841145": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -14002,12 +13942,6 @@
       "reason": "split of lsp/server.ts, provider.ts and acp/agent.ts into modules: the same dynamic-dispatch spawn/install helpers now sit in per-family files, so their ids move; behaviour is unchanged",
       "expires": "2027-06-30",
       "introduced": "2026-11-18"
-    },
-    "af_ec40578a106ac59733dd646ef7bca490": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
     },
     "af_ec739b0336591b2ce4fe869e0fced6aa": {
       "owner": "nocowboy-core",
@@ -14459,12 +14393,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_f3014e9be5e9e2f8dce74e7272199cec": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_f32105475cebbb7f2fda5cba635e2a1f": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -14657,12 +14585,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_f60ac1538ee8a4492508b442f090a7e0": {
-      "owner": "nocowboy-core",
-      "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-07"
-    },
     "af_f628ae5ba55e3d5082e057e95140369d": {
       "owner": "nocowboy-core",
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
@@ -14794,6 +14716,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_f8a43bc5ad9d9a2d3ef0bb8a7aa52348": {
+      "owner": "nocowboy-core",
+      "reason": "ui-message-part-split: getToolInfo, AssistantParts, ContextToolGroup and its trigger moved verbatim out of message-part.tsx into message-part/*; same bodies, same lengths, new paths",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-19"
     },
     "af_f8b2886f229aea23e39d7956d84062ea": {
       "owner": "ldco",
@@ -19106,6 +19034,19 @@
         "af_bf15e17a35eeece91ee531d8c936215e",
         "af_e2248951aa13e76cd672b0a3e41ba70c"
       ]
+    },
+    {
+      "at": "2026-11-19T07:59:59.710Z",
+      "kind": "structure",
+      "reason": "ui-message-part-split: getToolInfo, AssistantParts, ContextToolGroup and its trigger moved verbatim out of message-part.tsx into message-part/*; same bodies, same lengths, new paths",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_136175d3c6be7673026aad2fe92ed895",
+        "af_3fa8af4029c56b89bfeb7d232b8b7b8a",
+        "af_8df3c696c544dc1fece6cf6ac287003c",
+        "af_961b50fa13ad31187315d1d6114be9ba",
+        "af_f8a43bc5ad9d9a2d3ef0bb8a7aa52348"
+      ]
     }
   ],
   "prunes": [
@@ -20992,6 +20933,32 @@
         "af_aa9a87178259cac6c67397e7df4cbef5",
         "af_e41f36bb777cea9e6c2871fa4fbc4a68",
         "af_e77d02f9b4f6047b027136d93b34cbc1"
+      ]
+    },
+    {
+      "at": "2026-11-19T08:00:28.722Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_0eefa6f2e830de2bb5759a8631894082",
+        "af_15cc83f2fdc0a5072fa7aedd0732f4b5",
+        "af_269b46105e5eca75b29531f513725fa5",
+        "af_2beaa73cc25775c073a2c47f1e7d086c",
+        "af_2fd978e096bd525d1f31b5184cde33a1",
+        "af_3842ccd4abdff5edee6f885c4adc9f38",
+        "af_3d7224207d23ce439bfdcfcad90a22c2",
+        "af_559df22cf7c146339565b644ac623eff",
+        "af_5ff8511f9aab2a9275cadeb696ab65c6",
+        "af_6d7b8d43f58302959a50fb0782cc3293",
+        "af_72d1459f6c0bcf3e4d4608c86ee66631",
+        "af_7c6bb9cc3fbc86e9d731a92b197ee6d8",
+        "af_c352aa817a6eb7dcd5360815c0781743",
+        "af_e760a80a24d3ee0c1f5ceb2c9d693405",
+        "af_ec40578a106ac59733dd646ef7bca490",
+        "af_f3014e9be5e9e2f8dce74e7272199cec",
+        "af_f60ac1538ee8a4492508b442f090a7e0"
       ]
     }
   ]
