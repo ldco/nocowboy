@@ -318,6 +318,10 @@
       "description": "Harness: контекстный потолок стал абсолютным — compaction.max_context_tokens (дефолт 160k) вместо 80% окна 1M-модели, deep берёт budget.max_tokens; completion-audit не промоутит merged-строки при startable-работе (гейт внутри runLocked), незаконный промоут возвращается командой roadmap reinstate-promoted с proof и обязательным окном аудита; зона тикета читается только из явных полей (секция «Точки кода», zone:/files:, YAML related_files), слот-пул заполняет все свободные слоты по конфликтам с живыми claims (ADR-029)"
     },
     {
+      "tag": "v1.27.9",
+      "description": "Harness: verify-директивы разделены на тиры stage/release — release-union гоняется один раз за аудит, ok-доказательство кэшируется по git-код-дереву (metadata-коммиты его не инвалидируют, правка исходника инвалидирует), timeout/cancel не кэшируются; сбой машины и флейк (db:seed, IndexedDB, EADDRINUSE) классифицируются как environment/flake — одна эскалация без лестницы агентов; verify-lint (release-in-stage, duplicate-command, no-stage-proof) печатается в пре-флайте; notes ограничены 4000 символов с кумулятивным маркером (ADR-031). PTY: установка релиза гейтится смоуком pty, а не только --version; bun-pty .so материализуется из bunfs, бинарь открывает pty. Backlog: две рабочие модели и гейт против тикета для вышедшего релиза; approval импорта чеканится в потребляющем realm; закрытие диалога не отменяет выбранный импорт; тикеты создаются в корне проекта. Roadmap: потраченный verify-бюджет блокирует пункт для человека; отказ мержа возвращает пункт воркеру; пре-флайт несёт ширину пула и стартует claimed-но-простаивающие; hop-бюджет и pair-guard закреплены тестом. Session/worktree: turn-boundary с дедлайном, прогресс верификатора вместо замороженного чата, routed-цепочка вынесена в модуль, tool-слой в tool-runtime, autopilot разделён. Structure-gate: разбиты модули >200 строк (roadmap/audit, release-report, provider, lsp, acp, tui i18n, task-worktree, finish, message-part, session/index, prompt)."
+    },
+    {
       "tag": "v1.28.0"
     },
     {
