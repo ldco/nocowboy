@@ -9434,12 +9434,6 @@
       "value": 503
     },
     {
-      "id": "af_e971f80573485fa2d800bd34b21332b9",
-      "ruleId": "structure/cyclomatic-complexity",
-      "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 15
-    },
-    {
       "id": "af_e97e0d43cd5825cec6a0f222f6ed95ea",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/test/tool/repo_clone.test.ts",

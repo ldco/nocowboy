@@ -12,6 +12,8 @@
 // full ladder (architect -> planner -> worker -> reviewer) instead of guessing
 // a short one: a wasted agent pass costs time, a skipped diagnosis costs days.
 //
+import { FLAKE_MARKER, isEnvironmentCause, isHumanCause } from "./failure-causes"
+
 export type RemediationAgent = "architect" | "planner" | "worker" | "reviewer"
 
 /** What the failed directive actually proves. */
@@ -23,6 +25,10 @@ export type FailureKind =
   | "build-failure"
   | "grep-mismatch"
   | "missing-module"
+  /** Machine state, not code: an unseeded database, a busy port, no browser storage. */
+  | "environment"
+  /** The same command already ran on this exact code tree: a retry cannot differ. */
+  | "flake"
   /** The cause is a human decision or a human-held resource, not code. */
   | "human"
   | "unknown"
@@ -112,6 +118,8 @@ export function classifyFailure(item: Pick<FailedDirective, "type" | "target" | 
   }
   if (item.type === "grep") return "grep-mismatch"
   if (item.type === "cmd") {
+    if (detail.includes(FLAKE_MARKER)) return "flake"
+    if (isEnvironmentCause(detail)) return "environment"
     if (/error ts\d+|ts\d{4}|typecheck/.test(detail)) return "type-error"
     if (/assertionerror|expect\(|test failed|✗|✕|failing tests?|failed \(\d+\)/.test(detail)) return "test-failure"
     if (/\bbuild\b|bundle|budget|rollup|vite build|compilation/.test(detail)) return "build-failure"
@@ -119,19 +127,6 @@ export function classifyFailure(item: Pick<FailedDirective, "type" | "target" | 
   }
   return "unknown"
 }
-
-/**
- * Causes the harness cannot obtain by acting. The list is deliberately short
- * and explicit: a false match costs a pause, a missed match costs three wasted
- * attempts and a misleading "blocked" (ADR-024).
- */
-const HUMAN_CAUSES: readonly RegExp[] = [
-  /\bcredential|\bsecret\b|api[ _-]?key|access[ _-]?token|password|passphrase/i,
-  /\brelease\b|\bpublish\b|\bdeploy\b|registry|npm publish|docker push/i,
-  /\bdelete\b|\bdrop\b|destroy|purge|force[- ]push|rm -rf|truncate table/i,
-  /access denied|permission denied|\b403\b|forbidden|\blogin\b|2fa|otp/i,
-  /product decision|owner decision|needs approval|awaiting approval|please decide/i,
-]
 
 /**
  * Classify the cause, not the count. Any human pattern matched against the
@@ -145,7 +140,9 @@ export function classifyBlockKind(input: { failed: FailedDirective[]; reason?: s
     input.reason ?? "",
     ...input.failed.flatMap((item) => [item.target, item.detail ?? "", item.output ?? ""]),
   ]
-  const matched = texts.some((text) => text.length > 0 && HUMAN_CAUSES.some((cause) => cause.test(text)))
+  // Environment evidence is a cause the harness does not hold: it blocks, it
+  // does not start a machine ladder (ADR-031 D3).
+  const matched = texts.some((text) => isHumanCause(text) || isEnvironmentCause(text))
   return matched ? "human" : "machine"
 }
 

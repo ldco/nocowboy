@@ -68,7 +68,9 @@ export function completionGates(args: {
       failure.id,
       planRemediation({
         feature: byId.get(failure.id),
-        failed: failure.directive ? [{ type: "cmd", target: failure.directive }] : [],
+        failed: failure.directive
+          ? [{ type: "cmd", target: failure.directive, detail: failure.text, output: failure.text }]
+          : [],
         reason: failure.text,
         dependents: dependents.get(failure.id) ?? 0,
       }),

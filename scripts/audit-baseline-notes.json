@@ -13751,12 +13751,6 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
-    "af_e971f80573485fa2d800bd34b21332b9": {
-      "owner": "nocowboy-core",
-      "reason": "ADR-028 no-grow gate: record per-file and per-function magnitudes",
-      "expires": "2027-06-30",
-      "introduced": "2026-11-14"
-    },
     "af_e975f4837e222ee32c194c3c6670a7b4": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -20959,6 +20953,16 @@
         "af_ec40578a106ac59733dd646ef7bca490",
         "af_f3014e9be5e9e2f8dce74e7272199cec",
         "af_f60ac1538ee8a4492508b442f090a7e0"
+      ]
+    },
+    {
+      "at": "2026-11-22T09:21:56.244Z",
+      "kind": "structure",
+      "reason": "the scan no longer reports these records",
+      "owner": "nocowboy-core",
+      "expires": "2027-06-30",
+      "removed": [
+        "af_e971f80573485fa2d800bd34b21332b9"
       ]
     }
   ]

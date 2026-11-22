@@ -28,7 +28,7 @@
 // (plus an optional project verifier from the caller). An empty resolved list is
 // a refusal — an unverified stack must never be treated as green.
 
-import { compileVerify } from "./verify"
+import { compileVerifyTier } from "./verify-tier"
 
 export interface PrefixVerdict {
   ok: boolean
@@ -311,7 +311,7 @@ export function stackVerifyCommands(input: {
         error: `"${id}" is not in docs/roadmap.json, so the merge stack has no verify directives for it; refusing to treat an unverified stack as green.`,
       }
     }
-    const compiled = compileVerify(feature)
+    const compiled = compileVerifyTier(feature, "stage")
     if (!compiled.ok) {
       return { ok: false, error: `the merge queue cannot verify "${id}": ${compiled.error}` }
     }

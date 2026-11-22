@@ -3,6 +3,7 @@
 import { statusOf } from "@/nocowboy/roadmap/audit-scope"
 import { idOf as scopeId } from "@/nocowboy/roadmap/audit-scope"
 import { compileVerify } from "@/nocowboy/roadmap/verify"
+import { directivesOf, tierOf, type VerifyTier } from "@/nocowboy/roadmap/verify-tier"
 import { describeDirective } from "./directives"
 import type { AuditSkippedDirective, InReviewFailure, VerifyFeatureResult } from "./types"
 import { missingProofFailure, runFeatureDirective } from "./verify-directive"
@@ -28,6 +29,12 @@ export async function verifyFeature(input: {
    * paid for N times.
    */
   cache?: Map<string, Awaited<ReturnType<typeof runVerifier>>>
+  /**
+   * Which proofs this run owns. The audit runs `stage` per feature; the union of
+   * `release` directives runs once per audit (ADR-031 D1) and is not repeated
+   * here.
+   */
+  tier?: VerifyTier
 }): Promise<VerifyFeatureResult> {
   const id = scopeId(input.feature) ?? ""
   const status = statusOf(input.feature)
@@ -54,9 +61,8 @@ export async function verifyFeature(input: {
   // promotion-evidence gap, not a code failure. It is evaluated by
   // `batchEvidenceGate` and settled as `held` — the row stays `merged` until an
   // explicit waiver, so a metadata gap can never blame the code or start rework.
-  const verify = Array.isArray((input.feature as { verify?: unknown })?.verify)
-    ? (input.feature as { verify: unknown[] }).verify
-    : []
+  const tier = input.tier ?? "stage"
+  const verify = directivesOf(input.feature).filter((entry) => tierOf(entry) === tier)
   for (const entry of verify) {
     const compiled = compileVerify({ verify: [entry] })
     if (!compiled.ok) {
@@ -110,6 +116,8 @@ export async function verifyFeatureDirectives(input: {
   timeoutMs: number
   signal?: AbortSignal
   onProgress?: (line: string) => void
+  cache?: Map<string, Awaited<ReturnType<typeof runVerifier>>>
+  tier?: VerifyTier
 }): Promise<{
   failures: InReviewFailure[]
   timedOut: boolean
@@ -139,6 +147,8 @@ export async function verifyFeatureDirectives(input: {
       timeoutMs: input.timeoutMs,
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+      ...(input.cache ? { cache: input.cache } : {}),
+      ...(input.tier ? { tier: input.tier } : {}),
     })
     failures.push(...one.failures)
     skipped.push(...one.skipped)

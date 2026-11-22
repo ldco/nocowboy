@@ -4,6 +4,7 @@ import { Autopilot } from "@/nocowboy/session/autopilot"
 import { normalizeUnreviewedDone } from "@/nocowboy/roadmap/archive"
 import { computeAuditScope, type AuditMode, type AuditScope, type ScopeFeature } from "@/nocowboy/roadmap/audit-scope"
 import { guardPromotionMode, requestedMode } from "@/nocowboy/roadmap/promotion-gate"
+import { formatVerifyLint, lintVerify } from "@/nocowboy/roadmap/verify-lint"
 import { readRoadmapFile, resolveAuditCommand, auditTimeoutMs } from "./paths"
 import { type AuditInput, type AuditRun, emptyRun } from "./types"
 
@@ -62,6 +63,9 @@ export function prepareRun(input: AuditInput): { ok: true; prepared: Prepared } 
 
   const rows: any[] = Array.isArray((roadmap.json as any)?.features) ? (roadmap.json as any).features : []
   const scope = computeAuditScope(rows as ScopeFeature[], { mode })
+  // Visible before any work runs: the plan's own verify lists are the reason a
+  // wave costs what it costs (ADR-031 D4). A warning, not a refusal.
+  warnings.push(...formatVerifyLint(lintVerify(rows)))
 
   // A scoped audit runs the scope's own directives only: it never shells out to
   // the whole-project verifier, which is the expensive half of a full sweep.

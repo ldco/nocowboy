@@ -4,10 +4,12 @@ import { batchEvidenceGate, type RoadmapFeature } from "@/nocowboy/roadmap/archi
 import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
 import { resolveFullAuditCommand, tail } from "./paths"
+import { releaseGate } from "./release-half"
 import type { Prepared } from "./prepare"
 import type { InReviewFailure } from "./types"
 import { verifyFeatureDirectives } from "./verify-feature"
-import { runVerifier } from "./verifier-run"
+import { verdictFor } from "./verifier-cached"
+import type { runVerifier } from "./verifier-run"
 
 export type VerifierRun = Awaited<ReturnType<typeof runVerifier>>
 export type CodeAudit = { command: string; ok: boolean; exitCode: number; output: string; timedOut?: boolean }
@@ -23,12 +25,15 @@ export async function codeHalf(prepared: Prepared): Promise<CodeAudit | undefine
   const fullCommand = input.codeAudit === false ? undefined : resolveFullAuditCommand(input.root)
   if (!fullCommand) return undefined
   input.onProgress?.(`▶ ${fullCommand}\n`)
-  const code = await runVerifier({
+  // The code audit is a release proof: cached by code tree like any other, so a
+  // wave that changed nothing does not pay for it again (ADR-031 D2).
+  const { result: code } = await verdictFor({
     root: input.root,
     command: fullCommand,
     timeoutMs,
     signal: input.signal,
     onOutput: input.onProgress,
+    onProgress: input.onProgress,
   })
   recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: code.durationMs })
   return {
@@ -102,16 +107,56 @@ export function reasonOf(input: {
  * prove merged work is complete: run those directives here, in the merged
  * trunk, before any promotion.
  */
+/** The project gate for the merged rows. A gate failure proves nothing about
+ * one item, so it stops the half instead of blaming a row (ADR-031 D1). */
+async function mergeGate(args: {
+  prepared: Prepared
+  reviewed: any[]
+  result: VerifierRun
+  cache: Map<string, VerifierRun>
+}): Promise<
+  | { stopped: false }
+  | { stopped: true; verified: Awaited<ReturnType<typeof verifyFeatureDirectives>>; folded: VerifierRun }
+> {
+  const { input, timeoutMs } = args.prepared
+  const gate = await releaseGate({
+    root: input.root,
+    features: args.reviewed,
+    timeoutMs,
+    ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.onProgress ? { onOutput: input.onProgress, onProgress: input.onProgress } : {}),
+    cache: args.cache,
+  })
+  if (gate.commands > 0 && !gate.failure && !gate.cancelled) {
+    args.prepared.warnings.push(`release gate: ${gate.commands} project-wide proof(s) passed once for the merged rows`)
+  }
+  if (!gate.failure && !gate.cancelled) return { stopped: false }
+  const verified = {
+    failures: [],
+    timedOut: false,
+    cancelled: gate.cancelled,
+    ...(gate.failure ? { cancelReason: gate.failure } : {}),
+    skipped: [],
+    directives: gate.commands,
+  }
+  return {
+    stopped: true,
+    verified,
+    folded: {
+      ...args.result,
+      ok: false,
+      ...(gate.cancelled ? {} : { code: 1 }),
+      output: [args.result.output, ...(gate.failure ? ["", gate.failure] : [])].join("\n"),
+    },
+  }
+}
+
 export async function reviewedHalf(prepared: Prepared, reviewed: any[], result: VerifierRun) {
   const { input, timeoutMs } = prepared
-  // The batch-review ledger is read once, not per feature. A project that
-  // never ran the gate has no file and is not blocked by it; once the ledger
-  // exists, every merged item must carry its own proven verdict.
-  // Promotion evidence is the row's own `review.batch` — durable, committed
-  // with the roadmap — not the gitignored ledger a trunk clean can wipe. A
-  // merge without a gate records an explicit `waived` entry instead of leaving
-  // a hole, and legacy rows get one through `roadmap waive-batch` after the
-  // merge is proven in the trunk.
+  // Read once, not per feature. The evidence is the row's own `review.batch` —
+  // committed with the roadmap, not the gitignored ledger a trunk clean wipes:
+  // a merge without the gate records an explicit `waived` entry instead of a
+  // hole. A project that never ran the gate has no file and is not blocked.
   const batchReviewEvidence = batchEvidenceGate(reviewed as RoadmapFeature[])
   if (!batchReviewEvidence.ok) {
     prepared.warnings.push(
@@ -119,12 +164,20 @@ export async function reviewedHalf(prepared: Prepared, reviewed: any[], result: 
         `they cannot be promoted to done. ${batchReviewEvidence.reason}`,
     )
   }
+  // The shared cache: identical commands across merged rows run once, not once
+  // per row, and the release gate below may reuse a proof the code half ran.
+  const cache = new Map<string, VerifierRun>()
+  const gate = await mergeGate({ prepared, reviewed, result, cache })
+  if (gate.stopped) {
+    return { verified: gate.verified, folded: gate.folded, held: batchReviewEvidence.unproven }
+  }
   const verified = await verifyFeatureDirectives({
     root: input.root,
     features: reviewed,
     timeoutMs,
     signal: input.signal,
     onProgress: input.onProgress,
+    cache,
   })
   let folded = result
   // A cancelled audit must never promote (it did not finish) and must never

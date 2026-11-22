@@ -22,6 +22,7 @@ import { MERGED_STATUS, REVIEW_STATUS, TERMINAL_STATUSES, normalizeStatus } from
 import { withTrunkLockSync } from "./trunk-lock"
 import { LockTimeout } from "@/nocowboy/workspace/file-lock"
 import { verifyMergeArtifact } from "./merge-artifact"
+import { appendNote } from "./notes"
 import { clearRemediation, clearRemediationAttempts, escalatedAtOf, escalationPendingOf, markEscalated, markEscalationPending, remediationAttempts, remediationExhausted, remediationOf, remediationRecord, setRemediation, setRemediationAttempts, type RemediationPlan } from "./remediation"
 
 export const ACTIVE_ROADMAP_PATH = "docs/roadmap.json"
@@ -511,7 +512,7 @@ function withoutFailedAudit(review: FeatureReview): Omit<FeatureReview, "audit" 
 
 function appendFailNote(feature: RoadmapFeature, audit: ReviewAudit): void {
   const note = noteLine(audit)
-  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  appendNote(feature, note)
 }
 
 /**
@@ -793,8 +794,7 @@ function markFeatureInProgressUnlocked(
     ...(previous?.attempts !== undefined ? { attempts: previous.attempts } : {}),
     ...(previous?.audit ? { audit: previous.audit } : {}),
   }
-  const note = `Merge proof missing at ${at}: ${reason}`
-  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  appendNote(feature, `Merge proof missing at ${at}: ${reason}`)
 
   try {
     write(activePath, active)
@@ -865,8 +865,7 @@ function restoreMergedUnlocked(
     merged_sha: sha,
     ...(previous?.merged_at ? { merged_at: previous.merged_at } : { merged_at: at }),
   }
-  const note = `restored merged at ${at}: ${reason} (commit ${sha.slice(0, 12)} is in HEAD)`
-  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  appendNote(feature, `restored merged at ${at}: ${reason} (commit ${sha.slice(0, 12)} is in HEAD)`)
   try {
     write(activePath, active)
   } catch (error: any) {
@@ -931,8 +930,7 @@ function requeueFeatureUnlocked(root: string, id: string, reason: string, at: st
   }
 
   feature.status = "planned"
-  const note = `requeued at ${at}: ${reason}`
-  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  appendNote(feature, `requeued at ${at}: ${reason}`)
   try {
     write(activePath, active)
   } catch (error: any) {
@@ -999,8 +997,7 @@ function markFeatureBlockedUnlocked(
     ...(previous?.attempts !== undefined ? { attempts: previous.attempts } : {}),
     ...(previous?.audit ? { audit: previous.audit } : {}),
   }
-  const note = `BLOCKED at ${at}: ${finding}`
-  feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+  appendNote(feature, `BLOCKED at ${at}: ${finding}`)
 
   try {
     write(activePath, active)
@@ -1280,8 +1277,7 @@ function settleReviewsUnlocked(
       review.failed_at = audit.at
       returned.push(feature.id)
       if (audit.ok) {
-        const note = `Merge proof failed at ${audit.at}: merged_sha is not in the audited trunk`
-        feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+              appendNote(feature, `Merge proof failed at ${audit.at}: merged_sha is not in the audited trunk`)
       } else {
         appendFailNote(feature, audit)
       }
@@ -1388,13 +1384,11 @@ function reopenFeaturesUnlocked(
         // A human cause is not retried: block and record the escalation once.
         feature.status = "blocked"
         markEscalationPending(feature, { kind: "human", severity: "P0", at, attempts: record.attempts })
-        const blocked = `COMPLETION AUDIT stopped on a human cause — escalated (P0): ${plan.reason}`
-        feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+              appendNote(feature, `COMPLETION AUDIT stopped on a human cause — escalated (P0): ${plan.reason}`)
       } else if (remediationExhausted(record)) {
         feature.status = "blocked"
         markEscalationPending(feature, { kind: "machine", severity: "P1", at, attempts: record.attempts })
-        const blocked = `COMPLETION AUDIT failed ${record.attempts} times — escalated (P1) for a human decision: ${plan.reason}`
-        feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+              appendNote(feature, `COMPLETION AUDIT failed ${record.attempts} times — escalated (P1) for a human decision: ${plan.reason}`)
       } else {
         feature.status = "in_progress"
       }
@@ -1403,7 +1397,7 @@ function reopenFeaturesUnlocked(
       clearRemediation(feature)
     }
     delete (feature as any).review
-    feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${note}` : note
+    appendNote(feature, note)
     // The item leaves the archive, so its ticket leaves finished/ too.
     reopenBacklogFile(root, feature, result.warnings)
     result.reopened.push(feature.id)
@@ -1552,14 +1546,12 @@ function attachRemediationUnlocked(
     if (plan.kind === "human") {
       feature.status = "blocked"
       markEscalationPending(feature, { kind: "human", severity: "P0", at, attempts: record.attempts })
-      const blocked = `COMPLETION AUDIT stopped on a human cause — escalated (P0): ${plan.reason}`
-      feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+          appendNote(feature, `COMPLETION AUDIT stopped on a human cause — escalated (P0): ${plan.reason}`)
       reopenBacklogFile(root, feature, warnings)
     } else if (remediationExhausted(record)) {
       feature.status = "blocked"
       markEscalationPending(feature, { kind: "machine", severity: "P1", at, attempts: record.attempts })
-      const blocked = `COMPLETION AUDIT failed ${record.attempts} times — escalated (P1) for a human decision: ${plan.reason}`
-      feature.notes = typeof feature.notes === "string" && feature.notes.trim() ? `${feature.notes}\n${blocked}` : blocked
+          appendNote(feature, `COMPLETION AUDIT failed ${record.attempts} times — escalated (P1) for a human decision: ${plan.reason}`)
       // A blocked item is non-terminal again: keep its ticket in working/.
       reopenBacklogFile(root, feature, warnings)
     }

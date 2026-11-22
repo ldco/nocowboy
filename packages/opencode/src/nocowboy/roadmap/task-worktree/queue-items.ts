@@ -1,6 +1,6 @@
 import type { BatchReviewItem } from "@/nocowboy/audit/batch-review"
 import { readFeatureStatus, readRoadmapMerged } from "../archive"
-import { compileVerify } from "../verify"
+import { compileVerifyTier } from "../verify-tier"
 import { readDeclaredZone } from "../touch-map"
 import { readReviewSection } from "../merge-artifact"
 import { declaredDependencies } from "./declared-dependencies"
@@ -32,7 +32,7 @@ export function queueBatchItems(
     const acceptance = Array.isArray(record?.acceptance_criteria)
       ? (record.acceptance_criteria as unknown[]).filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
       : []
-    const compiled = compileVerify(feature)
+    const compiled = compileVerifyTier(feature, "stage")
     const verify = compiled.ok ? compiled.commands.map((command) => command.cmd) : []
     const review = readReviewSection(root, id)
     const firstPath = change.changed[0]

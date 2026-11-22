@@ -6,7 +6,8 @@ import { emptyTokens } from "@/nocowboy/phase-cost"
 import { recordPhase } from "@/nocowboy/phase-cost-store"
 import { tail } from "./paths"
 import type { InReviewFailure } from "./types"
-import { runVerifier } from "./verifier-run"
+import type { VerifierRunResult } from "./verifier-process"
+import { flakeNote, verdictFor } from "./verifier-cached"
 
 /**
  * A merged row with no runnable proof can never be promoted: "done" would be a
@@ -44,20 +45,19 @@ export async function runFeatureDirective(args: {
   timeoutMs: number
   signal: AbortSignal | undefined
   onProgress: ((line: string) => void) | undefined
-  cache: Map<string, Awaited<ReturnType<typeof runVerifier>>> | undefined
+  cache: Map<string, VerifierRunResult> | undefined
 }): Promise<DirectiveOutcome> {
-  const cached = args.cache?.get(args.command)
-  const verified =
-    cached ??
-    (await runVerifier({
-      root: args.root,
-      command: args.command,
-      timeoutMs: args.timeoutMs,
-      signal: args.signal,
-      onOutput: args.onProgress,
-    }))
-  if (!cached) {
-    args.cache?.set(args.command, verified)
+  const verdict = await verdictFor({
+    root: args.root,
+    command: args.command,
+    timeoutMs: args.timeoutMs,
+    signal: args.signal,
+    onOutput: args.onProgress,
+    onProgress: args.onProgress,
+    cache: args.cache,
+  })
+  const verified = verdict.result
+  if (!verdict.cached) {
     recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: verified.durationMs })
   }
   if (verified.ok) return { kind: "ok" }
@@ -78,6 +78,7 @@ export async function runFeatureDirective(args: {
         `${label} "${args.id}" failed its verify directive: ${args.command}`,
         `exit: ${verified.code}${verified.timedOut ? " (timeout)" : ""}`,
         tail(verified.output, 40),
+        ...(verdict.flake ? [flakeNote()] : []),
       ].join("\n"),
     },
   }

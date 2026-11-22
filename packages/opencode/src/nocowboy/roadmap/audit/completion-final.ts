@@ -16,6 +16,8 @@ export interface WaveState {
   interrupted: boolean
   interruptedReason: string | undefined
   stoppedForBudget: boolean
+  /** The scope-wide project gate failed: no item is blamed and nothing promotes. */
+  gateFailure?: string
   settleOk: boolean
   promoted: string[]
   returned: string[]
@@ -38,8 +40,13 @@ function residualWarnings(args: {
   processed: number
   total: number
   stoppedForBudget: boolean
+  gateFailure?: string
 }): void {
   const { warnings, interrupted, interruptedReason, remaining, processed, total } = args
+  if (args.gateFailure) {
+    warnings.push(`the project gate failed, so this run promoted nothing: ${args.gateFailure}`)
+    return
+  }
   if (interrupted) {
     warnings.push(
       `the roadmap audit was interrupted before it finished (${interruptedReason ?? "the verifier did not reach a verdict"}); ` +
@@ -67,6 +74,49 @@ async function attachWaveRemediation(root: string, sessionID: string | undefined
   }
   warnings.push(...attached.warnings)
   await escalateRemediationPending(root, sessionID)
+}
+
+/** The run a closed wave returns: verdict, residue and the report body. */
+function buildWaveRun(args: {
+  mode: AuditMode
+  scope: AuditScope
+  state: WaveState
+  ordered: number
+  remaining: number
+  durationMs: number
+  summary: Autopilot.RoadmapSummary
+  finalSummary: Autopilot.RoadmapSummary
+  metrics: ReturnType<typeof recordAuditMetrics>
+  ok: boolean
+}): AuditRun {
+  const { state, remaining, ordered } = args
+  const { promoted, returned, reopened, warnings } = state
+  return {
+    ok: args.ok,
+    command: `${args.mode} verify wave (${ordered} feature(s))`,
+    head: state.auditHead,
+    mode: args.mode,
+    scope: args.scope,
+    metrics: args.metrics,
+    skipped: state.skipped,
+    done: args.finalSummary.done,
+    total: args.finalSummary.total,
+    inProgress: args.finalSummary.inProgress,
+    exitCode: args.ok ? 0 : 1,
+    timedOut: state.interrupted && state.interruptedReason?.startsWith("timeout") === true,
+    ...(state.interrupted
+      ? { interrupted: true, ...(state.interruptedReason ? { interruptedReason: state.interruptedReason } : {}) }
+      : {}),
+    ...(remaining > 0 || state.interrupted ? { partial: true } : {}),
+    wave: { processed: state.processed, remaining, promoted, returned },
+    output: state.failures.map((failure) => failure.text).join("\n"),
+    durationMs: args.durationMs,
+    promoted,
+    returned,
+    ...(state.held.length > 0 ? { held: state.held } : {}),
+    ...(reopened.length > 0 ? { reopened } : {}),
+    warnings,
+  }
 }
 
 /** Settle the board, attach repair plans and build the run the caller returns. */
@@ -97,6 +147,7 @@ export async function finalizeWave(args: {
     processed: state.processed,
     total: args.ordered.length,
     stoppedForBudget: state.stoppedForBudget,
+    ...(state.gateFailure ? { gateFailure: state.gateFailure } : {}),
   })
   await attachWaveRemediation(input.root, input.sessionID, state)
 
@@ -110,30 +161,16 @@ export async function finalizeWave(args: {
     directives: state.directivesRun,
     durationMs,
   })
-  return {
-    ok,
-    command: `${args.mode} verify wave (${args.ordered.length} feature(s))`,
-    head: state.auditHead,
+  return buildWaveRun({
     mode: args.mode,
     scope: args.scope,
-    metrics,
-    skipped: state.skipped,
-    done: finalSummary.done,
-    total: finalSummary.total,
-    inProgress: finalSummary.inProgress,
-    exitCode: ok ? 0 : 1,
-    timedOut: state.interrupted && state.interruptedReason?.startsWith("timeout") === true,
-    ...(state.interrupted
-      ? { interrupted: true, ...(state.interruptedReason ? { interruptedReason: state.interruptedReason } : {}) }
-      : {}),
-    ...(remaining > 0 || state.interrupted ? { partial: true } : {}),
-    wave: { processed: state.processed, remaining, promoted, returned },
-    output: state.failures.map((failure) => failure.text).join("\n"),
+    state,
+    ordered: args.ordered.length,
+    remaining,
     durationMs,
-    promoted,
-    returned,
-    ...(state.held.length > 0 ? { held: state.held } : {}),
-    ...(reopened.length > 0 ? { reopened } : {}),
-    warnings,
-  }
+    summary: args.summary,
+    finalSummary,
+    metrics,
+    ok,
+  })
 }

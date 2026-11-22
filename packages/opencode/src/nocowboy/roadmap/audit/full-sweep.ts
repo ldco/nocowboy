@@ -8,7 +8,7 @@ import type { Prepared } from "./prepare"
 import { checkMergeProofs, type MergeProofCheck } from "./promote"
 import type { AuditSkippedDirective, InReviewFailure } from "./types"
 import { type CodeAudit, type VerifierRun, codeHalf, foldCodeAudit, reasonOf, reviewedHalf } from "./verifier-half"
-import { runVerifier } from "./verifier-run"
+import { verdictFor } from "./verifier-cached"
 
 /** Everything the sweep learned, before any promotion is written. */
 export interface Sweep {
@@ -106,13 +106,16 @@ export async function sweepFull(prepared: Prepared): Promise<Sweep> {
   const { input, warnings, command, timeoutMs, roadmap } = prepared
   const codeAudit = await codeHalf(prepared)
   input.onProgress?.(`▶ ${command}\n`)
-  let result = await runVerifier({
-    root: input.root,
-    command: command!,
-    timeoutMs,
-    signal: input.signal,
-    onOutput: input.onProgress,
-  })
+  let result = (
+    await verdictFor({
+      root: input.root,
+      command: command!,
+      timeoutMs,
+      signal: input.signal,
+      onOutput: input.onProgress,
+      onProgress: input.onProgress,
+    })
+  ).result
   recordPhase({ phase: "audit", tokens: emptyTokens(), calls: 1, wallMs: result.durationMs })
 
   const reviewed = mergedRows(roadmap)
