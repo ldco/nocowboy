@@ -67,11 +67,16 @@ describe("balance history store", () => {
   test("recordHistory persists and reads back through a real file", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "nc-balance-history-"))
     const file = path.join(dir, "history.json")
+    // recordHistory prunes against `now` (HISTORY_DAYS window). Deriving the day
+    // from the same `now` we pass keeps this point "today" forever: the test
+    // never rots as wall-clock time moves past a hard-coded date.
+    const now = new Date(Date.UTC(2026, 10, 4, 12))
+    const day = historyDay(now)
     try {
       await saveHistoryStore(emptyHistory(), file)
-      await recordHistory("deepseek", { day: "2026-11-04", amount: 12.5, currency: "USD" }, file)
+      await recordHistory("deepseek", { day, amount: 12.5, currency: "USD" }, file, now)
       const store = await readHistoryStore(file)
-      expect(store.providers.deepseek).toEqual([{ day: "2026-11-04", amount: 12.5, currency: "USD" }])
+      expect(store.providers.deepseek).toEqual([{ day, amount: 12.5, currency: "USD" }])
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
@@ -80,11 +85,15 @@ describe("balance history store", () => {
   test("concurrent batches keep every provider's point", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "nc-balance-history-"))
     const file = path.join(dir, "history.json")
+    // Both batches share the same `now`, so neither point is pruned on write and
+    // the test stays valid regardless of the real clock.
+    const now = new Date(Date.UTC(2026, 10, 4, 12))
+    const day = historyDay(now)
     try {
       await saveHistoryStore(emptyHistory(), file)
       await Promise.all([
-        recordHistoryBatch([{ providerID: "deepseek", point: { day: "2026-11-04", amount: 1, currency: "USD" } }], file),
-        recordHistoryBatch([{ providerID: "openrouter", point: { day: "2026-11-04", amount: 2, currency: "USD" } }], file),
+        recordHistoryBatch([{ providerID: "deepseek", point: { day, amount: 1, currency: "USD" } }], file, now),
+        recordHistoryBatch([{ providerID: "openrouter", point: { day, amount: 2, currency: "USD" } }], file, now),
       ])
       const store = await readHistoryStore(file)
       expect(store.providers.deepseek).toHaveLength(1)

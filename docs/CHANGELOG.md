@@ -1527,7 +1527,7 @@ _No roadmap items in this release._
 ### Fixes
 
 - **DONE** Harness: routed-ход доставляет задание один раз — бесконечный повтор worker'а
-  `verify:test packages/opencode/test/session/prompt.test.ts`
+  `verify:test packages/opencode/test/session/prompt-queue.test.ts`
   `verify:file packages/opencode/src/session/prompt.ts`
   `verify:file docs/features/session-routed-turn-once.md`
 
