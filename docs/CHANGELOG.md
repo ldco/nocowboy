@@ -1705,3 +1705,9 @@ _No roadmap items in this release._
 _No roadmap items in this release._
 
 ---
+
+## v1.27.10 — Shell: фоновый запуск через shell-тул отвергается по AST — `&`, `&!` (включая `( … )` и `$( … )`), `nohup`, `setsid`, `disown`, `systemd-run --scope`, PowerShell `Start-Process`/`Start-Job` — отказ называет `background_process`, единственный транспорт с id/командой/статусом в sidebar; `&&`, `>&`, `echo "a & b"`, `grep '&'`, heredoc и sed-regex фоном не считаются. Правило `long-run-output` получил раздел 3a с таблицей отвергаемых форм и тестом `background-visibility` (8 отказов, 6 проходов).
+
+_No roadmap items in this release._
+
+---
