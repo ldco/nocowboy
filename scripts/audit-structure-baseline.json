@@ -203,7 +203,7 @@
       "id": "af_048e771ec44e602d6781d514e85cd318",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/tool/shell.ts",
-      "value": 773
+      "value": 751
     },
     {
       "id": "af_04a8488fc60d4cb0bed198812b9b4647",
@@ -1667,7 +1667,7 @@
       "id": "af_26dd6a266914474e6044feeaa5e4ab01",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 140
+      "value": 139
     },
     {
       "id": "af_26dff879b52a3ad4f80b8204a49ad358",
@@ -1919,7 +1919,7 @@
       "id": "af_2d78c11bf25654a8ca98ade18bb43345",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 1733
+      "value": 1725
     },
     {
       "id": "af_2dd040916d5f290193381989e3ebbe2d",
@@ -3839,7 +3839,7 @@
       "id": "af_5e2e9b0788fc604b577781ecb481a929",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/roadmap/remediation.ts",
-      "value": 408
+      "value": 405
     },
     {
       "id": "af_5e5f46aa29a8fa0d6cc702f8b2fc0a97",
@@ -4295,7 +4295,7 @@
       "id": "af_694d40e958d09983cadf405b9b3160d2",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 19
+      "value": 17
     },
     {
       "id": "af_697b1da0c98dfca48d6bc4219d6d9bfa",
@@ -5645,7 +5645,7 @@
       "id": "af_8a2ebc364fb36a3da48c649e3cc3057c",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/script/test-runner.ts",
-      "value": 548
+      "value": 580
     },
     {
       "id": "af_8ae872c75207b3887094f85c0e25feff",
@@ -6917,7 +6917,7 @@
       "id": "af_abe2c03c60024275a0a5758d69abb037",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 99
+      "value": 97
     },
     {
       "id": "af_abf8ceebb137fa49da4ca643c3ec75d0",
@@ -8303,7 +8303,7 @@
       "id": "af_cd422ae58d8035f8070e3f85cae60aa3",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 21
+      "value": 17
     },
     {
       "id": "af_cd8a034b1467f504a725853dd5fed5dc",
@@ -8495,7 +8495,7 @@
       "id": "af_d22125cbc976443ccdb659cec4664503",
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/opencode/src/nocowboy/roadmap/archive.ts",
-      "value": 35
+      "value": 33
     },
     {
       "id": "af_d22c16acf25764a3dcc411b44332f9fc",

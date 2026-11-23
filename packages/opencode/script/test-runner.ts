@@ -10,6 +10,14 @@ import path from "path"
 import fs from "fs/promises"
 import { acquireLock, sweep } from "./test-tmp-sweep"
 import { createOutput } from "./test-output"
+import {
+  cleanWorkingTree,
+  provedLine,
+  readFullSuiteProof,
+  shouldReuseFullSuiteProof,
+  shouldWriteFullSuiteProof,
+  writeFullSuiteProof,
+} from "../src/nocowboy/test-discipline"
 
 const root = path.resolve(import.meta.dir, "..")
 const argv = process.argv.slice(2)
@@ -36,7 +44,11 @@ if (argv.includes("--help") || argv.includes("-h")) {
       "  --bail               Stop on first failure",
       "  --allow-concurrent   Run even while another test run holds the lock",
       "  --verbose            Show full output for every file",
+      "  --force              Re-run the full suite and re-arm its proof (ADR-033)",
       "  -h, --help           Show this help",
+      "",
+      "Environment:",
+      "  NOCOWBOY_TEST_NO_CACHE=1  Run the full suite and neither read nor store its proof",
       "",
       "Positional:",
       "  [patterns...]        Filter test files by substring match",
@@ -63,6 +75,7 @@ function optString(name: string): string | undefined {
 const ci = argv.includes("--ci")
 const bail = argv.includes("--bail")
 const verbose = argv.includes("--verbose")
+const force = argv.includes("--force")
 // Cap concurrency at 4 even on bigger runners: the bottleneck is shared
 // resources (ports, global filesystem like ~/.local/share/kilo), not CPU.
 // Eight parallel processes was triggering port/FS races, not going faster.
@@ -129,6 +142,17 @@ const files = patterns.length > 0 ? matched : matched.filter((f) => !skipped.has
 
 if (files.length === 0) {
   emit("No test files found")
+  process.exit(0)
+}
+
+// ADR-033: a full run on an unchanged, clean tree is a milestone already proved.
+// Serve the proof instead of paying minutes for a verdict that cannot differ.
+// A targeted run, CI, --force and a dirty tree always execute the suite.
+const clean = patterns.length === 0 && !ci && !force ? cleanWorkingTree(root) : false
+const proof = clean ? readFullSuiteProof(root) : undefined
+if (shouldReuseFullSuiteProof({ patterns, ci, force, env: process.env, clean, proof })) {
+  emit(provedLine(proof?.at))
+  await out.flush()
   process.exit(0)
 }
 
@@ -367,6 +391,14 @@ const failures = results.filter((r) => !r.passed).sort((a, b) => a.file.localeCo
 // Set here as well as at the end: a crash in the reporting block below must not
 // turn a red run green.
 process.exitCode = failures.length > 0 ? 1 : 0
+
+// ADR-033: only a clean, green, full run is a proof. Re-check the tree now:
+// a test that wrote into the working tree must not be cached.
+if (
+  shouldWriteFullSuiteProof({ patterns, ci, failures: failures.length, clean: cleanWorkingTree(root), env: process.env })
+) {
+  writeFullSuiteProof(root)
+}
 
 if (failures.length > 0 && !verbose) {
   emit(`\n${bold(red("--- FAILURES ---"))}\n`)
