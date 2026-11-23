@@ -31,7 +31,7 @@ block после assistant-текста предыдущего агента пр
 
 ## Проверка
 
-- `packages/opencode/test/session/prompt.test.ts` — `a routed turn delivers its
+- `packages/opencode/test/session/prompt-queue.test.ts` — `a routed turn delivers its
   assignment once and then continues from the tool result`: на шаге 1 есть
   `<routed_task>` и последнее сообщение `user`; на шаге 2 `<routed_task>` нет,
   последнее сообщение `tool`, ход завершается текстом worker'а. Тест красный на

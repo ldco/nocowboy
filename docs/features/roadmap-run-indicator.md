@@ -84,7 +84,7 @@ Roadmap — план проекта (`docs/roadmap.json`, статусы `planne
 - `bun test test/nocowboy/run-label.test.ts` — режим/состояние бейджа.
 - `bun test test/nocowboy/autopilot.test.ts` — `RoadmapSummary` с `done`/`total`,
   `currentStage`, `actionItems`, `goalStage`.
-- `bun test test/session/prompt.test.ts -t autopilot` — continuation и то, что
+- `bun test test/session/prompt-autopilot.test.ts test/session/prompt-autopilot-stage.test.ts -t autopilot` — continuation и то, что
   `session.goal` несёт `stage`/`done`/`total`/`items`.
 - `bun run typecheck` — чисто.
 

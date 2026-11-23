@@ -49,5 +49,5 @@ override. `auto` remains only at the entry (user → first role) and the exit
 
 - `test/nocowboy/session-router.test.ts` — the matrix (defaults, illegal
   override → fallback, non-pipeline freedom), the pair-repetition guard.
-- `test/session/prompt.test.ts -t handoff` — roles advance by stage, reviewer →
+- `test/session/prompt-routing-fence.test.ts -t handoff` — roles advance by stage, reviewer →
   auto; no `no-directive` stop for a pipeline role without a directive.

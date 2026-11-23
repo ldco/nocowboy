@@ -303,7 +303,7 @@ $ git check-ignore -v .nutausik/config.json
 ### 5.2 Skipped тесты (40, по именам)
 
 Источник — JUnit XML: 5679 `<testcase>`-блоков, из них 40 содержат `<skipped />`.
-Сгруппировано по файлам (13 файлов):
+Сгруппировано по файлам (14 файлов):
 
 - `test/config/tui.test.ts` (3):
   - `defaults Ctrl+Z to input undo on Windows`
@@ -348,9 +348,10 @@ $ git check-ignore -v .nutausik/config.json
   - `returns structured validation errors`
 - `test/session/instruction.test.ts` (1):
   - `fetches remote instructions from config URLs via HttpClient`
-- `test/session/prompt.test.ts` (2):
-  - `glob tool keeps instance context during prompt runs`
+- `test/session/prompt-concurrent.test.ts` (1):
   - `prompt submitted during an active run is included in the next LLM input`
+- `test/session/prompt-tools.test.ts` (1):
+  - `glob tool keeps instance context during prompt runs`
 - `test/session/structured-output-integration.test.ts` (4):
   - `produces structured output with simple schema`
   - `produces structured output with nested objects`
@@ -359,7 +360,7 @@ $ git check-ignore -v .nutausik/config.json
 - `test/snapshot/snapshot.test.ts` (1):
   - `unicode filenames modification and restore`
 
-Сумма по файлам: 3+2+6+1+7+9+2+1+1+1+2+4+1 = **40**, совпадает с
+Сумма по файлам: 3+2+6+1+7+9+2+1+1+1+1+1+4+1 = **40**, совпадает с
 `skipped` в JUnit и с числом `<skipped />`-узлов.
 
 ---

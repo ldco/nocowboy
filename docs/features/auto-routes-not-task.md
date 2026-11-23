@@ -33,7 +33,8 @@ override: `finalizePrompts()` в `nocowboy/agent/index.ts` вызывается 
 - `packages/opencode/src/agent/prompt/router.ru.txt`
 - `packages/opencode/src/session/prompt.ts`
 - `packages/opencode/src/session/router.ts`
-- `packages/opencode/test/session/prompt.test.ts`
+- `packages/opencode/test/session/prompt-routing.test.ts`
+- `packages/opencode/test/session/prompt-loop-routing.test.ts`
 - `packages/opencode/test/nocowboy/auto-route-prompt.test.ts`
 
 ## Verification
@@ -41,7 +42,7 @@ override: `finalizePrompts()` в `nocowboy/agent/index.ts` вызывается 
   `auto-route-prompt.test.ts`.
 - `#route`-ход идёт под моделью и permission целевого агента — тесты
   «routed turn with the target agent's model and system prompt» /
-  «... permissions» в `test/session/prompt.test.ts`.
+  «... permissions» в `test/session/prompt-loop-routing.test.ts`.
 - Каскад выполняется в одной сессии, без дочерних сессий — тест
-  «prompt runs a #route cascade in the same session, without subagent sessions».
+  «prompt runs a hub cascade in the same session, without subagent sessions».
 - typecheck: `bun run --cwd packages/opencode typecheck` — чисто.

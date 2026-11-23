@@ -12257,7 +12257,7 @@
       "verify": [
         {
           "type": "test",
-          "path": "packages/opencode/test/session/prompt.test.ts"
+          "path": "packages/opencode/test/session/prompt-queue.test.ts"
         },
         {
           "type": "file",
