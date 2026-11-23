@@ -25,7 +25,7 @@ import { BUILTIN_COMMIT_PATHS } from "./metadata"
 import type { VerifierRunResult } from "./audit/verifier-process"
 
 export const CACHE_DIR = path.join(".nocowboy", "cache", "verify")
-export const KEEP_TREES = 6
+const KEEP_TREES = 6
 /** A stored verdict only needs its tail: the full log of a passing suite is not proof. */
 const MAX_OUTPUT = 4000
 

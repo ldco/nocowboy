@@ -25,7 +25,6 @@
  * can read. A file without a structured AST is listed in the coverage report,
  * never skipped silently.
  */
-
 import { maskSource } from "../../knowledge-graph/mask"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
@@ -51,6 +50,7 @@ import {
   type LanguageCoverage,
 } from "../capability"
 import type { AuditRule } from "../registry"
+import { REACHABILITY_EXCEPTIONS } from "./graph-reachability"
 
 /** Graph rules are language-independent; `any` mirrors the RENAR convention. */
 export const GRAPH_LANGUAGE = "any"
@@ -1120,7 +1120,7 @@ function detectUnreachableSymbols(input: {
     else adjacency.set(edge.from, [edge.to])
   }
 
-  const roots: string[] = []
+  const roots: string[] = [...REACHABILITY_EXCEPTIONS]
   for (const node of input.snapshot.nodes) {
     if (isEntrypoint(node.path, input.entrypoints)) roots.push(node.id)
   }

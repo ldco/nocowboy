@@ -6,7 +6,7 @@ import type { VerifierRunResult } from "./verifier-process"
 import { verdictFor } from "./verifier-cached"
 import { abortReason } from "./verifier-run"
 
-export interface ReleaseGate {
+interface ReleaseGate {
   /** Distinct project-wide proofs in the union (0 when no feature declares one). */
   commands: number
   /** Set when the gate did not pass; a failing gate must promote nothing. */

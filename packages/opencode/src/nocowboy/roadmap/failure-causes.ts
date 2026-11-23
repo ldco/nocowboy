@@ -13,7 +13,7 @@
  * Causes the harness cannot obtain by acting: a credential, a release, a
  * destructive operation, an external access grant, a product call.
  */
-export const HUMAN_CAUSES: readonly RegExp[] = [
+const HUMAN_CAUSES: readonly RegExp[] = [
   /\bcredential|\bsecret\b|api[ _-]?key|access[ _-]?token|password|passphrase/i,
   /\brelease\b|\bpublish\b|\bdeploy\b|registry|npm publish|docker push/i,
   /\bdelete\b|\bdrop\b|destroy|purge|force[- ]push|rm -rf|truncate table/i,
@@ -26,7 +26,7 @@ export const HUMAN_CAUSES: readonly RegExp[] = [
  * a busy port, a missing service, a full disk. A worker cannot fix these by
  * editing the item, and a retry on the same machine reproduces them exactly.
  */
-export const ENVIRONMENT_CAUSES: readonly RegExp[] = [
+const ENVIRONMENT_CAUSES: readonly RegExp[] = [
   /\bmissing from the translations table\b|\bdb:seed\b|\bseed (the )?(data|database|dataset)\b/i,
   /\bindexeddb\b|\bindexed db\b|\bopfs\b|\blocalstorage\b|\bsessionstorage\b/i,
   /\beaddrinuse\b|address already in use|\bport \d+ (is )?(already )?in use\b/i,

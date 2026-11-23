@@ -15,17 +15,17 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import path from "node:path"
 import { codeTree } from "@/nocowboy/roadmap/verify-proof-cache"
 
-export const TEST_CACHE_DIR = path.join(".nocowboy", "cache", "test")
+const TEST_CACHE_DIR = path.join(".nocowboy", "cache", "test")
 /**
  * Harness-owned runtime state. It is never source: a proof file written by this
  * module must not make its own tree "dirty" and invalidate itself by existing.
  * Project files under `.nocowboy/rules/` are deliberately NOT here — editing a
  * rule is a real source change that must invalidate a proof.
  */
-export const HARNESS_STATE_DIRS = [".nocowboy/cache", ".nocowboy/worktrees", ".nocowboy/audit"] as const
+const HARNESS_STATE_DIRS = [".nocowboy/cache", ".nocowboy/worktrees", ".nocowboy/audit"] as const
 /** The one command this cache knows: the complete suite, no positional filter. */
-export const FULL_SUITE = "full-suite"
-export const KEEP_TREES = 6
+const FULL_SUITE = "full-suite"
+const KEEP_TREES = 6
 
 export interface FullSuiteProof {
   tree: string

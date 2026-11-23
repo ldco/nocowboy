@@ -19,7 +19,7 @@ export function same<T>(a: readonly T[] | undefined, b: readonly T[] | undefined
   return a.every((x, i) => x === b[i])
 }
 
-export type PartRef = {
+type PartRef = {
   messageID: string
   partID: string
 }

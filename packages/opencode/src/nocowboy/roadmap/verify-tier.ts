@@ -74,7 +74,7 @@ export function compileVerifyTier(
 }
 
 /** One release proof, already compiled, with the features that declared it. */
-export interface ReleaseProof {
+interface ReleaseProof {
   cmd: string
   /** The feature ids that declared this command. */
   declaredBy: string[]

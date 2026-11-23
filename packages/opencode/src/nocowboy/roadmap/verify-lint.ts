@@ -13,9 +13,9 @@
 
 import { compileVerifyTier, directivesOf, hasTierVerify } from "./verify-tier"
 
-export type VerifyLintRule = "release-in-stage" | "duplicate-command" | "no-stage-proof"
+type VerifyLintRule = "release-in-stage" | "duplicate-command" | "no-stage-proof"
 
-export interface VerifyLintFinding {
+interface VerifyLintFinding {
   /** The feature id, or `<plan>` when the row carries none. */
   id: string
   rule: VerifyLintRule

@@ -5,7 +5,7 @@ import { codeTree, readProof, reusable, writeProof } from "@/nocowboy/roadmap/ve
 import type { VerifierRunResult } from "./verifier-process"
 import { runVerifier } from "./verifier-run"
 
-export interface Verdict {
+interface Verdict {
   result: VerifierRunResult
   /** Served instead of executed: a wave-local hit or a stored proof for this tree. */
   cached: boolean
