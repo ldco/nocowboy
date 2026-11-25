@@ -27,6 +27,14 @@ export interface RoadmapSummary {
    */
   rework?: string[]
   /**
+   * Items the roadmap marks `executable: false` — a registry/epic row that owns
+   * no code, or a ticket whose "work" is a human decision. They are not
+   * terminal (they stay in `remaining`), but a run must never provision a
+   * worktree for them: doing so spends a worker's hour and a reviewer's hour on
+   * a document that has nothing to implement.
+   */
+  notExecutable?: string[]
+  /**
    * Features with a non-terminal status (not done/in_review/blocked/
    * abandoned/removed/cancelled) — the work a run may START now.
    */
@@ -161,6 +169,12 @@ export type RoadmapRow = {
   auditFailed: boolean
   /** The remediation marker says this row waits for a human (ADR-024). */
   escalated: boolean
+  /**
+   * False when the roadmap marks the row `executable: false`: a registry/epic
+   * or a decision ticket. Absent means executable, so every roadmap written
+   * before this flag existed keeps its current behaviour.
+   */
+  executable: boolean
   note?: string
 }
 

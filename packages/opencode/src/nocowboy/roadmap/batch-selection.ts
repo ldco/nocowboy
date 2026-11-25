@@ -42,7 +42,11 @@ interface Frontier {
  * to dispatch four doomed worktrees.
  */
 export function frontier(summary: Summary): Frontier {
-  const ineligible = new Set(summary.unverifiable ?? [])
+  // Two kinds of row never start: one with no runnable proof (ADR-025), and one
+  // the roadmap marks `executable: false` — a registry/epic or a decision
+  // ticket. Both are removed from `ready`/`unblock` before the touch map sees
+  // them, so a window is never built over work that cannot be implemented.
+  const ineligible = new Set([...(summary.unverifiable ?? []), ...(summary.notExecutable ?? [])])
   const eligible: Summary =
     ineligible.size === 0
       ? summary

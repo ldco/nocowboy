@@ -18,6 +18,9 @@ function roadmapRow(f: unknown): RoadmapRow | undefined {
     deps: depsOf(f),
     audited: (f as { review?: { audit?: { ok?: unknown } } }).review?.audit?.ok === true,
     escalated: record?.escalation_pending !== undefined || typeof record?.escalated_at === "string",
+    // `executable: false` marks a registry/epic or a decision ticket: it owns no
+    // code, so a run must not provision a worktree for it. Absent = executable.
+    executable: (f as { executable?: unknown }).executable !== false,
     auditFailed: !!audit && typeof audit === "object" && (audit as { ok?: unknown }).ok !== true,
     ...(typeof note === "string" && note.trim().length > 0 ? { note } : {}),
   }
