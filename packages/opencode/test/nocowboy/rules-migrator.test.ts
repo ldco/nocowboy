@@ -176,7 +176,6 @@ describe("RulesMigrator", () => {
     test("known modes are the real agent set", () => {
       expect(RulesMigrator.KNOWN_MODES).toEqual([
         "worker",
-        "nocowboy",
         "reviewer",
         "architect",
         "planner",
@@ -205,18 +204,18 @@ describe("RulesMigrator", () => {
     test("returns only the rules scoped to the given agent", async () => {
       await using tmp = await tmpdir({
         init: async (dir) => {
-          await fs.mkdir(path.join(dir, ".nocowboy", "rules-nocowboy"), { recursive: true })
-          await Bun.write(path.join(dir, ".nocowboy", "rules-nocowboy", "soul.md"), "# Soul")
+          await fs.mkdir(path.join(dir, ".nocowboy", "rules-worker"), { recursive: true })
+          await Bun.write(path.join(dir, ".nocowboy", "rules-worker", "impl.md"), "# Impl")
           await fs.mkdir(path.join(dir, ".nocowboy", "rules"), { recursive: true })
           await Bun.write(path.join(dir, ".nocowboy", "rules", "shared.md"), "# Shared")
         },
       })
 
-      const forNocowboy = await RulesMigrator.scopedRules(tmp.path, "nocowboy")
+      const forWorker = await RulesMigrator.scopedRules(tmp.path, "worker")
       const forAuto = await RulesMigrator.scopedRules(tmp.path, "auto")
 
-      expect(forNocowboy).toHaveLength(1)
-      expect(forNocowboy[0].path).toContain("soul.md")
+      expect(forWorker).toHaveLength(1)
+      expect(forWorker[0].path).toContain("impl.md")
       expect(forAuto).toHaveLength(0)
     })
   })
@@ -265,14 +264,14 @@ describe("RulesMigrator", () => {
       await using tmp = await tmpdir({
         init: async (dir) => {
           await Bun.write(path.join(dir, ".kilocoderules-worker"), "# Worker rules")
-          await Bun.write(path.join(dir, ".kilocoderules-nocowboy"), "# Soul rules")
+          await Bun.write(path.join(dir, ".kilocoderules-planner"), "# Planner rules")
         },
       })
 
-      const result = await RulesMigrator.migrate({ projectDir: tmp.path, agent: "nocowboy" })
+      const result = await RulesMigrator.migrate({ projectDir: tmp.path, agent: "worker" })
 
       expect(result.instructions).toHaveLength(1)
-      expect(result.instructions[0]).toContain("nocowboy")
+      expect(result.instructions[0]).toContain("worker")
     })
 
     test("returns empty result for project without rules", async () => {

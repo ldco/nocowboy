@@ -5,7 +5,6 @@ const agents = [
   { name: "auto", mode: "primary", description: "Dispatcher" },
   { name: "worker", mode: "all", description: "Implementation" },
   { name: "reviewer", mode: "all", description: "Verification" },
-  { name: "nocowboy", mode: "all", description: "Companion" },
   { name: "internal", mode: "primary", description: "Primary only" },
 ]
 
@@ -17,7 +16,7 @@ describe("AgentCatalog policy (runtime port)", () => {
   })
 
   test("spawnable filters and sorts", () => {
-    expect(AgentCatalog.spawnable(agents).map((a) => a.name)).toEqual(["nocowboy", "reviewer", "worker"])
+    expect(AgentCatalog.spawnable(agents).map((a) => a.name)).toEqual(["reviewer", "worker"])
   })
 
   test("a role is listed iff the executor would allow it (single source)", () => {

@@ -9,8 +9,6 @@ import { Schema } from "effect"
 import path from "path"
 import { Global } from "@nocowboy/core/global"
 
-import PROMPT_NOCOWBOY from "../../agent/prompt/nocowboy.txt"
-import PROMPT_NOCOWBOY_RU from "../../agent/prompt/nocowboy.ru.txt"
 import PROMPT_REVIEWER from "../../agent/prompt/reviewer.txt"
 import PROMPT_REVIEWER_RU from "../../agent/prompt/reviewer.ru.txt"
 import PROMPT_WORKER from "../../agent/prompt/worker.txt"
@@ -341,7 +339,7 @@ export function hardenSystemAgents<T extends { name: string; permission: Permiss
  * `#route` section and silently turned the cascade into `task` subagents.
  * Attach it after the config merge so an override cannot erase it.
  */
-const ROUTABLE_AGENTS = ["auto", "architect", "planner", "worker", "reviewer", "nocowboy"] as const
+const ROUTABLE_AGENTS = ["auto", "architect", "planner", "worker", "reviewer"] as const
 
 export function finalizePrompts<T extends { prompt?: string }>(agents: Record<string, T>, lang?: string) {
   const router = lang === "ru" ? PROMPT_ROUTER_RU : PROMPT_ROUTER
@@ -445,20 +443,6 @@ export function patchAgents(
   // Remove upstream agents we don't use
   for (const name of ["general", "explore", "scout", "plan"]) {
     delete agents[name]
-  }
-
-  // Add nocowboy — companion agent. Chat, ideas, questions, conversation.
-  // Technical work is delegated to planner/worker/reviewer via #route.
-  agents.nocowboy = {
-    name: "nocowboy",
-    description: "Companion — chat, brainstorming, questions, conversations. The soul of NoCowboy.",
-    color: "#F07AA8",
-    prompt: (lang === "ru" ? PROMPT_NOCOWBOY_RU : PROMPT_NOCOWBOY) + routerPrompt,
-    model: resolveModel("nocowboy"),
-    options: {},
-    permission: Permission.merge(defaults, Permission.fromConfig({ suggest: "allow" }), user, META_TOOLS),
-    mode: "all",
-    native: true,
   }
 
   // Add reviewer — Traycer-like review/verification agent. Read-only.

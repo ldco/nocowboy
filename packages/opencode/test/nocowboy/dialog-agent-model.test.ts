@@ -41,7 +41,7 @@ describe("DialogAgentModel", () => {
     { name: "worker", model: { providerID: "deepseek", modelID: "deepseek-v4-flash" } },
     { name: "planner", model: { providerID: "deepseek", modelID: "deepseek-v4-pro" } },
     { name: "reviewer", model: { providerID: "opencode", modelID: "kimi-k2-thinking" } },
-    { name: "nocowboy" },
+    { name: "architect" },
   ]
 
   it("lists all non-deprecated models from providers", () => {
@@ -71,7 +71,7 @@ describe("DialogAgentModel", () => {
 
   it("resolves the current model of an agent", () => {
     expect(currentAgentModel(mockAgents[0])).toEqual({ providerID: "deepseek", modelID: "deepseek-v4-flash" })
-    expect(currentAgentModel(mockAgents.find((a) => a.name === "nocowboy"))).toBeUndefined()
+    expect(currentAgentModel(mockAgents.find((a) => a.name === "architect"))).toBeUndefined()
     expect(currentAgentModel(undefined)).toBeUndefined()
   })
 

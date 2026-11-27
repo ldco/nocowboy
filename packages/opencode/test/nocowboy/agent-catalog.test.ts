@@ -6,7 +6,6 @@ const agents = [
   { name: "worker", mode: "all", description: "Implementation" },
   { name: "reviewer", mode: "all", description: "Verification" },
   { name: "planner", mode: "all", description: "Planning" },
-  { name: "nocowboy", mode: "all", description: "Companion" },
   { name: "hidden-only", mode: "subagent", description: "Subagent-only" },
   { name: "internal", mode: "primary", description: "Primary only" },
 ]
@@ -21,10 +20,9 @@ describe("AgentCatalog.isSpawnable", () => {
     expect(AgentCatalog.isSpawnable({ name: "auto", mode: "all" })).toBe(false)
   })
 
-  test("subagent/all roles are spawnable (companion nocowboy included)", () => {
+  test("subagent/all roles are spawnable", () => {
     expect(AgentCatalog.isSpawnable({ name: "worker", mode: "all" })).toBe(true)
     expect(AgentCatalog.isSpawnable({ name: "reviewer", mode: "all" })).toBe(true)
-    expect(AgentCatalog.isSpawnable({ name: "nocowboy", mode: "all" })).toBe(true)
     expect(AgentCatalog.isSpawnable({ name: "child", mode: "subagent" })).toBe(true)
   })
 })
@@ -33,7 +31,6 @@ describe("AgentCatalog.spawnable", () => {
   test("filters and name-sorts", () => {
     expect(AgentCatalog.spawnable(agents).map((a) => a.name)).toEqual([
       "hidden-only",
-      "nocowboy",
       "planner",
       "reviewer",
       "worker",

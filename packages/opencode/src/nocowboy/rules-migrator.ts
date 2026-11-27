@@ -15,7 +15,7 @@ export namespace RulesMigrator {
   // directories `.nocowboy/rules-{agent}/` are discovered for these agents and
   // applied to that agent ONLY — the stale legacy names `code`/`debug` had no
   // agent behind them, so `rules-code/` could never reach anyone.
-  export const KNOWN_MODES = ["worker", "nocowboy", "reviewer", "architect", "planner", "auto"]
+  export const KNOWN_MODES = ["worker", "reviewer", "architect", "planner", "auto"]
 
   export interface RuleFile {
     path: string
