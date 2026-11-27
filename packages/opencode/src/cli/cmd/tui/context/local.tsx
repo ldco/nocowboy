@@ -367,6 +367,16 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             save()
           })
         },
+        /** Session-scoped model override for the current agent: sets the value
+         * `currentModel()` reads first, without persisting or writing model.json.
+         * Used when a global default change must take effect for an agent whose
+         * explicit `agent.<name>.model` would otherwise shadow it. */
+        setOverride(model: { providerID: string; modelID: string }) {
+          const a = agent.current()
+          if (!a) return
+          if (!isModelValid(model)) return
+          apply(a.name, model, false)
+        },
         toggleFavorite(model: { providerID: string; modelID: string }) {
           batch(() => {
             if (!isModelValid(model)) {

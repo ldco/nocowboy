@@ -8,10 +8,10 @@
  * targets the global config. The technical identifier stays secondary.
  */
 import { createMemo, createResource } from "solid-js"
-import { reconcile } from "solid-js/store"
 import { useDialog } from "@tui/ui/dialog"
 import { DialogSelect } from "@tui/ui/dialog-select"
 import { useSync } from "@tui/context/sync"
+import { useLocal } from "@tui/context/local"
 import { useSDK } from "@tui/context/sdk"
 import { useToast } from "@tui/ui/toast"
 import { t } from "@tui/context/i18n"
@@ -38,6 +38,7 @@ function parseModel(value: string): { providerID: string; modelID: string } | un
 export function DialogSettingsModel(props: { target: SettingsModelTarget; agentLabel?: string }) {
   const dialog = useDialog()
   const sync = useSync()
+  const local = useLocal()
   const sdk = useSDK()
   const toast = useToast()
   const client = () => sdk.client as unknown as NoCowboyModelWrite.Client
@@ -134,17 +135,25 @@ export function DialogSettingsModel(props: { target: SettingsModelTarget; agentL
   async function persist(model: string | null) {
     try {
       await saveSettingsModel({ client: client(), target: props.target, value: model })
+      // Re-fetch the agents, not just the config: the prompt footer and
+      // `local.agent.current()` read the agent snapshot, so a model written to
+      // the global config stayed invisible until the next launch without this.
+      await sync.refreshAgents()
+      // The global default is shadowed whenever the running agent carries an
+      // explicit `agent.<name>.model` (the effective-model precedence is
+      // override > agent.model > saved > default). Writing the default alone
+      // therefore left the session on its pinned model. Bridge the user's
+      // choice onto the current agent as a session override, exactly like the
+      // footer picker does, so picking a model here actually takes effect.
+      if (props.target.kind === "default" && model) {
+        const parsed = parseModel(model)
+        if (parsed) local.model.setOverride(parsed)
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : t("common.failed")
       toast.show({ message, variant: "error" })
       return
     }
-    const [configResponse, globalResponse] = await Promise.all([
-      sdk.client.config.get({}),
-      sdk.client.global.config.get({}),
-    ])
-    if (configResponse.data) sync.set("config", reconcile(configResponse.data))
-    if (globalResponse.data) sync.set("globalConfig", reconcile(globalResponse.data))
     toast.show({ message: t("settings.saved"), variant: "success" })
     dialog.clear()
   }

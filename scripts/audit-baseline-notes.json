@@ -305,6 +305,12 @@
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
     },
+    "af_03a26257e37c8ce7c9d642831a798b61": {
+      "owner": "nocowboy-core",
+      "reason": "soul-engine/server.js — архивный движок души, сохранён как система, не является кодом харнесса",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-27"
+    },
     "af_03a3d9a741d1691c8d6ac72d08286898": {
       "owner": "ldco",
       "reason": "Legacy audit debt in the one-hop zone of the backlog-import guard: 92 TS boundary casts, 17 type-check suppressions and 22 stack-rule findings were never recorded in the workflow baseline, so any change to session/provider/bus hubs surfaces all of them at once. The TS casts are being burned down (30 sites already fixed at the root in this change); the stack findings include 5 rule false positives (multi-line .where chains, tx callbacks whose parameter is named db) tracked in docs/backlog/1.30.0/audit-rule-precision.md. Acceptance expires so the remainder is re-reviewed, not forgotten.",
@@ -5482,6 +5488,12 @@
       "reason": "New 1.25.0 structure rules (files at 200 lines, functions at 80 lines, complexity 15) applied to the existing tree; every entry is legacy code accepted so the ratchet starts clean and shrinks in later releases.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_589f11826664a163c96ece389e36c534": {
+      "owner": "nocowboy-core",
+      "reason": "soul-engine/server.js — архивный движок души, сохранён как система, не является кодом харнесса",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-27"
     },
     "af_58ba56ea5298b8083124fe538a1149bc": {
       "owner": "nocowboy-core",
@@ -11392,6 +11404,12 @@
       "reason": "New non-code asset scope (css/html/config/docs/infra/sql/manifests) for 1.25.0: every entry is a heuristic hypothesis finding the audit could not see before; accepted so the assets ratchet starts clean and shrinks in 1.26.0.",
       "expires": "2027-06-30",
       "introduced": "2026-11-07"
+    },
+    "af_c1a7822ea48435291e46eb1eb7e287d2": {
+      "owner": "nocowboy-core",
+      "reason": "soul-engine/server.js — архивный движок души, сохранён как система, не является кодом харнесса",
+      "expires": "2027-06-30",
+      "introduced": "2026-11-27"
     },
     "af_c1b1965dfc56bd49231ce25fee30a2c8": {
       "owner": "nocowboy-core",
@@ -19040,6 +19058,17 @@
         "af_8df3c696c544dc1fece6cf6ac287003c",
         "af_961b50fa13ad31187315d1d6114be9ba",
         "af_f8a43bc5ad9d9a2d3ef0bb8a7aa52348"
+      ]
+    },
+    {
+      "at": "2026-11-27T21:51:55.206Z",
+      "kind": "structure",
+      "reason": "soul-engine/server.js — архивный движок души, сохранён как система, не является кодом харнесса",
+      "owner": "nocowboy-core",
+      "added": [
+        "af_03a26257e37c8ce7c9d642831a798b61",
+        "af_589f11826664a163c96ece389e36c534",
+        "af_c1a7822ea48435291e46eb1eb7e287d2"
       ]
     }
   ],
