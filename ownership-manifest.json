@@ -18,6 +18,7 @@
       "packages/nutausik/**",
       "scripts/**",
       "tools/**",
+      "soul-engine/**",
       "dev.sh",
       "packaging/**",
       ".nocowboy/**",

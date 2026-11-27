@@ -17,7 +17,7 @@
       "id": "af_001e3a02bcf94b533dd7a0acbf484134",
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/cli/cmd/tui/context/local.tsx",
-      "value": 568
+      "value": 578
     },
     {
       "id": "af_005b5188d7fe958d3a6d174bac42f6df",
@@ -150,6 +150,12 @@
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/ui/src/components/session-turn.tsx",
       "value": 19
+    },
+    {
+      "id": "af_03a26257e37c8ce7c9d642831a798b61",
+      "ruleId": "structure/cyclomatic-complexity",
+      "path": "soul-engine/server.js",
+      "value": 15
     },
     {
       "id": "af_03a6146c5618dc60113065a71b8acb0d",
@@ -2591,7 +2597,7 @@
       "id": "af_3f120306b8606bb82424520e52f4a8ab",
       "ruleId": "structure/function-length",
       "path": "packages/opencode/src/nocowboy/cli/cmd/tui/component/dialog-settings-model.tsx",
-      "value": 132
+      "value": 141
     },
     {
       "id": "af_3f12a3c2088a25cc142f8389b5304bb6",
@@ -3660,6 +3666,12 @@
       "ruleId": "structure/cyclomatic-complexity",
       "path": "packages/core/src/github-copilot/responses/openai-responses-language-model.ts",
       "value": 34
+    },
+    {
+      "id": "af_589f11826664a163c96ece389e36c534",
+      "ruleId": "structure/file-length",
+      "path": "soul-engine/server.js",
+      "value": 282
     },
     {
       "id": "af_59344e52c47f9f231c0f621d203847d5",
@@ -7818,6 +7830,12 @@
       "ruleId": "structure/file-length",
       "path": "packages/opencode/src/nocowboy/audit/rules/graph.ts",
       "value": 1317
+    },
+    {
+      "id": "af_c1a7822ea48435291e46eb1eb7e287d2",
+      "ruleId": "structure/function-length",
+      "path": "soul-engine/server.js",
+      "value": 145
     },
     {
       "id": "af_c1e40e559c71cc1b5a37e0033227abd3",
