@@ -27,3 +27,10 @@
 
 Запуск задачи, которая раньше крутилась бесконечно (воспроизведение с полосой
 #specs), завершается ≤ 15 ходов с `review_cycles ≤ 2` и коммитом артефакта.
+
+## Проверка
+
+```bash
+grep -n "MAX_REVIEW_CYCLES" packages/opencode/src/nocowboy/roadmap/item-pipeline.ts
+grep -rn "review_cycles" packages/opencode/src/nocowboy/run/
+```
