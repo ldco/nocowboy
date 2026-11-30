@@ -17,20 +17,27 @@
 
 ## Что делает
 
-- В prompt/autopilot-режиме действует тот же лимит: после N отказов ревью
-  (N = 2) прогон останавливается и отдаёт отчёт с последними замечаниями —
-  вместо новой итерации.
-- Лимит виден в мете прогона (`review_cycles`), чтобы оператор видел, что
-  прогон остановлен сознательно, а не сломан.
+- В prompt/autopilot-режиме действует программный лимит свежих субагентов:
+  автономный goal (auto, не roadmap) может диспатчить не более
+  `MAX_FRESH_SUBAGENTS = 3` новых субагентов (это worker + до двух
+  ревью-циклов) — после этого инструмент task возвращает терминальный текст
+  «finish with the results at hand» вместо новой итерации.
+- Roadmap-режим не затрагивается: там свой детерминированный
+  `MAX_REVIEW_CYCLES = 2` в item-pipeline.ts.
+- Лимит виден в метаданных результата (`freshDispatches`), чтобы оператор
+  видел, что прогон остановлен сознательно, а не сломан.
 
 ## Критерий
 
 Запуск задачи, которая раньше крутилась бесконечно (воспроизведение с полосой
-#specs), завершается ≤ 15 ходов с `review_cycles ≤ 2` и коммитом артефакта.
+#specs), завершается ≤ 15 ходов с ≤ 3 свежими диспатчами субагентов и коммитом
+артефакта.
 
 ## Проверка
 
 ```bash
 grep -n "MAX_REVIEW_CYCLES" packages/opencode/src/nocowboy/roadmap/item-pipeline.ts
-grep -rn "review_cycles" packages/opencode/src/nocowboy/run/
+grep -n "MAX_FRESH_SUBAGENTS" packages/opencode/src/nocowboy/autopilot/dispatch-budget.ts
+grep -n "consumeFreshSubagent" packages/opencode/src/tool/task.ts
+bun test test/nocowboy/dispatch-budget.test.ts
 ```

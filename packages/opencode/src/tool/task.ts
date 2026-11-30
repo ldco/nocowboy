@@ -63,6 +63,8 @@ import { configureGovernor } from "@/nocowboy/governor/runtime"
 import { GoalService } from "@/nocowboy/session/goal"
 import { Autopilot } from "@/nocowboy/session/autopilot"
 import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
+import { freshSubagentGate } from "@/nocowboy/autopilot/dispatch-budget"
+import { BACKGROUND_DESCRIPTION } from "@/tool/task-background"
 import * as Log from "@nocowboy/core/util/log" // nocowboy_change
 
 const logWatchdog = Log.create({ service: "subagent.watchdog" }) // nocowboy_change
@@ -76,14 +78,6 @@ export interface TaskPromptOps {
 }
 
 const id = "task"
-const BACKGROUND_DESCRIPTION = [
-  "",
-  "",
-  [
-    "Background mode: background=true launches the subagent asynchronously.",
-    "Use task_status(task_id=..., wait=false) to poll, or wait=true to block until done.",
-  ].join(" "),
-].join("\n")
 
 const BaseParameters = Schema.Struct({
   description: Schema.String.annotate({ description: "A short (3-5 words) description of the task" }),
@@ -336,6 +330,12 @@ export const TaskTool = Tool.define(
       // the spawn with an actionable result. Resuming an existing session
       // allocates no new context and stays allowed without admission.
       if (!session) {
+        const goal = GoalService.get(ctx.sessionID)
+        const refusal =
+          goal && goal.auto === true && goal.roadmap !== true
+            ? freshSubagentGate({ title: params.description, parentSessionId: ctx.sessionID })
+            : undefined
+        if (refusal) return refusal
         const admissionCfg = (yield* config.getGlobal()).budget
         // Internal seam: tests bound the wait so a refusal path does not sleep
         // the full default. Production reads the process-wide budget instead.

@@ -28,5 +28,6 @@
 ## Проверка
 
 ```bash
-grep -rn "cleanup\|repair" packages/opencode/src/nocowboy/run/
+grep -rn "cleanup" packages/opencode/src/nocowboy/roadmap/task-worktree/abort.ts
+grep -rn "repair" packages/opencode/src/nocowboy/roadmap/remediation.ts
 ```
