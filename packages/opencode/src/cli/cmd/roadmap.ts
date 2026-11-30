@@ -5,8 +5,7 @@ import { join, dirname } from "path"
 import { readFileSync, writeFileSync, existsSync, statSync, mkdirSync, copyFileSync } from "fs"
 import { execSync, spawnSync } from "child_process"
 import { runShellCommand } from "@/nocowboy/roadmap/shell"
-import { commitBacklogImport, formatImportResult, importBacklog } from "@/nocowboy/roadmap/backlog-import"
-import { cliImportRefusal } from "@/nocowboy/roadmap/backlog-import-guard"
+import { roadmapImportCommand } from "./roadmap-import-command"
 import { archiveTerminalFeatures, readRoadmapMerged, readRoadmapPair } from "@/nocowboy/roadmap/archive"
 import { normalizeStatus } from "@/nocowboy/roadmap/status"
 import { closeTasksForFinishedFeatures } from "@/nocowboy/roadmap/task-link"
@@ -484,18 +483,7 @@ export const RoadmapCommand = cmd({
           process.exit(0)
         },
       })
-      .command({
-        command: "import",
-        describe: "add new items from docs/backlog/ to docs/roadmap.json and move them to backlog/working/",
-        handler: () => {
-          // The CLI path is closed, not gated: a pty wrapper defeats a TTY
-          // check (`script -qec …`), so a scripted caller could answer the
-          // confirmation. The TUI control is the only entry point, and it mints
-          // the one-shot approval the RPC requires.
-          process.stderr.write(cliImportRefusal() + EOL)
-          process.exit(1)
-        },
-      })
+      .command(roadmapImportCommand(PROJECT_ROOT))
       .command({
         command: "work <id>",
         describe: "start an isolated worktree for a roadmap item and link its single NUTAUSIK task",

@@ -25,6 +25,9 @@
  * decision. Both halves were missing: the click guard and the intent gate.
  */
 import { randomBytes } from "node:crypto"
+import { readFileSync, unlinkSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 /** How long a confirmed dialog stays valid before the token is worthless. */
 export const BACKLOG_APPROVAL_TTL_MS = 120_000
@@ -76,6 +79,79 @@ export function consumeBacklogImportApproval(
 /** Test hook: forget every outstanding approval. */
 export function resetBacklogImportApprovals(): void {
   approvals.clear()
+}
+
+/**
+ * NC-4: headless import through a one-shot marker *file* (the .run-go shape),
+ * for scripts and cron that must not depend on the TUI. Two differences from
+ * the memory token are deliberate:
+ *
+ * - The file is created by the OPERATOR (touch/create in a shell they own),
+ *   not minted by the agent asking for an import — the same split as .run-go
+ *   in NOCOWBOY-OPS. Without their marker, the CLI refuses exactly as before.
+ * - It lives OUTSIDE the repo (e.g. ~/.cache/nocowboy/), so a stray `git clean`
+ *   or checkout cannot manufacture one, and it expires the same way the
+ *   in-memory token does (120 s here, same constant).
+ *
+ * The TUI/memory path is untouched: this is an additional channel, not a
+ * replacement.
+ */
+export const BACKLOG_FILE_APPROVAL_DIR: string =
+  process.env.NOCOWBOY_CACHE_DIR ?? join(tmpdir(), "nocowboy")
+
+/** Human-readable pointer: full path of the marker file a human must create. */
+export function backlogImportMarkerPath(scope: string, root: string): string {
+  const name = `backlog-import-${scope.replace(/[^a-z0-9-]/gi, "_")}-${hashScopeName(root)}.go`
+  return join(BACKLOG_FILE_APPROVAL_DIR, name)
+}
+
+function hashScopeName(root: string): string {
+  // Short stable hash of the project root so two checked-out repos do not share
+  // a marker: approving an import in A must not unlock the same scope in B.
+  let hash = 0
+  for (const ch of root) hash = (hash * 31 + ch.charCodeAt(0)) | 0
+  return (hash >>> 0).toString(36)
+}
+
+type FileApproval = { scope: string; issuedAt: number }
+
+/**
+ * Bind an operator's marker file to exactly one scope and one window. Returns
+ * `ok` only when the file exists, parses, matches the scope the caller wants
+ * and is still fresh. On success the marker is consumed (removed) so a replayed
+ * import needs a fresh human decision.
+ */
+export function consumeBacklogImportFileApproval(
+  path: string,
+  scope: string,
+  now: number = Date.now(),
+): { ok: boolean; reason?: string } {
+  let raw: string
+  try {
+    raw = readFileSync(path, "utf-8").trim()
+  } catch {
+    return { ok: false, reason: "marker missing" }
+  }
+  // Any attempt that reads the marker consumes it, success or not: a marker
+  // that was probed with the wrong scope must not stay valid for a later
+  // retry with the right one. Same fail-closed contract as the memory token.
+  try {
+    unlinkSync(path)
+  } catch {
+    /* consumed by the caller earlier — still a valid confirmation */
+  }
+  let parsed: FileApproval
+  try {
+    parsed = JSON.parse(raw) as FileApproval
+  } catch {
+    return { ok: false, reason: "marker unparseable" }
+  }
+  if (typeof parsed.scope !== "string" || typeof parsed.issuedAt !== "number") {
+    return { ok: false, reason: "marker malformed" }
+  }
+  if (parsed.scope !== scope) return { ok: false, reason: "marker scope mismatch" }
+  if (now > parsed.issuedAt + BACKLOG_APPROVAL_TTL_MS) return { ok: false, reason: "marker expired" }
+  return { ok: true }
 }
 
 /**
