@@ -47,8 +47,8 @@ import { getActiveOrg } from "@/nocowboy/session-export/eligibility"
 import { USER_AGENT } from "@/installation"
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
-import { streamFirstEventTimeoutMs, streamIdleTimeoutMs } from "@/nocowboy/session/watchdog"
-import { withIdleTimeout, type StallInfo } from "@/nocowboy/session/stream-idle"
+import { streamFirstEventTimeoutMs, streamIdleTimeoutMs, streamMaxRuntimeMs } from "@/nocowboy/session/watchdog"
+import { withIdleTimeout, withMaxRuntime, type StallInfo } from "@/nocowboy/session/stream-idle"
 import * as Option from "effect/Option"
 import * as OtelTracer from "@effect/opentelemetry/Tracer"
 
@@ -666,7 +666,7 @@ const live: Layer.Layer<
                   )
                 : result.fullStream
 
-            return Stream.fromAsyncIterable(fullStream, (e) => (e instanceof Error ? e : new Error(String(e))))
+            return Stream.fromAsyncIterable(withMaxRuntime(fullStream, streamMaxRuntimeMs({ flags, config: cfg })), (e) => (e instanceof Error ? e : new Error(String(e))))
           }),
         ),
       )

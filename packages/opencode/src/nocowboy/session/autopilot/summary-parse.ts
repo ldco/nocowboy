@@ -24,6 +24,7 @@ export function roadmapSummaryFrom(json: unknown): RoadmapSummary {
   // `blocked`) instead of starting work it cannot classify. It stays in
   // `remaining` so it is not lost, and `validateRoadmap` reports it.
   const runnable = (f: RoadmapRow) =>
+    f.executable !== false &&
     isKnownStatus(f.status) && !TERMINAL_STATUSES.has(String(f.status)) && f.status !== "in_review" && f.status !== "merged"
   const actionable = rows.filter(runnable).map((f) => f.id)
   const doneIDs = new Set(byStatus("done"))
@@ -56,6 +57,7 @@ export function roadmapSummaryFrom(json: unknown): RoadmapSummary {
   const dependencies = dependenciesOf(rows)
   const rawById = rawByIdOf(features)
   const unverifiable = unverifiableOf({ rows, rawById, runnable })
+  const notExecutable = rows.filter((f) => f.executable === false).map((f) => f.id)
   return {
     hasFeatures: true,
     inProgress: byStatus("in_progress"),
@@ -78,5 +80,6 @@ export function roadmapSummaryFrom(json: unknown): RoadmapSummary {
     order: rows.map((row) => row.id),
     satisfied: rows.filter((row) => satisfiedIDs.has(row.id)).map((row) => row.id),
     ...(unverifiable.length > 0 ? { unverifiable } : {}),
+    ...(notExecutable.length > 0 ? { notExecutable } : {}),
   }
 }

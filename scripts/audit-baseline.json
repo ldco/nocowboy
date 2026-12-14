@@ -322,6 +322,11 @@
       "path": "packages/opencode/src/nocowboy/project-id.ts"
     },
     {
+      "id": "af_0e6286635d6249b0c2349f0797690f2a",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/roadmap/backlog-import-guard.ts"
+    },
+    {
       "id": "af_0e7d15424c7cc6d951a5327c257190b7",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/plugin/install.ts"
@@ -1437,6 +1442,11 @@
       "path": "packages/nutausik/src/service/progress.ts"
     },
     {
+      "id": "af_45c4411f7c867fc518362a44ea6e2306",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/autopilot/dispatch-budget.ts"
+    },
+    {
       "id": "af_46e05f5f4806922debf8119e1a4979a5",
       "ruleId": "graph/dead-exports",
       "path": "packages/ui/src/i18n/bs.ts"
@@ -1555,6 +1565,11 @@
       "id": "af_4c6b13ab11df72c5a89486a1a05a6932",
       "ruleId": "graph/dead-exports",
       "path": "packages/opencode/src/nocowboy/webpush.ts"
+    },
+    {
+      "id": "af_4caf6f53b6f0698054df802395e9c83f",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/autopilot/dispatch-budget.ts"
     },
     {
       "id": "af_4cd30d606d57f33d739d5d53dce22dfd",
@@ -3427,6 +3442,11 @@
       "path": "packages/opencode/src/nocowboy/harness/memory-watch.ts"
     },
     {
+      "id": "af_b5e4e21e8cbea94ab4d84a7170523e26",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/roadmap/backlog-import-guard.ts"
+    },
+    {
       "id": "af_b683dc3e115ac692564979f9a4d3d143",
       "ruleId": "graph/dead-exports",
       "path": "packages/app/src/api/types.ts"
@@ -4470,6 +4490,11 @@
       "id": "af_edcebfe31633bb41c99991c3951cc8c7",
       "ruleId": "graph/dead-exports",
       "path": "packages/ui/src/components/card.tsx"
+    },
+    {
+      "id": "af_ee1bbb498c1bfab99b8251c071c8c267",
+      "ruleId": "graph/dead-exports",
+      "path": "packages/opencode/src/nocowboy/session/watchdog.ts"
     },
     {
       "id": "af_eed9d61b7ad62030f4067c30f41d10db",

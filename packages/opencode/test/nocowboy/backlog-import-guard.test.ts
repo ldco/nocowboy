@@ -10,11 +10,15 @@
  * The token is bound to the unit the person confirmed: approving one release
  * folder must not import the whole inbox.
  */
-import { beforeEach, describe, expect, it } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { existsSync, unlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import {
   BACKLOG_APPROVAL_TTL_MS,
   BACKLOG_IMPORT_REJECTION,
   consumeBacklogImportApproval,
+  consumeBacklogImportFileApproval,
   cliImportRefusal,
   issueBacklogImportApproval,
   resetBacklogImportApprovals,
@@ -74,6 +78,49 @@ describe("backlog import approval", () => {
 describe("refusal contract", () => {
   it("keeps one prefix the TUI classifies an answer by", () => {
     expect(BACKLOG_IMPORT_REJECTION).toBe("Backlog ingestion rejected")
+  })
+})
+
+describe("NC-4 headless file marker", () => {
+  const markerPath = join(tmpdir(), "test-marker-" + Math.random().toString(36).slice(2) + ".go")
+
+  beforeEach(() => {
+    try {
+      unlinkSync(markerPath)
+    } catch {
+      /* not present */
+    }
+  })
+
+  afterEach(() => {
+    try {
+      unlinkSync(markerPath)
+    } catch {
+      /* not present */
+    }
+  })
+
+  it("accepts a fresh marker for the bound scope and consumes it", () => {
+    writeFileSync(markerPath, JSON.stringify({ scope: "files", issuedAt: Date.now() }), "utf-8")
+    expect(consumeBacklogImportFileApproval(markerPath, "files").ok).toBe(true)
+    expect(consumeBacklogImportFileApproval(markerPath, "files").ok).toBe(false)
+  })
+
+  it("refuses missing, malformed and mismatched markers", () => {
+    expect(consumeBacklogImportFileApproval(markerPath, "files").ok).toBe(false)
+    writeFileSync(markerPath, "not json", "utf-8")
+    expect(consumeBacklogImportFileApproval(markerPath, "files").ok).toBe(false)
+    writeFileSync(markerPath, JSON.stringify({ scope: "dir:1.0.0", issuedAt: Date.now() }), "utf-8")
+    expect(consumeBacklogImportFileApproval(markerPath, "all").ok).toBe(false)
+    // A mismatched attempt is still a use: the one-shot marker cannot be retried.
+    expect(consumeBacklogImportFileApproval(markerPath, "dir:1.0.0").ok).toBe(false)
+  })
+
+  it("refuses an expired marker but consumes it anyway", () => {
+    const now = 1_000_000
+    writeFileSync(markerPath, JSON.stringify({ scope: "files", issuedAt: now }), "utf-8")
+    expect(consumeBacklogImportFileApproval(markerPath, "files", now + BACKLOG_APPROVAL_TTL_MS + 1).ok).toBe(false)
+    expect(existsSync(markerPath)).toBe(false)
   })
 })
 

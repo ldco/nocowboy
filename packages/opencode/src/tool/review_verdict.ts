@@ -20,6 +20,7 @@ import {
   type ReviewSection,
 } from "@/nocowboy/roadmap/merge-artifact"
 import { applyVerdict } from "@/nocowboy/roadmap/auto-merge"
+import { createFileMetricsSink, verdictPhaseUpdates } from "@/nocowboy/roadmap/metrics"
 import { createProjectBatchReviewGate } from "@/nocowboy/audit/batch-review/wiring"
 import { semanticSettingsFromConfig } from "@/nocowboy/audit/semantic/live"
 import { roadmapMetadataFromConfig } from "@/nocowboy/roadmap/metadata"
@@ -321,6 +322,14 @@ export const ReviewVerdictTool = Tool.define(
                 })
           if (recorded && !recorded.ok) {
             return failure(`the review was written, but the run record failed: ${recorded.error}`)
+          }
+
+          // The run report must see the verdict. Without these writes a merged
+          // item showed as "review not run, approve not run" in `roadmap
+          // metrics`, so the report contradicted the merge artifacts.
+          if (run) {
+            const sink = createFileMetricsSink({ root, run })
+            for (const update of verdictPhaseUpdates(params.verdict)) sink.record({ ...update, item: feature })
           }
 
           // The verdict is the trigger. APPROVED enters the durable global merge

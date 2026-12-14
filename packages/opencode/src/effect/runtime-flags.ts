@@ -63,6 +63,10 @@ export class Service extends ConfigService.Service<Service>()("@nocowboy/Runtime
   streamFirstEventTimeoutMs: nonNegativeInteger("NOCOWBOY_STREAM_FIRST_EVENT_TIMEOUT_MS"),
   subagentStallTimeoutMs: nonNegativeInteger("NOCOWBOY_SUBAGENT_STALL_TIMEOUT_MS"),
   subagentMaxRuntimeMs: nonNegativeInteger("NOCOWBOY_SUBAGENT_MAX_RUNTIME_MS"),
+  // nocowboy_change — total wall-clock bound for ONE LLM stream (whole turn,
+  // not just between-events silence). 0 = disabled. Closes the "sparse
+  // keep-alive tick" hang: provider emits events forever without content.
+  streamMaxRuntimeMs: nonNegativeInteger("NOCOWBOY_STREAM_MAX_RUNTIME_MS"),
   client: Config.string("NOCOWBOY_CLIENT").pipe(Config.withDefault("cli")),
 }) {}
 

@@ -78,6 +78,9 @@ export function stallWarningMessage(phase: StallPhase): string {
  * A budget of `<= 0` disables that phase; both disabled returns `source`.
  * `onStall`/`onStallClear` observe silence for UX telemetry (see above).
  */
+
+export { withMaxRuntime, streamMaxRuntimeMessage } from "./stream-max-runtime"
+
 export function withIdleTimeout<T>(
   source: AsyncIterable<T>,
   idleMs: number,

@@ -24,6 +24,7 @@ import type { WorktreeRunOptions } from "../worktree-runner"
 import type { StartInput, StartResult, WorktreeStep } from "./api-types"
 import { planCreate } from "./plan"
 import { prepareSandbox, resolveBase } from "./start-prep"
+import { refuseNonExecutable } from "./executable-guard"
 
 /**
  * Open (or reuse) the single NUTAUSIK task for this roadmap item. Failure is a
@@ -183,6 +184,9 @@ export async function startInternal(input: StartInput & WorktreeRunOptions): Pro
 
 /** Create (or re-attach) the worktree for an item, with its claim metrics. */
 export async function start(input: StartInput & WorktreeRunOptions): Promise<StartResult> {
+  // Строка с executable:false — реестр/эпик/решение: worktree под неё не заводим.
+  const notWork = refuseNonExecutable(input.root, normalizeID(input.id) ?? "")
+  if (notWork) return { ok: false, error: notWork }
   const result = await startInternal(input)
   if (result.ok) {
     input.metrics?.record({ item: result.info.id, phase: "claimed", state: "done" })

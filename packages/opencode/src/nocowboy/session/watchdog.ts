@@ -15,6 +15,11 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 120_000
 export const DEFAULT_STREAM_FIRST_EVENT_TIMEOUT_MS = 90_000
 export const DEFAULT_SUBAGENT_STALL_TIMEOUT_MS = 180_000
 export const DEFAULT_SUBAGENT_MAX_RUNTIME_MS = 0
+// Total wall-clock bound for ONE LLM stream. 0 = disabled (historical). Turned
+// on via env in nc-run T0: `NOCOWBOY_STREAM_MAX_RUNTIME_MS=600000`.
+// A turn that slowly trickles events forever still gets cancelled here,
+// even though per-gap idle never trips (see stream-idle.ts withMaxRuntime).
+export const DEFAULT_STREAM_MAX_RUNTIME_MS = 0
 
 type Sources = { flags: RuntimeFlags.Info; config: Config.Info }
 
@@ -44,6 +49,11 @@ export function subagentStallTimeoutMs({ flags, config }: Sources) {
 
 export function subagentMaxRuntimeMs({ flags, config }: Sources) {
   return flags.subagentMaxRuntimeMs ?? config.experimental?.subagent_max_runtime_ms ?? DEFAULT_SUBAGENT_MAX_RUNTIME_MS
+}
+
+/** Total wall-clock bound for ONE LLM stream (whole turn, not just gaps). */
+export function streamMaxRuntimeMs({ flags }: Sources) {
+  return flags.streamMaxRuntimeMs ?? DEFAULT_STREAM_MAX_RUNTIME_MS
 }
 
 /**
