@@ -129,8 +129,8 @@ export const layer: Layer.Layer<
     })
 
     // Agent-scoped project rules (`.nocowboy/rules-{agent}/`). These are applied
-    // to exactly one agent — e.g. the soul/identity rules reach `nocowboy` and
-    // no other agent. Global `config.instructions` deliberately excludes them.
+    // to exactly one agent — e.g. `rules-worker/` reaches `worker` and no other
+    // agent. Global `config.instructions` deliberately excludes them.
     const agentScopedPaths = Effect.fnUntraced(function* (agent: string | undefined) {
       if (!agent) return [] as string[]
       const ctx = yield* InstanceState.context

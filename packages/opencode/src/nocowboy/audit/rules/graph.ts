@@ -118,7 +118,7 @@ export const GRAPH_RULES: readonly AuditRule[] = [
  */
 export const DEFAULT_ENTRYPOINT_PATTERNS: readonly RegExp[] = [
   /(^|\/)index\.(?:ts|tsx|js|jsx|mts|cts|mjs|cjs)$/,
-  /(^|\/)main\.(?:ts|tsx|js|jsx|mts|cts|mjs|cjs)$/,
+  /(^|\/)(?:main|server)\.(?:ts|tsx|js|jsx|mts|cts|mjs|cjs)$/, // a standalone `node server.js` entry (soul-engine) is a root like main
   /(^|\/)(?:bin|cli|commands?|scripts?|script)\//,
   /(^|\/)(?:test|tests|__tests__|spec|specs)\//,
   // Runnable ADR evidence scripts execute at module scope; they are roots.

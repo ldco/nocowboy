@@ -7,47 +7,8 @@
 
 <!-- AUTO-GENERATED from docs/roadmap.json. Do not edit manually. -->
 
-## v1.27.12
+## v1.27.13
 
-- ⬜ NC-1: prompt-режим — лимит ревью-циклов (как в roadmap)
-  > ## Контекст
-  >
-  > В roadmap-режиме есть жёсткий лимит `MAX_REVIEW_CYCLES = 2`
-  > (`packages/opencode/src/nocowboy/roadmap/item-pipeline.ts:25`): после двух
-  > отказов ревьюером пункт останавливается. В prompt/autopilot-режиме такого
-  > лимита нет.
-  >
-  > Воспроизведение (29.11.2026, FABRICA22 landing):
-  > - прогон `20261129-191713`: таймаут 30 мин (код 124), весь бюджет ушёл в цикл
-  >   «Reviewer REJECTED → новая попытка» на задаче про полосу #specs;
-  > - прогон `20261129-174749`: остановлен сторожем (код 143), тот же цикл.
-  >
-  > Итог: точечная правка стоит часов и $3+, хотя шаг стоит копейки. Цикл «отказ →
-  > новая попытка» без предела превращает дешёвую модель в дорогую карусель.
-  >
-  > ## Что делает
-  >
-  > - В prompt/autopilot-режиме действует тот же лимит: после N отказов ревью
-  >   (N = 2) прогон останавливается и отдаёт отчёт с последними замечаниями —
-  >   вместо новой итерации.
-  > - Лимит виден в мете прогона (`review_cycles`), чтобы оператор видел, что
-  >   прогон остановлен сознательно, а не сломан.
-  >
-  > ## Критерий
-  >
-  > Запуск задачи, которая раньше крутилась бесконечно (воспроизведение с полосой
-  > #specs), завершается ≤ 15 ходов с `review_cycles ≤ 2` и коммитом артефакта.
-  >
-  > ## Проверка
-  >
-  > ```bash
-  > grep -n "MAX_REVIEW_CYCLES" packages/opencode/src/nocowboy/roadmap/item-pipeline.ts
-  > grep -rn "review_cycles" packages/opencode/src/nocowboy/run/
-  > ```
-  >
-  > Source: docs/backlog/working/1.27.12/nc-1.md
-  `verify:cmd grep -n "MAX_REVIEW_CYCLES" packages/opencode/src/nocowboy/roadmap/item-pipeline.ts`
-  `verify:cmd grep -rn "review_cycles" packages/opencode/src/nocowboy/run/`
 - ⬜ NC-2: prompt-режим — минимальный контекст для точечных правок
   > ## Контекст
   >
@@ -80,7 +41,7 @@
   > grep -n "minimal" packages/opencode/src/cli/cmd/run.ts
   > ```
   >
-  > Source: docs/backlog/working/1.27.12/nc-2.md
+  > Source: docs/backlog/working/1.27.13/nc-2.md
   `verify:cmd grep -n "minimal" packages/opencode/src/cli/cmd/run.ts`
 - ⬜ NC-3: авто-восстановление после аварийного завершения прогона
   > ## Контекст
@@ -114,50 +75,7 @@
   > grep -rn "cleanup\|repair" packages/opencode/src/nocowboy/run/
   > ```
   >
-  > Source: docs/backlog/working/1.27.12/nc-3.md
+  > Source: docs/backlog/working/1.27.13/nc-3.md
   `verify:cmd grep -rn "cleanup\|repair" packages/opencode/src/nocowboy/run/`
-- ⬜ NC-4: headless-импорт бэклога через человеческий маркер (аналог .run-go)
-  > ## Контекст
-  >
-  > Импорт `docs/backlog/` → `docs/roadmap.json` в NoCowboy закрыт от CLI
-  > unconditionally (`backlog-import-guard.ts`): после инцидентов 2026-11-13
-  > (84 тикета мышью) и 2026-11-14 (47 тикетов через pty) единственный вход —
-  > кнопка в TUI с one-shot approval-токеном в памяти процесса.
-  >
-  > Для оператора-человека это нормально, но для формальной автоматизации
-  > воркфлоу (пакета «тикет → импорт → прогон») нужен headless-канал: чтобы
-  > импорт мог запускать скрипт, а не только TUI. При этом нельзя повторять
-  > ошибку 2026-11-14 — псевдо-TTY-подтверждение.
-  >
-  > ## Что делает
-  >
-  > - `nocowboy roadmap import --approval <path> [--scope <scope>]` — headless-канал
-  >   импорта.
-  > - Человеческое подтверждение — не TTY/pipe, а **файл-маркер** вне репо
-  >   (аналог `.run-go` в NOCOWBOY-OPS): JSON `{"scope": <scope>, "issuedAt": <ms>}`,
-  >   созданный оператором вручную в `~/.cache/nocowboy/`; имя маркера привязано
-  >   к корню репозитория, TTL 120 сек от issuedAt.
-  > - Маркер одноразовый и fail-closed: любая попытка чтения (успех, mismatch,
-  >   истечение) потребляет его; повторный импорт без свежего маркера невозможен.
-  > - TUI-кнопка и approval-токен в памяти НЕ трогаются: два пути сосуществуют,
-  >   headless слабее только там, где человек сам создал маркер.
-  >
-  > ## Критерий
-  >
-  > `nocowboy roadmap import --approval <marker>` (без TUI) с созданным оператором
-  > маркером переносит тикеты из `docs/backlog/` в `docs/roadmap.json` и
-  > `docs/backlog/working/`; без маркера, с протухшим или неверного scope — отказ
-  > со ссылкой на guard, exit 1.
-  >
-  > ## Проверка
-  >
-  > ```bash
-  > grep -n "approval" packages/opencode/src/cli/cmd/roadmap.ts
-  > bun test test/nocowboy/backlog-import-guard.test.ts
-  > ```
-  >
-  > Source: docs/backlog/working/1.27.12/nc-4.md
-  `verify:cmd grep -n "approval" packages/opencode/src/cli/cmd/roadmap.ts`
-  `verify:cmd bun test test/nocowboy/backlog-import-guard.test.ts`
 
 ---

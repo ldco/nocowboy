@@ -50,7 +50,7 @@ it.instance(
   "native agents have distinct explicit role colors",
   () =>
     Effect.gen(function* () {
-      const names = ["auto", "architect", "planner", "worker", "reviewer", "nocowboy"] as const
+      const names = ["auto", "architect", "planner", "worker", "reviewer"] as const
       const colors: string[] = []
       for (const name of names) {
         const agent = yield* AgentSvc.Service.use((svc) => svc.get(name))

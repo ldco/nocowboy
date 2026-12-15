@@ -134,10 +134,10 @@ describe("Instruction.systemPaths NOCOWBOY_CONFIG_DIR profile fallback", () => {
 })
 
 describe("Instruction agent-scoped rules", () => {
-  it.live("injects soul rules for nocowboy only, shared rules for everyone", () =>
+  it.live("injects an agent's scoped rules for that agent only, shared rules for everyone", () =>
     Effect.gen(function* () {
       const projectTmp = yield* tmpWithFiles({
-        ".nocowboy/rules-nocowboy/soul.md": "# Soul\nhttp://127.0.0.1:9339",
+        ".nocowboy/rules-worker/worker.md": "# Worker scoped\nWORKER-SCOPED-RULE",
         ".nocowboy/rules/shared.md": "# Shared rules",
       })
       const isolatedHome = yield* tmpdirScoped()
@@ -148,13 +148,13 @@ describe("Instruction agent-scoped rules", () => {
       yield* Effect.gen(function* () {
         const svc = yield* Instruction.Service
 
-        const nocowboy = (yield* svc.system("nocowboy")).join("\n")
-        expect(nocowboy).toContain("9339")
-        expect(nocowboy).toContain("# Shared rules")
+        const worker = (yield* svc.system("worker")).join("\n")
+        expect(worker).toContain("WORKER-SCOPED-RULE")
+        expect(worker).toContain("# Shared rules")
 
-        for (const agent of ["auto", "worker", "reviewer", "architect", "planner"]) {
+        for (const agent of ["auto", "reviewer", "architect", "planner"]) {
           const other = (yield* svc.system(agent)).join("\n")
-          expect(other).not.toContain("9339")
+          expect(other).not.toContain("WORKER-SCOPED-RULE")
           expect(other).toContain("# Shared rules")
         }
       }).pipe(

@@ -770,16 +770,12 @@
       "id": "russian-system-prompts-all",
       "title": "Russian system prompts для ВСЕХ агентов (сейчас только code.ru + debug.ru)",
       "status": "done",
-      "notes": "Созданы .ru.txt для всех 12 агентов. code, debug, nocowboy, overseer, router, compaction, title, summary, explore, scout, generate.",
+      "notes": "Созданы .ru.txt для всех 12 агентов. code, debug, nocowboy, overseer, router, compaction, title, summary, explore, scout, generate. Агент nocowboy и его промпты сняты 28.11.2026 (258b842ab4).",
       "version": "v0.10.0",
       "verify": [
         {
           "type": "file",
           "path": "packages/opencode/src/agent/prompt/worker.ru.txt"
-        },
-        {
-          "type": "file",
-          "path": "packages/opencode/src/agent/prompt/nocowboy.ru.txt"
         },
         {
           "type": "file",
@@ -12587,6 +12583,54 @@
         },
         "completed_at": "2026-11-11T16:38:21.562Z"
       }
+    },
+    {
+      "id": "nc-1",
+      "title": "NC-1: prompt-режим — лимит ревью-циклов (как в roadmap)",
+      "status": "done",
+      "version": "v1.27.12",
+      "notes": "## Контекст\n\nВ roadmap-режиме есть жёсткий лимит `MAX_REVIEW_CYCLES = 2`\n(`packages/opencode/src/nocowboy/roadmap/item-pipeline.ts:25`): после двух\nотказов ревьюером пункт останавливается. В prompt/autopilot-режиме такого\nлимита нет.\n\nВоспроизведение (29.11.2026, FABRICA22 landing):\n- прогон `20261129-191713`: таймаут 30 мин (код 124), весь бюджет ушёл в цикл\n  «Reviewer REJECTED → новая попытка» на задаче про полосу #specs;\n- прогон `20261129-174749`: остановлен сторожем (код 143), тот же цикл.\n\nИтог: точечная правка стоит часов и $3+, хотя шаг стоит копейки. Цикл «отказ →\nновая попытка» без предела превращает дешёвую модель в дорогую карусель.\n\n## Что делает\n\n- В prompt/autopilot-режиме действует тот же лимит: после N отказов ревью\n  (N = 2) прогон останавливается и отдаёт отчёт с последними замечаниями —\n  вместо новой итерации.\n- Лимит виден в мете прогона (`review_cycles`), чтобы оператор видел, что\n  прогон остановлен сознательно, а не сломан.\n\n## Критерий\n\nЗапуск задачи, которая раньше крутилась бесконечно (воспроизведение с полосой\n#specs), завершается ≤ 15 ходов с `review_cycles ≤ 2` и коммитом артефакта.\n\n## Проверка\n\n```bash\ngrep -n \"MAX_REVIEW_CYCLES\" packages/opencode/src/nocowboy/roadmap/item-pipeline.ts\ngrep -rn \"review_cycles\" packages/opencode/src/nocowboy/run/\n```\n\nSource: docs/backlog/working/1.27.12/nc-1.md",
+      "source": "docs/backlog/finished/1.27.12/nc-1.md",
+      "verify": [
+        {
+          "type": "grep",
+          "path": "packages/opencode/src/nocowboy/autopilot/dispatch-budget.ts",
+          "pattern": "MAX_FRESH_SUBAGENTS"
+        },
+        {
+          "type": "grep",
+          "path": "packages/opencode/src/tool/task.ts",
+          "pattern": "freshSubagentGate"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/dispatch-budget.test.ts"
+        }
+      ]
+    },
+    {
+      "id": "nc-4",
+      "title": "NC-4: headless-импорт бэклога через человеческий маркер (аналог .run-go)",
+      "status": "done",
+      "version": "v1.27.12",
+      "notes": "## Контекст\n\nИмпорт `docs/backlog/` → `docs/roadmap.json` в NoCowboy закрыт от CLI\nunconditionally (`backlog-import-guard.ts`): после инцидентов 2026-11-13\n(84 тикета мышью) и 2026-11-14 (47 тикетов через pty) единственный вход —\nкнопка в TUI с one-shot approval-токеном в памяти процесса.\n\nДля оператора-человека это нормально, но для формальной автоматизации\nворкфлоу (пакета «тикет → импорт → прогон») нужен headless-канал: чтобы\nимпорт мог запускать скрипт, а не только TUI. При этом нельзя повторять\nошибку 2026-11-14 — псевдо-TTY-подтверждение.\n\n## Что делает\n\n- `nocowboy roadmap import --approval <path> [--scope <scope>]` — headless-канал\n  импорта.\n- Человеческое подтверждение — не TTY/pipe, а **файл-маркер** вне репо\n  (аналог `.run-go` в NOCOWBOY-OPS): JSON `{\"scope\": <scope>, \"issuedAt\": <ms>}`,\n  созданный оператором вручную в `~/.cache/nocowboy/`; имя маркера привязано\n  к корню репозитория, TTL 120 сек от issuedAt.\n- Маркер одноразовый и fail-closed: любая попытка чтения (успех, mismatch,\n  истечение) потребляет его; повторный импорт без свежего маркера невозможен.\n- TUI-кнопка и approval-токен в памяти НЕ трогаются: два пути сосуществуют,\n  headless слабее только там, где человек сам создал маркер.\n\n## Критерий\n\n`nocowboy roadmap import --approval <marker>` (без TUI) с созданным оператором\nмаркером переносит тикеты из `docs/backlog/` в `docs/roadmap.json` и\n`docs/backlog/working/`; без маркера, с протухшим или неверного scope — отказ\nсо ссылкой на guard, exit 1.\n\n## Проверка\n\n```bash\ngrep -n \"approval\" packages/opencode/src/cli/cmd/roadmap.ts\nbun test test/nocowboy/backlog-import-guard.test.ts\n```\n\nSource: docs/backlog/working/1.27.12/nc-4.md",
+      "source": "docs/backlog/finished/1.27.12/nc-4.md",
+      "verify": [
+        {
+          "type": "grep",
+          "path": "packages/opencode/src/nocowboy/roadmap/backlog-import-guard.ts",
+          "pattern": "approval"
+        },
+        {
+          "type": "grep",
+          "path": "packages/opencode/src/cli/cmd/roadmap-import-command.ts",
+          "pattern": "import"
+        },
+        {
+          "type": "cmd",
+          "command": "cd packages/opencode && bun test test/nocowboy/backlog-import-guard.test.ts"
+        }
+      ]
     }
   ],
   "status_model": 2

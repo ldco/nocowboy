@@ -232,7 +232,6 @@ _No roadmap items in this release._
 
 - **DONE** Russian system prompts для ВСЕХ агентов (сейчас только code.ru + debug.ru)
   `verify:file packages/opencode/src/agent/prompt/worker.ru.txt`
-  `verify:file packages/opencode/src/agent/prompt/nocowboy.ru.txt`
   `verify:file packages/opencode/src/agent/prompt/reviewer.ru.txt`
   `verify:file packages/opencode/src/agent/prompt/compaction.ru.txt`
   `verify:file docs/features/russian-system-prompts-all.md`
@@ -1717,3 +1716,14 @@ _No roadmap items in this release._
 _No roadmap items in this release._
 
 ---
+
+## v1.27.12 — Конвейер перестал тратить прогон на то, чего в нём нет: строка с `executable: false` (реестр, эпик, решенческий тикет) отвергается на стыке start/frontier с названной причиной (`refuseNonExecutable`), а не «чинится» кондуктором (наблюдение run 20261126-084319). Автономная goal-сессия получила бюджет свежих субагентов (NC-1): не более `MAX_FRESH_SUBAGENTS = 3` не-resume диспатчей с одной родительской сессии (`autopilot/dispatch-budget.ts`, `freshSubagentGate` в `tool/task.ts`), дальше — терминальный результат «finish with the results at hand» вместо карусели worker → reviewer; счётчик виден в мете (`freshDispatches`). Импорт backlog закрыт человеческим намерением (NC-4): одноразовый токен на 32 случайных байта, привязанный к выбранному пункту, живёт в памяти серверного процесса, истекает и гасится один раз, а `workspace.import-backlog` без него отказывает — ни агент, ни SDK не импортируют (`roadmap/backlog-import-guard.ts`, `cli/cmd/roadmap-import-command.ts`). Стрим LLM получил потолок общего времени: `maxRuntimeMs` (`NOCOWBOY_STREAM_MAX_RUNTIME_MS`) отменяет ход, в котором провайдер шлёт редкие keep-alive события и не присылает ответа (наблюдение run 20261130-043347: 16 минут пустого тикания). Отчёт прогона перестал противоречить артефактам: `verdictPhaseUpdates` пишет фазы review/approve в `metrics/run-*` при каждом `review_verdict` — APPROVED ставит review+approve done, REJECTED — review failed и in_progress (до этого 8 слитых пунктов показывались как `approve 0`). Тесты: dispatch-budget 5/5, backlog-import-guard 11/11, non-executable-items, verdict-phases, stream-max-runtime; typecheck 14 пакетов.
+
+- **DONE** NC-1: prompt-режим — лимит ревью-циклов (как в roadmap)
+  `verify:grep packages/opencode/src/nocowboy/autopilot/dispatch-budget.ts MAX_FRESH_SUBAGENTS`
+  `verify:grep packages/opencode/src/tool/task.ts freshSubagentGate`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/dispatch-budget.test.ts`
+- **DONE** NC-4: headless-импорт бэклога через человеческий маркер (аналог .run-go)
+  `verify:grep packages/opencode/src/nocowboy/roadmap/backlog-import-guard.ts approval`
+  `verify:grep packages/opencode/src/cli/cmd/roadmap-import-command.ts import`
+  `verify:cmd cd packages/opencode && bun test test/nocowboy/backlog-import-guard.test.ts`

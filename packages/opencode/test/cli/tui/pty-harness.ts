@@ -210,7 +210,7 @@ export async function captureTui(options: PtyRenderOptions): Promise<PtyRender> 
       COLUMNS: String(columns),
       LINES: String(rows),
       NOCOWBOY_DB: ":memory:",
-      FORCE_COLOR: "0",
+      COLORTERM: "truecolor", // OpenTUI picks truecolour only from COLORTERM; a real terminal exports it too.
       ...options.env,
     } as Record<string, string>,
   })

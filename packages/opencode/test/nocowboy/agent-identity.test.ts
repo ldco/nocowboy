@@ -29,7 +29,7 @@ describe("agentSwitchNotice", () => {
 
 describe("agent prompts carry their signature", () => {
   const dir = path.join(import.meta.dir, "../../src/agent/prompt")
-  const roles = ["auto", "worker", "reviewer", "architect", "planner", "nocowboy"]
+  const roles = ["auto", "worker", "reviewer", "architect", "planner"]
 
   test("every prompt asks for its own `#agent:` line in en and ru", () => {
     for (const role of roles) {

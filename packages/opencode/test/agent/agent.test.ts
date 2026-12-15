@@ -57,7 +57,7 @@ it.instance("returns default native agents when no config", () =>
     expect(names).toContain("planner")
     expect(names).toContain("worker")
     expect(names).toContain("reviewer")
-    expect(names).toContain("nocowboy")
+    expect(names).not.toContain("nocowboy")
     expect(names).not.toContain("code")
     expect(names).not.toContain("overseer")
     expect(names).not.toContain("debug")
@@ -421,12 +421,12 @@ it.instance(
   () =>
     Effect.gen(function* () {
       const names = (yield* load((svc) => svc.list())).map((a) => a.name)
-      expect(names[0]).toBe("nocowboy")
+      expect(names[0]).toBe("auto")
       expect(names.slice(1)).toEqual(names.slice(1).toSorted((a, b) => a.localeCompare(b)))
     }),
   {
     config: {
-      default_agent: "nocowboy",
+      default_agent: "auto",
       agent: {
         zebra: {
           description: "Zebra",
@@ -630,11 +630,11 @@ it.instance(
   () =>
     Effect.gen(function* () {
       const agent = yield* load((svc) => svc.defaultAgent())
-      expect(agent).toBe("nocowboy")
+      expect(agent).toBe("planner")
     }),
   {
     config: {
-      default_agent: "nocowboy",
+      default_agent: "planner",
     },
   },
 )
