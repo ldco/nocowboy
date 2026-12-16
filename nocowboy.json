@@ -24,7 +24,7 @@
   "lang": "ru",
   "agent": {
     "reviewer": {
-      "model": "openrouter/qwen/qwen3.8-flash"
+      "model": "openrouter/anthropic/claude-sonnet-5.5"
     }
   },
   "audit": {
