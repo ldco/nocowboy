@@ -2,6 +2,8 @@
 
 **English** · [Русский](README.ru.md)
 
+Website: [nocowboy.pro](https://nocowboy.pro)
+
 <p align="center">
   <img src="logo/logo.svg" alt="NoCowboy" width="420">
 </p>
@@ -9,7 +11,7 @@
 <p align="center">
   <img alt="runtime: Bun 1.3.14 or newer" src="https://img.shields.io/badge/runtime-Bun%20%3E%3D1.3.14-000?style=flat-square">
   <img alt="TUI: SolidJS + OpenTUI" src="https://img.shields.io/badge/TUI-SolidJS%20%2B%20OpenTUI-4f46e5?style=flat-square">
-  <img alt="license: proprietary" src="https://img.shields.io/badge/license-proprietary-lightgrey?style=flat-square">
+  <img alt="license: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square">
 </p>
 
 Terminal-native AI developer harness. Bun runtime, SolidJS TUI, TypeScript core, shipped as a single compiled binary.
@@ -434,4 +436,4 @@ bun run docs:check                     # ensure generated docs are in sync
 
 ## License
 
-Proprietary. See [LICENSE.md](LICENSE.md). NoCowboy is a closed-source commercial product governed by the commercial license agreement described there.
+NoCowboy is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE.md](LICENSE.md). MIT-licensed portions inherited from Kilo Code and opencode are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

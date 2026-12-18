@@ -2,6 +2,8 @@
 
 [English](README.md) · **Русский**
 
+Сайт: [nocowboy.pro](https://nocowboy.pro)
+
 <p align="center">
   <img src="logo/logo.svg" alt="NoCowboy" width="420">
 </p>
@@ -9,7 +11,7 @@
 <p align="center">
   <img alt="runtime: Bun 1.3.14 or newer" src="https://img.shields.io/badge/runtime-Bun%20%3E%3D1.3.14-000?style=flat-square">
   <img alt="TUI: SolidJS + OpenTUI" src="https://img.shields.io/badge/TUI-SolidJS%20%2B%20OpenTUI-4f46e5?style=flat-square">
-  <img alt="лицензия: проприетарная" src="https://img.shields.io/badge/license-proprietary-lightgrey?style=flat-square">
+  <img alt="лицензия: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square">
 </p>
 
 Терминальный AI-харнесс для разработчиков. Рантайм Bun, TUI на SolidJS, ядро на TypeScript, поставка одним скомпилированным бинарником.
@@ -433,4 +435,4 @@ bun run docs:check                     # проверить, что сгенер
 
 ## Лицензия
 
-Проприетарная. См. [LICENSE.md](LICENSE.md). NoCowboy — закрытый коммерческий продукт по коммерческому лицензионному соглашению, описанному там.
+NoCowboy — свободное ПО: распространяется по условиям GNU General Public License (версия 3 либо любая более поздняя). См. [LICENSE.md](LICENSE.md). MIT-части, унаследованные от Kilo Code и opencode, перечислены в [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
