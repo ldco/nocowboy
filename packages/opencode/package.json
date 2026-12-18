@@ -3,7 +3,7 @@
   "version": "1.27.12",
   "name": "nocowboy-tui",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "typecheck": "tsgo --noEmit",
     "audit": "bun run --conditions=browser src/index.ts audit",

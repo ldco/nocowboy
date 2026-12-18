@@ -3,7 +3,7 @@
   "version": "7.3.46",
   "name": "@nocowboy/core",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "private": true,
   "scripts": {
     "test": "bun test",

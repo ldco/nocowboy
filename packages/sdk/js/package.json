@@ -3,7 +3,7 @@
   "name": "@nocowboy/sdk",
   "version": "7.3.46",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "typecheck": "tsgo --noEmit",
     "build": "bun ./script/build.ts"

@@ -461,10 +461,7 @@ if (Script.release) {
     // VERSION inside install.sh drifts silently (it shipped 0.7.3 in the 1.4.x
     // archives). packages/opencode/package.json is the source of truth.
     const installScript = await Bun.file(path.resolve(dir, "../../install.sh")).text() // nocowboy_change
-    await Bun.write( // nocowboy_change
-      path.resolve(stagingDir, "install.sh"), // nocowboy_change
-      installScript.replace(/^VERSION="[^"]*"$/m, `VERSION="${Script.version}"`), // nocowboy_change
-    ) // nocowboy_change
+    await Bun.write(path.resolve(stagingDir, "install.sh"), installScript.replace(/^VERSION="[^"]*"$/m, `VERSION="${Script.version}"`)) // nocowboy_change
     await $`cp -r ${path.resolve(dir, "../../packaging/config")} ${stagingDir}/config` // nocowboy_change
     await copyReleaseSidecars(path.resolve(binDir), path.resolve(stagingDir)) // nocowboy_change
     await writeSidecarManifest(path.resolve(stagingDir))
@@ -473,9 +470,7 @@ if (Script.release) {
     // watcher, no session-preserving restart (ADR-013/014). The launcher is
     // built for the archive's target so an install needs no `bun` on PATH.
     // `key` is `<pkg>-<os>-<arch>`; the harness must target the same platform.
-    const harnessTarget = `bun-${key.includes("darwin") ? "darwin" : "linux"}-${
-      key.includes("arm64") ? "arm64" : "x64"
-    }${key.includes("musl") ? "-musl" : ""}`
+    const harnessTarget = `bun-${key.includes("darwin") ? "darwin" : "linux"}-${key.includes("arm64") ? "arm64" : "x64"}${key.includes("musl") ? "-musl" : ""}`
     // Built outside staging: staging is deleted after archiving, but the local
     // install below still needs the artifact.
     const harnessBuilt = path.resolve(`dist/${key}/harness-run`)
@@ -582,6 +577,10 @@ if (Script.release) {
         console.error(`     Install manually: cp ${harnessBuilt} ${harnessBin}`)
       }
     }
+  }
+  if (archives.length > 0) {
+    const sums = await Promise.all(archives.map(async (file) => `${new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")}  ${path.basename(file)}`))
+    await Bun.write(path.resolve("dist", "SHA256SUMS"), `${sums.join("\n")}\n`)
   }
 }
 

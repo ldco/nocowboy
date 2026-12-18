@@ -4,7 +4,8 @@ set -euo pipefail
 APP=nocowboy
 INSTALL_DIR="${HOME}/.nocowboy/bin"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/${APP}"
-VERSION="1.18.1"
+# stamped by packages/opencode/script/build.ts at release build
+VERSION="0.0.0-dev"
 
 MUTED='\033[0;90m'
 RED='\033[0;31m'
@@ -107,13 +108,16 @@ if [[ -f "${SCRIPT_DIR}/harness-run" ]]; then
     *:"${HARNESS_BIN}":*) ;;
     *)
       shell_config=""
-      case "${SHELL}" in
+      case "${SHELL:-}" in
         */zsh) shell_config="${HOME}/.zshrc" ;;
         */bash) shell_config="${HOME}/.bashrc" ;;
       esac
       if [[ -n "${shell_config}" ]]; then
-        echo "export PATH=\"${HARNESS_BIN}:\$PATH\"" >> "${shell_config}"
-        echo -e "${MUTED}Added ${HARNESS_BIN} to PATH in ${shell_config}${NC}"
+        path_line="export PATH=\"${HARNESS_BIN}:\$PATH\""
+        if ! grep -Fq -- "${path_line}" "${shell_config}" 2>/dev/null; then
+          echo "${path_line}" >> "${shell_config}"
+          echo -e "${MUTED}Added ${HARNESS_BIN} to PATH in ${shell_config}${NC}"
+        fi
       fi
       export PATH="${HARNESS_BIN}:${PATH}"
       ;;
@@ -130,13 +134,16 @@ case ":${PATH}:" in
   *:"${INSTALL_DIR}":*) ;;
   *)
     shell_config=""
-    case "${SHELL}" in
+    case "${SHELL:-}" in
       */zsh) shell_config="${HOME}/.zshrc" ;;
       */bash) shell_config="${HOME}/.bashrc" ;;
     esac
     if [[ -n "${shell_config}" ]]; then
-      echo "export PATH=\"${INSTALL_DIR}:\$PATH\"" >> "${shell_config}"
-      echo -e "${MUTED}Added ${INSTALL_DIR} to PATH in ${shell_config}${NC}"
+      path_line="export PATH=\"${INSTALL_DIR}:\$PATH\""
+      if ! grep -Fq -- "${path_line}" "${shell_config}" 2>/dev/null; then
+        echo "${path_line}" >> "${shell_config}"
+        echo -e "${MUTED}Added ${INSTALL_DIR} to PATH in ${shell_config}${NC}"
+      fi
     fi
     export PATH="${INSTALL_DIR}:${PATH}"
     ;;

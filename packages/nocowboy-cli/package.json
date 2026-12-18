@@ -2,7 +2,7 @@
   "name": "nocowboy",
   "version": "0.7.4",
   "description": "AI-powered development tool — agentic coding for the Russian market",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
   "bin": {
     "nocowboy": "./bin/nocowboy.mjs"

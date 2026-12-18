@@ -2,7 +2,7 @@
   "name": "@nocowboy/ui",
   "version": "7.3.46",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "exports": {
     "./package.json": "./package.json",
     "./*": "./src/components/*.tsx",

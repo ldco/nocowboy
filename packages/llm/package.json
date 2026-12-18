@@ -3,7 +3,7 @@
   "version": "7.3.46",
   "name": "@nocowboy/llm",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.md",
   "private": true,
   "scripts": {
     "setup:recording-env": "bun run script/setup-recording-env.ts",

@@ -3,7 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../packages/opencode"
 
 VERSION=$(node -p "require('./package.json').version")
-NAME=$(node -p "require('./package.json').name")
 
 # Enforce the audit release budget against the version being published, passed
 # explicitly. `audit:budget` alone is informational, and a check that falls back
@@ -82,18 +81,13 @@ echo "=== Build ==="
 bun run build
 echo "Build OK"
 
+# Release archives are built into packages/opencode/dist; the product is closed,
+# so artifacts are shipped directly with checksums instead of an npm publish.
+DIST_DIR="$(pwd)/dist"
+echo "=== Checksums ==="
+(cd "$DIST_DIR" && sha256sum nocowboy-*.tar.gz nocowboy-*.zip > SHA256SUMS)
+echo "Checksums OK"
+
 echo ""
-echo "Ready to publish ${NAME} v${VERSION}"
-# A prerelease (1.0.0-alpha) must be published under its own dist-tag: npm
-# refuses `publish` for a prerelease without --tag, and using the default
-# `latest` would hand prerelease code to everyone running `npm i nocowboy-tui`.
-if [[ "$VERSION" == *-* ]]; then
-  NPM_TAG="${VERSION#*-}"
-  NPM_TAG="${NPM_TAG%%.*}"
-  echo "Run: cd $(pwd) && npm publish --access public --tag ${NPM_TAG}"
-  echo "     (prerelease: install with \`npm i -g ${NAME}@${NPM_TAG}\`)"
-else
-  echo "Run: cd $(pwd) && npm publish --access public"
-fi
-echo ""
-echo "Примечание: npm login должен быть выполнен заранее."
+echo "Release artifacts ready:"
+ls -1 "$DIST_DIR"/nocowboy-*.tar.gz "$DIST_DIR"/nocowboy-*.zip "$DIST_DIR"/SHA256SUMS
