@@ -14,6 +14,13 @@
  * This module is pure so the flag matrix is unit-testable.
  */
 
+import {
+  appendScopeFlag,
+  resumeAutopilotArgs,
+  scopeCommandFlag,
+  type RunScope,
+} from "@/nocowboy/session/minimal-scope"
+
 export type RunCommand = {
   /** The command name to send (undefined = a normal prompt, not a command). */
   command?: string
@@ -30,6 +37,8 @@ export function resolveRunCommand(input: {
   maxTurns?: number
   /** Resuming a session (`--continue`/`--session`) with no message. */
   resume?: boolean
+  /** Requested context scope (`--scope`). Only `/autopilot` carries it as a command flag. */
+  scope?: RunScope
   message: string
 }): { ok: true; value: RunCommand } | { ok: false; error: string } {
   const agentGoalAlias = input.agent === "goal"
@@ -42,7 +51,14 @@ export function resolveRunCommand(input: {
   // Resuming with no message continues an interrupted autopilot run instead of
   // erroring — the run resumes on its own with no typed "continue".
   if (!input.command && !autopilot && input.resume && !input.message.trim()) {
-    return { ok: true, value: { command: "autopilot", agent: undefined, arguments: "resume" } }
+    return {
+      ok: true,
+      value: {
+        command: "autopilot",
+        agent: undefined,
+        arguments: resumeAutopilotArgs(input.scope),
+      },
+    }
   }
 
   // With no message `--autopilot` means the whole roadmap (`/roadmap`); with a
@@ -52,10 +68,14 @@ export function resolveRunCommand(input: {
   // itself pins the agent to `auto`, so the pseudo-agent is dropped here.
   const agent = agentGoalAlias ? undefined : input.agent
 
-  const args =
+  const baseArgs =
     autopilot && input.maxTurns !== undefined
       ? `${input.message}${input.message.trim() ? " " : ""}--max-turns ${input.maxTurns}`.trim()
       : input.message
+  // Minimal context is carried to `/autopilot` as a command flag. The whole
+  // roadmap (`/roadmap`) and non-autopilot commands are full-feature work
+  // (T2+) and never get the flag; the CLI resolves the effective scope.
+  const args = appendScopeFlag(baseArgs, scopeCommandFlag(command, input.scope))
 
   return { ok: true, value: { command, agent, arguments: args } }
 }

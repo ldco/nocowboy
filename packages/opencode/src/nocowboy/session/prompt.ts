@@ -15,6 +15,8 @@ import { PlanFile } from "@/nocowboy/plan-file"
 import { isPlanningAgent } from "@/nocowboy/agent/roles"
 import { NoCowboySession } from "@/nocowboy/session"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
+import { handleAutopilotCommand as handleAutopilot } from "@/nocowboy/session/autopilot-command"
+import { parseMaxTurns } from "@/nocowboy/session/command-args"
 import { Permission } from "@/permission"
 import { Question } from "@/question"
 import { environmentDetails, type EditorContext } from "@/nocowboy/editor-context"
@@ -807,105 +809,13 @@ export namespace NoCowboySessionPrompt {
   }
 
   /**
-   * `/autopilot [scope] [--max-turns N]` — the unattended *mode*.
-   *
-   * With no argument it arms autopilot on the goal that is already active and
-   * leaves the target, budget and turn count untouched, so re-arming is
-   * idempotent and never restarts a run. A scope argument is the one exception:
-   * it starts a new custom goal under autopilot (the judged, bounded form).
-   * "Finish the roadmap" is its own target, `/roadmap`.
-   *
-   * Sub-commands: `status`, `on`/`arm`, `off`/`pause`, `toggle`, `clear`,
-   * `resume`, or `<scope> [--max-turns N]`.
+   * `/autopilot [scope] [--max-turns N] [--scope minimal]` — the unattended
+   * *mode*. Implementation lives in `nocowboy/session/autopilot-command`.
    */
   export function handleAutopilotCommand(input: { sessionID: SessionID; arguments: string }):
     | { kind: "handled"; output: string }
-    | { kind: "run"; arguments?: string } {
-    const arg = input.arguments.trim()
-    const noGoal = {
-      kind: "handled" as const,
-      output: "No goal to autopilot. Start one with /goal <condition>, or /roadmap to finish the roadmap.",
-    }
-    if (arg === "status") {
-      const goal = GoalService.get(input.sessionID)
-      if (!goal) {
-        return {
-          kind: "handled",
-          output: "No autopilot run. Start a goal with /goal <condition>, or /roadmap to finish the roadmap.",
-        }
-      }
-      const status = GoalService.exhausted(input.sessionID) ? "stopped (budget exhausted)" : "active"
-      const mode = goal.auto ? "autopilot" : "manual (arm with /autopilot)"
-      return {
-        kind: "handled",
-        output: `Autopilot: "${goal.condition}" — ${status} — ${mode} — turns: ${goal.react}/${formatMaxTurns(goal.maxTurns)}`,
-      }
-    }
-    if (arg === "clear" || arg === "cancel" || arg === "stop") {
-      GoalService.clear(input.sessionID)
-      return { kind: "handled", output: "Autopilot stopped. Returning to normal interactive mode." }
-    }
-    if (arg === "off" || arg === "pause") {
-      const goal = GoalService.setAuto(input.sessionID, false)
-      if (!goal) return { kind: "handled", output: "No active run to pause." }
-      return {
-        kind: "handled",
-        output: `Autopilot paused — goal kept: "${goal.condition}". Re-arm with /autopilot.`,
-      }
-    }
-    if (arg === "toggle") {
-      const goal = GoalService.get(input.sessionID)
-      if (!goal) return noGoal
-      if (goal.auto) {
-        GoalService.setAuto(input.sessionID, false)
-        return {
-          kind: "handled",
-          output: `Autopilot paused — goal kept: "${goal.condition}". Re-arm with /autopilot.`,
-        }
-      }
-      GoalService.setAuto(input.sessionID, true)
-      // The run is live in this process now: re-stamp a goal restored from a
-      // previous server so the live-run rule sees it (see GoalService.touch).
-      GoalService.touch(input.sessionID)
-      return { kind: "run", arguments: goal.condition }
-    }
-    if (arg === "on" || arg === "arm") {
-      const goal = GoalService.get(input.sessionID)
-      if (!goal) return noGoal
-      GoalService.setAuto(input.sessionID, true)
-      GoalService.touch(input.sessionID)
-      return { kind: "run", arguments: goal.condition }
-    }
-    if (arg === "resume") {
-      // Resume an interrupted run WITHOUT resetting the goal or its budget.
-      // Used after a restart (headless `run --continue`, or /autopilot resume).
-      const goal = GoalService.get(input.sessionID)
-      if (!goal?.auto) {
-        return { kind: "handled", output: "No active autopilot run to resume." }
-      }
-      // Budget and progress untouched; only liveness/ownership re-stamped.
-      GoalService.touch(input.sessionID)
-      return { kind: "run", arguments: goal.condition }
-    }
-
-    const { maxTurns, words } = parseMaxTurns(arg.split(/\s+/).filter(Boolean))
-    const scope = words.join(" ").trim()
-    if (!scope) {
-      // No scope is NOT "the whole roadmap" any more: autopilot is a mode, so it
-      // arms the goal already active (target and budget untouched). A roadmap
-      // target is started explicitly with /roadmap.
-      const goal = GoalService.get(input.sessionID)
-      if (!goal) return noGoal
-      GoalService.setAuto(input.sessionID, true)
-      GoalService.touch(input.sessionID)
-      // The template's `$ARGUMENTS` is the target, so the conductor is told the
-      // real condition instead of the empty argument list.
-      return { kind: "run", arguments: goal.condition }
-    }
-    // A custom scope has no deterministic roadmap signal, so the LLM judge
-    // decides and the default turn budget bounds the run.
-    GoalService.set(input.sessionID, `Autopilot run complete: ${scope}.`, maxTurns ?? DEFAULT_MAX_TURNS, true, false)
-    return { kind: "run", arguments: scope }
+    | { kind: "run"; arguments?: string; minimal?: boolean } {
+    return handleAutopilot(input)
   }
 
   /**
@@ -946,25 +856,4 @@ export namespace NoCowboySessionPrompt {
     return { isolate, parallel, words }
   }
 
-  /**
-   * Strip `--max-turns N` (or `--turns N`) out of an argument list, returning
-   * the parsed budget and the remaining words. Shared by /goal and /autopilot.
-   */
-  function parseMaxTurns(argv: string[]): { maxTurns?: number; words: string[] } {
-    let maxTurns: number | undefined
-    const words: string[] = []
-    for (let i = 0; i < argv.length; i++) {
-      const token = argv[i]
-      if (token === "--max-turns" || token === "--turns") {
-        const parsed = Number(argv[i + 1])
-        if (Number.isFinite(parsed) && parsed > 0) {
-          maxTurns = Math.floor(parsed)
-          i++
-        }
-        continue
-      }
-      words.push(token)
-    }
-    return { maxTurns, words }
-  }
 }

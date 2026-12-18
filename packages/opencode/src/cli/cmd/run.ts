@@ -26,17 +26,24 @@ import { ServerAuth } from "@/server/auth"
 import { buildRunMessage } from "@/nocowboy/cli/cmd/run-message"
 import { EOL } from "os"
 import { Filesystem } from "@/util/filesystem"
-import { createNocowboyClient, type KiloClient, type ToolPart } from "@nocowboy/sdk/v2"
+import { createNocowboyClient, type KiloClient } from "@nocowboy/sdk/v2"
 import { Agent } from "@/agent/agent"
 import { Permission } from "@/permission"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { InstanceRef } from "@/effect/instance-ref"
-import { FormatError, FormatUnknownError } from "../error"
 import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin } from "./run/runtime.stdin"
 import { event as normalizeEvent } from "./run/event"
 import { importCloudSession, validateCloudFork } from "@/nocowboy/cloud-session"
 import { KiloRunAuto } from "@/nocowboy/cli/run-auto"
 import { resolveRunCommand } from "@/nocowboy/cli/cmd/run-autopilot" // nocowboy_change - headless autopilot
+import { scopePermissionRules } from "@/nocowboy/session/minimal-scope"
+import {
+  interactiveScopeError,
+  promptScopeFields,
+  requestedRunScope,
+  resolveCliScope,
+} from "@/nocowboy/session/minimal-scope-run"
+import { inline, reportRunError, tool, toolError } from "./run/display"
 
 const runtimeTask = import("./run/runtime")
 type ModelInput = Parameters<KiloClient["session"]["prompt"]>[0]["model"]
@@ -69,69 +76,10 @@ type FilePart = {
   mime: string
 }
 
-type Inline = {
-  icon: string
-  title: string
-  description?: string
-}
-
 type SessionInfo = {
   id: string
   title?: string
   directory?: string
-}
-
-function inline(info: Inline) {
-  const suffix = info.description ? UI.Style.TEXT_DIM + ` ${info.description}` + UI.Style.TEXT_NORMAL : ""
-  UI.println(UI.Style.TEXT_NORMAL + info.icon, UI.Style.TEXT_NORMAL + info.title + suffix)
-}
-
-function block(info: Inline, output?: string) {
-  UI.empty()
-  inline(info)
-  if (!output?.trim()) return
-  UI.println(output)
-  UI.empty()
-}
-
-function formatRunError(error: unknown) {
-  return FormatError(error) ?? FormatUnknownError(error)
-}
-
-async function tool(part: ToolPart) {
-  try {
-    const { toolInlineInfo } = await import("./run/tool")
-    const next = toolInlineInfo(part)
-    if (next.mode === "block") {
-      block(next, next.body)
-      return
-    }
-
-    inline(next)
-  } catch {
-    inline({
-      icon: "\u2699",
-      title: part.tool,
-    })
-  }
-}
-
-async function toolError(part: ToolPart) {
-  try {
-    const { toolInlineInfo } = await import("./run/tool")
-    const next = toolInlineInfo(part)
-    inline({
-      icon: "✗",
-      title: `${next.title} failed`,
-      ...(next.description && { description: next.description }),
-    })
-    return
-  } catch {
-    inline({
-      icon: "✗",
-      title: `${part.tool} failed`,
-    })
-  }
 }
 
 export const RunCommand = effectCmd({
@@ -196,6 +144,7 @@ export const RunCommand = effectCmd({
         describe:
           "run unattended: no message finishes the whole roadmap (/roadmap, unbounded); with a message runs that custom goal under autopilot until done or --max-turns",
       })
+      .option("scope", { type: "string", choices: ["default", "minimal"], default: "default", describe: "context scope: minimal keeps only the target file (T1 point edits)" })
       .option("format", {
         type: "string",
         choices: ["default", "json"],
@@ -300,6 +249,9 @@ export const RunCommand = effectCmd({
         die("--interactive cannot be used with --format json")
       }
 
+      const scopeError = interactiveScopeError(args)
+      if (scopeError) die(scopeError)
+
       if (args.interactive && !process.stdout.isTTY) {
         die("--interactive requires a TTY stdout")
       }
@@ -382,12 +334,14 @@ export const RunCommand = effectCmd({
       const initialInput = resolveRunInput(rawMessage, piped)
 
       // nocowboy_change - resolve --autopilot / --agent goal into a session command.
+      const requestedScope = requestedRunScope(args.scope)
       const resolved = resolveRunCommand({
         command: args.command,
         agent: args.agent,
         autopilot: args.autopilot,
         maxTurns: args["max-turns"],
         resume: !args.interactive && Boolean(args.continue || args.session) && !args.fork,
+        scope: requestedScope,
         message,
       })
       if (!resolved.ok) {
@@ -395,6 +349,9 @@ export const RunCommand = effectCmd({
         process.exit(1)
       }
       const runCommand = resolved.value
+      const scope = resolveCliScope(requestedScope, runCommand.command, (message) =>
+        UI.println(UI.Style.TEXT_WARNING_BOLD + "!", UI.Style.TEXT_NORMAL, message),
+      )
       if (args.interactive && (runCommand.command === "autopilot" || runCommand.command === "roadmap")) {
         UI.error("--interactive cannot be used with --autopilot")
         process.exit(1)
@@ -439,6 +396,7 @@ export const RunCommand = effectCmd({
               action: "deny",
               pattern: "*",
             },
+            ...scopePermissionRules(scope.scope),
           ]
 
       function title() {
@@ -908,10 +866,7 @@ export const RunCommand = effectCmd({
               arguments: runCommand.arguments,
               variant: args.variant,
             })
-            if (result.error) {
-              if (!emit("error", { error: result.error })) UI.error(formatRunError(result.error))
-              process.exitCode = 1
-            }
+            if (result.error) reportRunError(result.error, emit)
             return
           }
 
@@ -921,12 +876,10 @@ export const RunCommand = effectCmd({
             agent,
             model,
             variant: args.variant,
+            ...promptScopeFields(scope.scope, args.file),
             parts: [...files, { type: "text", text: message }],
           })
-          if (result.error) {
-            if (!emit("error", { error: result.error })) UI.error(formatRunError(result.error))
-            process.exitCode = 1
-          }
+          if (result.error) reportRunError(result.error, emit)
           return
         }
 

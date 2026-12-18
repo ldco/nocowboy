@@ -2,6 +2,8 @@ import path from "path"
 import os from "os"
 import fs from "fs/promises"
 import { NoCowboySessionPrompt } from "@/nocowboy/session/prompt"
+import { applyScopeInstruction } from "@/nocowboy/session/minimal-scope"
+import { roadmapMetrics } from "@/nocowboy/session/run-metrics"
 import * as WorkspaceLease from "@/nocowboy/workspace/lease"
 import * as MultiRunner from "@/nocowboy/roadmap/multi-runner"
 import { NoCowboySessionMessageOrder } from "@/nocowboy/session/message-order"
@@ -19,11 +21,10 @@ import { runTurnBoundary } from "@/nocowboy/session/turn-boundary" // nocowboy_c
 import { runTurnEnd, type TurnEndState } from "@/nocowboy/session/turn-end" // nocowboy_change - post-turn decision stage
 import { PROCESS_STARTED_AT } from "@/nocowboy/session/turn-end/preflight" // nocowboy_change - one process-start epoch for restored goals
 import { resolveTools } from "@/nocowboy/session/tool-runtime" // nocowboy_change - tool layer: deadlines, busy lease, heartbeat
-import { GoalService, isRestoredFromPreviousRun, roadmapParallel, type Goal } from "@/nocowboy/session/goal"
+import { GoalService, isRestoredFromPreviousRun, roadmapParallel } from "@/nocowboy/session/goal"
 import { Autopilot } from "@/nocowboy/session/autopilot" // nocowboy_change - unattended autopilot continuation
 import { readStageNotes } from "@/nocowboy/session/preflight-stages" // the durable stage decides who works on an item now
 import { readOpenEscalations } from "@/nocowboy/session/open-escalations" // nocowboy_change - ADR-015 escalation dispatch
-import { createFileMetricsSink } from "@/nocowboy/roadmap/metrics"
 import { BuildIdentity } from "@/nocowboy/build-identity" // nocowboy_change - stale-process hard stop
 import { BackgroundProcess } from "@/nocowboy/background-process" // nocowboy_change - abort reaps background work
 import { clearApproval, exhaustedTasks, hasApproval } from "@/nocowboy/roadmap/worker-session" // nocowboy_change - approved stage auto-finish, stuck-review gate
@@ -121,11 +122,6 @@ import * as Database from "@/storage/db"
 import { SessionTable } from "./session.sql"
 
 
-/** Metrics sink for the active roadmap run, or undefined outside one. */
-function roadmapMetrics(root: string, goal: Goal | undefined) {
-  const runId = Autopilot.metricsRunId(goal)
-  return runId ? createFileMetricsSink({ root, run: runId }) : undefined
-}
 
 ;(globalThis as { AI_SDK_LOG_WARNINGS?: boolean }).AI_SDK_LOG_WARNINGS = false
 
@@ -2496,6 +2492,7 @@ export const layer = Layer.effect(
       // may replace them with the real target (see the autopilot/roadmap blocks
       // below) so a no-argument arm still tells the conductor what to work on.
       let commandArguments = input.arguments
+      let minimalContext = false
       // Live goal state published after a /goal, /autopilot or /roadmap command.
       // Enriched with the current roadmap stage and progress so the TUI
       // indicator can name the step the run is on. Best-effort: an unreadable
@@ -2688,11 +2685,13 @@ export const layer = Layer.effect(
           })
         }
         if (handled.arguments !== undefined) commandArguments = handled.arguments
+        minimalContext = handled.minimal === true
         // /autopilot resume|on|toggle can re-arm a roadmap goal without going
         // through /roadmap. It must get the same health gate and the same
         // deterministic resume state, or it would start from a broken plan.
         const autopilotGoal = GoalService.get(input.sessionID)
         if (autopilotGoal?.roadmap) {
+          minimalContext = false
           const health = readRoadmapHealth(roadmapRoot)
           if (!health.ok) {
             GoalService.setAuto(input.sessionID, false)
@@ -3558,6 +3557,7 @@ export const layer = Layer.effect(
         let index = 0
         template = template.replace(bashRegex, () => results[index++])
       }
+      template = applyScopeInstruction(template, minimalContext)
       template = template.trim()
 
       const taskModel = yield* Effect.gen(function* () {

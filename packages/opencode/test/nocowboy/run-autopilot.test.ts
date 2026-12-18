@@ -86,4 +86,25 @@ describe("resolveRunCommand", () => {
   it("lets an explicit command win over resume", () => {
     expect(ok({ resume: true, command: "review", message: "" }).command).toBe("review")
   })
+
+  it("carries --scope minimal to a custom autopilot goal and its resume", () => {
+    expect(ok({ autopilot: true, scope: "minimal", message: "fix styles" })).toEqual({
+      command: "autopilot",
+      agent: undefined,
+      arguments: "fix styles --scope minimal",
+    })
+    expect(ok({ resume: true, scope: "minimal", message: "" }).arguments).toBe("resume --scope minimal")
+    expect(ok({ autopilot: true, scope: "minimal", maxTurns: 3, message: "fix styles" }).arguments).toBe(
+      "fix styles --max-turns 3 --scope minimal",
+    )
+  })
+
+  it("does not carry --scope minimal to the whole roadmap or a plain prompt", () => {
+    expect(ok({ autopilot: true, scope: "minimal", message: "" }).arguments).toBe("")
+    expect(ok({ scope: "minimal", message: "fix styles" })).toEqual({
+      command: undefined,
+      agent: undefined,
+      arguments: "fix styles",
+    })
+  })
 })
