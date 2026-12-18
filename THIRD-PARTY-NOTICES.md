@@ -5,7 +5,7 @@ turn derives from [opencode](https://github.com/sst/opencode). Portions of this
 repository — the engine core, prompt templates, TUI and tooling — come from those
 projects and are distributed under the MIT License.
 
-NoCowboy as a whole is distributed under the GNU General Public License v3.0
+NoCowboy as a whole is distributed under a proprietary commercial license
 (see [LICENSE.md](LICENSE.md)). The MIT-licensed portions remain available under
 the terms below, as required by that license.
 
@@ -35,4 +35,4 @@ SOFTWARE.
 ```
 
 Individual packages keep their own `"license"` field in `package.json`; the
-root of the repository is GPL-3.0-or-later.
+root of the repository is proprietary — see [LICENSE.md](LICENSE.md).
