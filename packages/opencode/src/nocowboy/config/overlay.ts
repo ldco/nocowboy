@@ -10,6 +10,7 @@ import { ConfigVariable } from "@/config/variable"
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { NoCowboyConfig } from "./config"
+import { guardProjectConfigText } from "./mcp-headers" // nocowboy_change - drop variable-bearing project MCP headers
 import { NoCowboyConfigSources } from "./sources"
 
 export namespace NoCowboyConfigOverlay {
@@ -203,8 +204,7 @@ export namespace NoCowboyConfigOverlay {
 
   async function load(file: string): Promise<Config.Info> {
     const text = await Bun.file(file).text()
-    // nocowboy_change - overlay reads project config files; {file:}/{env:} references are untrusted here
-    const expanded = await ConfigVariable.substitute({ text, type: "path", path: file, trusted: false })
+    const expanded = await ConfigVariable.substitute({ text: guardProjectConfigText(text, file), type: "path", path: file, trusted: false })
     const parsed = ConfigParse.jsonc(expanded, file)
     if (!isRecord(parsed)) return {}
     return ConfigParse.schema(Config.Info, parsed, file) as Config.Info

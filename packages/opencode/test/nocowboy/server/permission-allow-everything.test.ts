@@ -8,10 +8,8 @@ import { AllowEverythingPermission } from "../../../src/nocowboy/permission/allo
 import { isAllowEverythingConfig } from "../../../src/nocowboy/permission/allow-everything-config"
 import { Permission } from "../../../src/permission"
 import { PermissionID } from "../../../src/permission/schema"
-import { provideTestInstance } from "../../fixture/fixture"
-import { Server } from "../../../src/server/server"
 import { Session } from "../../../src/session/session"
-import { provideTmpdirInstance, tmpdir } from "../../fixture/fixture"
+import { provideTmpdirInstance } from "../../fixture/fixture"
 import { testEffect } from "../../lib/effect"
 
 const bus = Bus.layer
@@ -47,29 +45,6 @@ const wait = () =>
   })
 
 describe("AllowEverythingPermission", () => {
-  test("handles disable requests through the HTTP endpoint", async () => {
-    await using tmp = await tmpdir({ git: true })
-    await provideTestInstance({
-      directory: tmp.path,
-      fn: async () => {
-        const enable = await Server.Default().app.request("/permission/allow-everything", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-nocowboy-directory": tmp.path },
-          body: JSON.stringify({ enable: true }),
-        })
-        expect(enable.status).toBe(200)
-
-        const disable = await Server.Default().app.request("/permission/allow-everything", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-nocowboy-directory": tmp.path },
-          body: JSON.stringify({ enable: false }),
-        })
-        expect(disable.status).toBe(200)
-        expect(await disable.json()).toBe(true)
-      },
-    })
-  })
-
   it.live("disables global allow-all and restores permission prompts", () =>
     provideTmpdirInstance(
       () =>

@@ -47,6 +47,8 @@ import { Npm } from "@nocowboy/core/npm"
 import z from "zod"
 import { ZodOverride } from "@nocowboy/core/effect-zod"
 import { NoCowboyConfig } from "../nocowboy/config/config"
+import { sanitizeProjectConfigText } from "../nocowboy/config/mcp-headers"
+import { addConfigSchema } from "./schema-stamp"
 import { NoCowboyDefaultPlugins } from "@/nocowboy/config/default-plugins"
 import { NoCowboyGlobalConfigStamp } from "@/nocowboy/config/global-stamp"
 import {
@@ -63,8 +65,8 @@ function mergeConfig(target: Info, source: Info): Info {
   return mergeDeep(target, source) as Info
 }
 
-function mergeConfigConcatArrays(target: Info, source: Info): Info {
-  const merged = mergeConfig(target, source)
+function mergeConfigConcatArrays(target: Info, source: Info, trusted = true): Info {
+  const merged = trusted ? mergeConfig(target, source) : NoCowboyConfig.mergeProject(target, source) // untrusted project layers drop inherited headers on MCP URL retargets
   if (target.instructions && source.instructions) {
     merged.instructions = Array.from(new Set([...target.instructions, ...source.instructions]))
   }
@@ -946,7 +948,7 @@ export const layer = Layer.effect(
 
     const loadConfig = Effect.fnUntraced(function* (
       text: string,
-      options: { path: string } | { dir: string; source: string },
+      options: { path: string; original?: string } | { dir: string; source: string }, // nocowboy_change - original preserves file text
       // nocowboy_change start - trusted allows {env:}; fileScope confines untrusted {file:} reads to a root
       trusted?: boolean,
       fileScope?: ConfigVariable.FileScope,
@@ -966,18 +968,10 @@ export const layer = Layer.effect(
 
       yield* Effect.promise(() => resolveLoadedPlugins(data, options.path))
       if (!data.$schema) {
-        // nocowboy_change start - ported from upstream 0d830cb: inject via jsonc-parser so comment-first
-        // JSONC is not corrupted and a config already carrying a schema is never rewritten on every load
+        // nocowboy_change - addConfigSchema uses modify(..., getInsertionIndex: 0): comment-first JSONC stays intact, existing schema never rewritten
         data.$schema = "https://nocowboy.dev/config.json"
-        const edits = modify(text, ["$schema"], "https://nocowboy.dev/config.json", {
-          formattingOptions: { insertSpaces: true, tabSize: 2 },
-          getInsertionIndex: () => 0,
-        })
-        const updated = applyEdits(text, edits)
-        if (updated !== text) {
-          yield* fs.writeFileString(options.path, updated).pipe(Effect.catch(() => Effect.void))
-        }
-        // nocowboy_change end
+        const updated = addConfigSchema(options.original ?? text)
+        if (updated) yield* fs.writeFileString(options.path, updated).pipe(Effect.catch(() => Effect.void))
       }
       return data
     })
@@ -986,11 +980,14 @@ export const layer = Layer.effect(
       filepath: string,
       trusted?: boolean, // nocowboy_change
       fileScope?: ConfigVariable.FileScope, // nocowboy_change
+      configWarnings?: Warning[], // nocowboy_change - collect MCP header warnings
     ) {
       log.info("loading", { path: filepath })
       const text = yield* readConfigFile(filepath)
       if (!text) return {} as Info
-      return yield* loadConfig(text, { path: filepath }, trusted, fileScope) // nocowboy_change
+      const guarded = sanitizeProjectConfigText(text, filepath, trusted === false) // nocowboy_change - drop MCP header vars
+      if (configWarnings) configWarnings.push(...guarded.warnings)
+      return yield* loadConfig(guarded.text, { path: filepath, original: text }, trusted, fileScope)
     })
 
     let globalStamp = ""
@@ -1140,10 +1137,10 @@ export const layer = Layer.effect(
           result.plugin_origins = plugins
         })
 
-        const merge = Effect.fnUntraced(function* (source: string, next: Info, kind?: ConfigPlugin.Scope) {
+        const merge = Effect.fnUntraced(function* (source: string, next: Info, kind?: ConfigPlugin.Scope, trusted?: boolean) {
           const scope = kind ?? (yield* pluginScopeForSource(source))
           const scoped = NoCowboyConfig.scopeIndexing(next, scope)
-          result = mergeConfigConcatArrays(result, scoped)
+          result = mergeConfigConcatArrays(result, scoped, trusted ?? scope === "global")
           return yield* mergePluginOrigins(source, scoped.plugin, scope)
         })
 
@@ -1221,6 +1218,7 @@ export const layer = Layer.effect(
                 return Effect.succeed({} as Info)
               }),
             ),
+            undefined, true,
           )
           log.debug("loaded custom config", { path: Flag.NOCOWBOY_CONFIG })
         }
@@ -1230,8 +1228,8 @@ export const layer = Layer.effect(
             for (const file of yield* ConfigPaths.files(name, ctx.directory, ctx.project.worktree).pipe(Effect.orDie)) {
               yield* merge(
                 file,
-                // nocowboy_change - project config is untrusted: {env:} rejected, {file:} confined to projectRoot
-                yield* loadFile(file, false, { root: projectRoot, source: file }).pipe(
+                // nocowboy_change - project config is untrusted: variable-bearing MCP headers dropped, {env:} rejected
+                yield* loadFile(file, false, { root: projectRoot, source: file }, warnings).pipe(
                   Effect.catchDefect((err: unknown) => {
                     caughtWarning(warnings, file, err)
                     return Effect.succeed({} as Info)
@@ -1271,13 +1269,14 @@ export const layer = Layer.effect(
               const fileScope = dirTrusted ? undefined : { root: projectRoot, source }
               yield* merge(
                 source,
-                yield* loadFile(source, dirTrusted, fileScope).pipe(
+                yield* loadFile(source, dirTrusted, fileScope, dirTrusted ? undefined : warnings).pipe(
                   Effect.catchDefect((err: unknown) => {
                     caughtWarning(warnings, source, err)
                     return Effect.succeed({} as Info)
                   }),
                 ),
                 dirScope, // nocowboy_change
+                dirTrusted, // nocowboy_change
               )
               result.agent ??= {}
               result.mode ??= {}
@@ -1378,6 +1377,7 @@ export const layer = Layer.effect(
               }),
             ),
             "local",
+            true,
           )
         }
 

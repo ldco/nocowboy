@@ -3,7 +3,6 @@ import { pathToFileURL } from "url"
 import { existsSync } from "fs"
 import { Effect, Schema } from "effect"
 import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser"
-import { mergeDeep } from "remeda"
 import * as Log from "@nocowboy/core/util/log"
 import { Global } from "@nocowboy/core/global"
 import { NamedError } from "@nocowboy/core/util/error"
@@ -19,6 +18,11 @@ import { RulesMigrator } from "../rules-migrator"
 import { WorkflowsMigrator } from "../workflows-migrator"
 import { McpMigrator } from "../mcp-migrator"
 import { IgnoreMigrator } from "../ignore-migrator"
+import {
+  mergeConfig as mergeConfigImpl,
+  mergeProject as mergeProjectImpl,
+  stripNulls as stripNullsImpl,
+} from "./merge"
 
 export namespace NoCowboyConfig {
   const log = Log.create({ service: "nocowboy.config" })
@@ -446,48 +450,16 @@ export namespace NoCowboyConfig {
 
   // ── Config merge utilities ───────────────────────────────────────────
 
-  /** Recursively remove null values and drop objects left empty after removal. */
   export function stripNulls(obj: Record<string, unknown>): Record<string, unknown> {
-    const result: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(obj)) {
-      if (value === null) continue
-      if (isRecord(value)) {
-        const stripped = stripNulls(value)
-        if (Object.keys(stripped).length > 0) result[key] = stripped
-      } else {
-        result[key] = value
-      }
-    }
-    return result
+    return stripNullsImpl(obj)
   }
 
-  /**
-   * Merge a patch into an existing config:
-   * 1. Normalize permission scalars → objects when the patch has an object
-   *    (e.g. existing `"bash": "ask"` + patch `"bash": { "npm *": "allow" }`
-   *    → promotes existing to `"bash": { "*": "ask" }` so mergeDeep works)
-   * 2. Deep-merge
-   * 3. Strip null delete sentinels
-   */
   export function mergeConfig(existing: Config.Info, patch: Config.Info): Config.Info {
-    const e = { ...existing } as Record<string, unknown>
-    const p = patch as Record<string, unknown>
+    return mergeConfigImpl(existing, patch)
+  }
 
-    // Normalize permission scalars before merge
-    const existingPerm = e.permission
-    const patchPerm = p.permission
-    if (isRecord(existingPerm) && isRecord(patchPerm)) {
-      const cloned = { ...existingPerm }
-      for (const [key, value] of Object.entries(patchPerm)) {
-        const existing = cloned[key]
-        if (typeof existing === "string" && isRecord(value)) {
-          cloned[key] = { "*": existing }
-        }
-      }
-      e.permission = cloned
-    }
-
-    return stripNulls(mergeDeep(e, p) as Record<string, unknown>) as Config.Info
+  export function mergeProject(existing: Config.Info, patch: Config.Info): Config.Info {
+    return mergeProjectImpl(existing, patch)
   }
 
   // ── Directory check helper ───────────────────────────────────────────
