@@ -79,6 +79,76 @@ function renderBoundaries(boundaries: readonly StackPackBoundary[]): string[] {
   return [`Stacks: ${boundaries.map(describeStackBoundary).join("; ")}`]
 }
 
+function renderCallChains(chains: ContextBundle["callChains"]): string[] {
+  const lines = [`### Call chains (${chains.length})`, ""]
+  if (chains.length === 0) lines.push("- none")
+  else {
+    for (const chain of chains) {
+      lines.push(`- ${chain.nodes.map((node) => `\`${node}\``).join(" -> ")} [${chain.confidence}]`)
+    }
+  }
+  lines.push("")
+  return lines
+}
+
+function renderDefinitions(definitions: ContextBundle["definitions"]): string[] {
+  const lines = [`### Definitions in the zone (${definitions.length})`, ""]
+  if (definitions.length === 0) lines.push("- none")
+  else {
+    for (const definition of definitions) lines.push(`- \`${definition.id}\` (${definition.path})`)
+  }
+  lines.push("")
+  return lines
+}
+
+function renderDiffs(diffs: ContextBundle["diffs"]): string[] {
+  const lines: string[] = []
+  for (const diff of diffs) {
+    lines.push(renderContextDiff(diff))
+    lines.push("")
+  }
+  return lines
+}
+
+function renderSnippets(snippets: ContextBundle["snippets"]): string[] {
+  const lines = [`### Source snippets (${snippets.length})`, ""]
+  if (snippets.length === 0) lines.push("- none")
+  else {
+    for (const snippet of snippets) {
+      lines.push(renderContextSnippet(snippet))
+      lines.push("")
+    }
+  }
+  return lines
+}
+
+function renderUnreadable(unreadable: readonly string[]): string[] {
+  if (unreadable.length === 0) return []
+  return [
+    `### Unreadable files (${unreadable.length})`,
+    "",
+    "Selected files the reader could not return (missing, binary or oversized); their source is absent, not assumed clean.",
+    "",
+    ...unreadable.map((path) => `- \`${path}\``),
+    "",
+  ]
+}
+
+function renderRelated(bundle: ContextBundle): string[] {
+  const lines: string[] = []
+  for (const [title, paths] of [
+    ["Relevant tests", bundle.tests],
+    ["Relevant docs", bundle.docs],
+    ["Relevant config", bundle.config],
+  ] as const) {
+    lines.push(`### ${title} (${paths.length})`, "")
+    if (paths.length === 0) lines.push("- none")
+    else for (const path of paths) lines.push(`- \`${path}\``)
+    lines.push("")
+  }
+  return lines
+}
+
 /** Render the full context section, including every explicit truncation marker. */
 export function renderAuditContext(bundle: ContextBundle | undefined): string {
   const lines: string[] = [SOURCE_CONTEXT_SECTION, ""]
@@ -105,57 +175,11 @@ export function renderAuditContext(bundle: ContextBundle | undefined): string {
   }
   lines.push("")
 
-  lines.push(`### Call chains (${bundle.callChains.length})`, "")
-  if (bundle.callChains.length === 0) lines.push("- none")
-  else {
-    for (const chain of bundle.callChains) {
-      lines.push(`- ${chain.nodes.map((node) => `\`${node}\``).join(" -> ")} [${chain.confidence}]`)
-    }
-  }
-  lines.push("")
-
-  lines.push(`### Definitions in the zone (${bundle.definitions.length})`, "")
-  if (bundle.definitions.length === 0) lines.push("- none")
-  else {
-    for (const definition of bundle.definitions) {
-      lines.push(`- \`${definition.id}\` (${definition.path})`)
-    }
-  }
-  lines.push("")
-
-  if (bundle.diffs.length > 0) {
-    for (const diff of bundle.diffs) {
-      lines.push(renderContextDiff(diff))
-      lines.push("")
-    }
-  }
-
-  lines.push(`### Source snippets (${bundle.snippets.length})`, "")
-  if (bundle.snippets.length === 0) lines.push("- none")
-  else {
-    for (const snippet of bundle.snippets) {
-      lines.push(renderContextSnippet(snippet))
-      lines.push("")
-    }
-  }
-
-  if (bundle.unreadable.length > 0) {
-    lines.push(`### Unreadable files (${bundle.unreadable.length})`, "")
-    lines.push("Selected files the reader could not return (missing, binary or oversized); their source is absent, not assumed clean.", "")
-    for (const path of bundle.unreadable) lines.push(`- \`${path}\``)
-    lines.push("")
-  }
-
-  for (const [title, paths] of [
-    ["Relevant tests", bundle.tests],
-    ["Relevant docs", bundle.docs],
-    ["Relevant config", bundle.config],
-  ] as const) {
-    lines.push(`### ${title} (${paths.length})`, "")
-    if (paths.length === 0) lines.push("- none")
-    else for (const path of paths) lines.push(`- \`${path}\``)
-    lines.push("")
-  }
-
+  lines.push(...renderCallChains(bundle.callChains))
+  lines.push(...renderDefinitions(bundle.definitions))
+  lines.push(...renderDiffs(bundle.diffs))
+  lines.push(...renderSnippets(bundle.snippets))
+  lines.push(...renderUnreadable(bundle.unreadable))
+  lines.push(...renderRelated(bundle))
   return lines.join("\n")
 }

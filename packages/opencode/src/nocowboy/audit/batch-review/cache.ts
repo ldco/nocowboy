@@ -44,30 +44,37 @@ export function batchReviewCacheKey(input: { scopeHash: string; model: string })
   return createHash("sha256").update(`${input.scopeHash}\u0000${model}`).digest("hex")
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value)
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== ""
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1
+}
+
+function isNonEmptyArray(value: unknown): value is unknown[] {
+  return Array.isArray(value) && value.length > 0
+}
+
 function isFinding(value: unknown): value is BatchReviewFinding {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false
-  const finding = value as Record<string, unknown>
+  if (!isRecord(value)) return false
   return (
-    typeof finding.id === "string" &&
-    finding.id.startsWith("af_") &&
-    typeof finding.path === "string" &&
-    finding.path.trim() !== "" &&
-    typeof finding.line === "number" &&
-    Number.isInteger(finding.line) &&
-    finding.line >= 1 &&
-    typeof finding.quote === "string" &&
-    finding.quote.trim() !== "" &&
-    typeof finding.reasoning === "string" &&
-    finding.reasoning.trim() !== "" &&
-    typeof finding.message === "string" &&
-    finding.message.trim() !== "" &&
-    typeof finding.severity === "string" &&
-    typeof finding.confidence === "string" &&
-    Array.isArray(finding.evidence) &&
-    finding.evidence.length > 0 &&
-    Array.isArray(finding.affectedItems) &&
-    finding.affectedItems.length > 0 &&
-    typeof finding.blocking === "boolean"
+    typeof value.id === "string" &&
+    value.id.startsWith("af_") &&
+    isNonEmptyString(value.path) &&
+    isPositiveInteger(value.line) &&
+    isNonEmptyString(value.quote) &&
+    isNonEmptyString(value.reasoning) &&
+    isNonEmptyString(value.message) &&
+    typeof value.severity === "string" &&
+    typeof value.confidence === "string" &&
+    isNonEmptyArray(value.evidence) &&
+    isNonEmptyArray(value.affectedItems) &&
+    typeof value.blocking === "boolean"
   )
 }
 

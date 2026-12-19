@@ -79,11 +79,72 @@ export interface AnalyzeInteractionOptions {
  * Compute the batch's interaction surface. Pure and deterministic: the same
  * items and neighbours always produce the same surface and the same reasons.
  */
+function checkedSignals(neighbors: AnalyzeInteractionOptions["neighbors"]): string[] {
+  const checked: string[] = ["shared file", "shared contract", "declared dependency"]
+  if (neighbors !== undefined) checked.splice(1, 0, "shared neighbor")
+  return checked
+}
+
+function mapInputs(items: readonly BatchInteractionItem[]): TouchItemInput[] {
+  return items.map((item) => ({
+    id: item.id,
+    changed: [...item.changed],
+    ...(item.declared ? { declared: [...item.declared] } : {}),
+    ...(item.dependsOn ? { dependsOn: [...item.dependsOn] } : {}),
+  }))
+}
+
+type PairMap = Map<string, { a: string; b: string; reasons: string[] }>
+
+function addPairReason(pairs: PairMap, a: string, b: string, reason: string): void {
+  const key = `${a}\u0000${b}`
+  const pair = pairs.get(key) ?? { a, b, reasons: [] }
+  if (!pair.reasons.includes(reason)) pair.reasons.push(reason)
+  pairs.set(key, pair)
+}
+
+function addSurfacePairs(pairs: PairMap, overlaps: InteractionSurface["overlaps"]): void {
+  for (const overlap of overlaps) addPairReason(pairs, overlap.a, overlap.b, overlap.reason)
+}
+
+function addContractPairs(pairs: PairMap, contracts: ContractOverlap[]): void {
+  for (const overlap of contracts) {
+    const ids = overlap.items.map((entry) => entry.id)
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i]
+        const b = ids[j]
+        if (!a || !b) continue
+        const [left, right] = a < b ? [a, b] : [b, a]
+        addPairReason(pairs, left, right, `shared contract: ${overlap.kind}:${overlap.key}`)
+      }
+    }
+  }
+}
+
+function collectReasons(overlaps: InteractionSurface["overlaps"], contracts: readonly ContractOverlap[]): string[] {
+  const reasons: string[] = []
+  for (const overlap of overlaps) {
+    const files = overlap.files.length > 0 ? ` (${overlap.files.join(", ")})` : ""
+    reasons.push(`${overlap.reason}: ${overlap.a} <-> ${overlap.b}${files}`)
+  }
+  for (const overlap of contracts) {
+    reasons.push(
+      `shared contract ${overlap.kind}:${overlap.key} (${overlap.items.map((entry) => entry.id).join(", ")})`,
+    )
+  }
+  return reasons
+}
+
+function sortPairs(pairs: PairMap): BatchInteraction["pairs"] {
+  return [...pairs.values()].sort((left, right) =>
+    left.a === right.a ? left.b.localeCompare(right.b) : left.a.localeCompare(right.a),
+  )
+}
+
 export function analyzeInteraction(options: AnalyzeInteractionOptions): BatchInteraction {
   const items = options.items
-  const checked: string[] = ["shared file", "shared contract", "declared dependency"]
-  if (options.neighbors !== undefined) checked.splice(1, 0, "shared neighbor")
-
+  const checked = checkedSignals(options.neighbors)
   const emptySurface: InteractionSurface = { version: 1, windows: items.map((item) => [item.id]), overlaps: [] }
   if (items.length < 2) {
     const contracts = contractOverlaps(items.map((item) => ({ id: item.id, contracts: item.contracts ?? [] })))
@@ -97,58 +158,19 @@ export function analyzeInteraction(options: AnalyzeInteractionOptions): BatchInt
     }
   }
 
-  const mapInput: TouchItemInput[] = items.map((item) => ({
-    id: item.id,
-    changed: [...item.changed],
-    ...(item.declared ? { declared: [...item.declared] } : {}),
-    ...(item.dependsOn ? { dependsOn: [...item.dependsOn] } : {}),
-  }))
   const map = buildTouchMap({
-    items: mapInput,
+    items: mapInputs(items),
     ...(options.neighbors ? { neighbors: options.neighbors } : {}),
     width: items.length,
   })
   const surface = interactionSurface(map)
   const contracts = contractOverlaps(items.map((item) => ({ id: item.id, contracts: item.contracts ?? [] })))
 
-  const pairs = new Map<string, { a: string; b: string; reasons: string[] }>()
-  for (const overlap of surface.overlaps) {
-    const key = `${overlap.a}\u0000${overlap.b}`
-    const pair = pairs.get(key) ?? { a: overlap.a, b: overlap.b, reasons: [] }
-    if (!pair.reasons.includes(overlap.reason)) pair.reasons.push(overlap.reason)
-    pairs.set(key, pair)
-  }
-  for (const overlap of contracts) {
-    const ids = overlap.items.map((entry) => entry.id)
-    for (let i = 0; i < ids.length; i++) {
-      for (let j = i + 1; j < ids.length; j++) {
-        const a = ids[i]
-        const b = ids[j]
-        if (!a || !b) continue
-        const [left, right] = a < b ? [a, b] : [b, a]
-        const key = `${left}\u0000${right}`
-        const pair = pairs.get(key) ?? { a: left, b: right, reasons: [] }
-        const reason = `shared contract: ${overlap.kind}:${overlap.key}`
-        if (!pair.reasons.includes(reason)) pair.reasons.push(reason)
-        pairs.set(key, pair)
-      }
-    }
-  }
-
-  const reasons: string[] = []
-  for (const overlap of surface.overlaps) {
-    const files = overlap.files.length > 0 ? ` (${overlap.files.join(", ")})` : ""
-    reasons.push(`${overlap.reason}: ${overlap.a} <-> ${overlap.b}${files}`)
-  }
-  for (const overlap of contracts) {
-    reasons.push(
-      `shared contract ${overlap.kind}:${overlap.key} (${overlap.items.map((entry) => entry.id).join(", ")})`,
-    )
-  }
-
-  const orderedPairs = [...pairs.values()].sort((left, right) =>
-    left.a === right.a ? left.b.localeCompare(right.b) : left.a.localeCompare(right.a),
-  )
+  const pairs: PairMap = new Map()
+  addSurfacePairs(pairs, surface.overlaps)
+  addContractPairs(pairs, contracts)
+  const reasons = collectReasons(surface.overlaps, contracts)
+  const orderedPairs = sortPairs(pairs)
   if (reasons.length === 0) {
     return { present: false, reasons: [NO_INTERACTION_REASON], checked, surface, contracts, pairs: orderedPairs }
   }

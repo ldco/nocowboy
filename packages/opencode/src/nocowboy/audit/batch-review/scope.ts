@@ -15,6 +15,7 @@
 
 import { createHash } from "node:crypto"
 import type { ContractEntry, ContractKind, ContractOverlap } from "./contracts"
+import { canonicalContracts, itemHeader, limitDiff } from "./scope-render"
 
 /** A reviewer finding as the item's own review reported it (no re-detection). */
 export interface BatchItemFinding {
@@ -104,36 +105,6 @@ export function selectSpecialists(
   return ordered.slice(0, cap)
 }
 
-function header(batchId: string, item: BatchReviewItem): string[] {
-  const lines = [`## item ${item.id}${item.title ? ` — ${item.title}` : ""}`]
-  lines.push(`changed files: ${item.changed.length === 0 ? "(none)" : item.changed.join(", ")}`)
-  if (item.dependsOn && item.dependsOn.length > 0) lines.push(`depends_on: ${item.dependsOn.join(", ")}`)
-  for (const criterion of item.acceptanceCriteria ?? []) lines.push(`acceptance: ${criterion}`)
-  for (const verify of item.verify ?? []) lines.push(`verify: ${verify}`)
-  for (const finding of item.findings ?? []) {
-    lines.push(`item-review finding: ${finding.path}:${finding.line}${finding.severity ? ` [${finding.severity}]` : ""} ${finding.message}`)
-  }
-  if (item.contracts && item.contracts.length > 0) {
-    lines.push("contracts changed:")
-    for (const entry of item.contracts) {
-      lines.push(`  ${entry.kind}:${entry.key} at ${entry.path}:${entry.line}${entry.removed ? " (removed)" : ""}`)
-    }
-  }
-  lines.push(`batch: ${batchId}`)
-  return lines
-}
-
-function canonicalContracts(contracts: readonly ContractOverlap[]): string {
-  return contracts
-    .map((overlap) => `${overlap.kind}:${overlap.key} <- ${overlap.items.map((item) => `${item.id}@${item.path}:${item.line}`).join(",")}`)
-    .join("\n")
-}
-
-function limitDiff(diff: string, maxBytes: number): { text: string; truncated: boolean } {
-  if (diff.length <= maxBytes) return { text: diff, truncated: false }
-  return { text: `${diff.slice(0, Math.max(0, maxBytes))}\n… [diff truncated at ${maxBytes} bytes]`, truncated: true }
-}
-
 /**
  * Render the review scope. `fullHashSource` includes the untruncated combined
  * diff, so a budgeted prompt still caches under the identity of the real
@@ -156,7 +127,7 @@ export function buildReviewScope(input: {
     fullDiffParts.push(`### ${item.id}\n${diff}`)
     const limited = limitDiff(diff, budget.maxItemDiffBytes)
     if (limited.truncated) dropped.push(`item:${item.id}: diff truncated`)
-    sections.push({ id: item.id, lines: [...header(input.batchId, item), "```diff", limited.text, "```"] })
+    sections.push({ id: item.id, lines: [...itemHeader(input.batchId, item), "```diff", limited.text, "```"] })
   }
 
   const contractLines = canonicalContracts(input.contracts)
@@ -189,7 +160,7 @@ export function buildReviewScope(input: {
     dropped.push(`item:${section.id}: diff dropped`)
     sections[index] = {
       id: section.id,
-      lines: [...header(input.batchId, item ?? { id: section.id, changed: [] }), "(diff omitted: batch budget)"],
+      lines: [...itemHeader(input.batchId, item ?? { id: section.id, changed: [] }), "(diff omitted: batch budget)"],
     }
     text = render()
   }
