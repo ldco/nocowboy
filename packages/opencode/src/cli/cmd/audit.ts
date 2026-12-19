@@ -1,8 +1,29 @@
 import type { Argv } from "yargs"
-import { existsSync, readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { Effect } from "effect"
 import { cmd } from "./cmd"
+import { errorText, parseChanged, parseJsonFile, resolveBaseline, resolvePath, resolveRoot } from "./audit-cli-support"
+import {
+  createSemanticAgentFromSettings,
+  diffWorkflowOptions,
+  loadSemanticInputSettings,
+  pickLimits,
+  resolveAuditAgent,
+  resolveOptionalAuditAgent,
+} from "./audit-agent-helpers"
+import { loadQualityHistory, outputReportJson, recordQualityResult, resolveQualityTargets } from "./audit-quality-helpers"
+import {
+  outputReleaseReport,
+  projectReportOptions,
+  readProjectReportAttestations,
+  readReleaseAttestations,
+  releaseReportOptions,
+} from "./audit-report-helpers"
+import { projectAuditBuilder } from "./audit-project-options"
+import type { AuditIO, FullDeps, ProjectReportArgs, QualityGateArgs, ReleaseReportArgs } from "./audit-types"
+export { projectAuditBuilder }
+export type { AuditIO, FullDeps, ProjectReportArgs, QualityGateArgs, ReleaseReportArgs } from "./audit-types"
 import { parseFindings } from "@/nocowboy/audit/finding"
 import { runBaselineCommand, type BaselineCommandArgs } from "@/nocowboy/audit/baseline-command"
 import { parseLegalAttestationText } from "@/nocowboy/audit/legal/scanner"
@@ -14,7 +35,6 @@ import {
   type AuditRule,
   type AuditRuleRegistry,
 } from "@/nocowboy/audit/registry"
-import { toSarif } from "@/nocowboy/audit/report"
 import { confidenceSections, renderConfidenceSections } from "@/nocowboy/audit/confidence"
 import { AuditWorkflowError, buildReportCoverage, canonicalizeLanguage, renderWorkflowText, runAuditWorkflow } from "@/nocowboy/audit/workflow"
 import { promoteConfirmedFindings, renderPromoteResult } from "@/nocowboy/audit/tickets"
@@ -22,9 +42,6 @@ import { createAttestedSemanticAgent } from "@/nocowboy/audit/semantic/pipeline"
 import type { SemanticAgent } from "@/nocowboy/audit/semantic/runner"
 import { loadSemanticSettings, loadVerifierSettings, withAuditConfig } from "@/nocowboy/audit/semantic/settings"
 import {
-  createLiveSemanticAgent,
-  createLiveSemanticTransport,
-  resolveSemanticSettings,
   semanticSettingsFromConfig,
   type SemanticSettings,
   type SemanticTransport,
@@ -58,21 +75,17 @@ import {
   toPrecisionJson,
 } from "@/nocowboy/audit/precision"
 import { runSemanticCorpus, runSemanticCorpusCommand } from "@/nocowboy/audit/semantic/corpus"
-import { SemanticCorpusTrend, createFileSemanticTrendStore, semanticTrendPath } from "@/nocowboy/audit/semantic/corpus/trend"
-import { DEFAULT_QUALITY_TARGETS, parseQualityTargets } from "@/nocowboy/audit/quality-gate"
 import {
   createFileQualityBaselineStore,
-  createQualityRecord,
   evaluateReleaseQualityGate,
   qualityBaselinePath,
-  recordQualityBaseline,
   renderReleaseQualityGate,
   toReleaseQualityGateJson,
 } from "@/nocowboy/audit/quality-gate"
 import { measureStackCorpus } from "@/nocowboy/audit/quality-gate/stack-corpus"
 import { createFileHistoryStore } from "@/nocowboy/audit/metrics/history"
 import { buildMetricsReport } from "@/nocowboy/audit/metrics/report"
-import { buildReleaseReport, readReleaseVersion } from "@/nocowboy/audit/release-report"
+import { buildReleaseReport } from "@/nocowboy/audit/release-report"
 import type { MetricsReport } from "@/nocowboy/audit/metrics/types"
 import {
   formatFullAuditReportResult,
@@ -81,8 +94,7 @@ import {
   type FullAuditReportResult,
 } from "@/nocowboy/audit/full-report"
 import { resolveReportDate } from "@/nocowboy/audit/markdown"
-import { createLivePolicyAgent, loadAuditPolicy } from "@/nocowboy/audit/policy/live"
-import { policyCacheIdentity } from "@/nocowboy/audit/policy/models"
+import { loadAuditPolicy } from "@/nocowboy/audit/policy/live"
 import { secretValuesFromEnv } from "@/nocowboy/audit/policy/egress"
 import { redactForEgress } from "@/nocowboy/audit/policy/redaction"
 import type { AuditPolicy } from "@/nocowboy/audit/policy/types"
@@ -97,11 +109,6 @@ import {
 import { runDependencyAudit, hasParsingHoles } from "@/nocowboy/audit/deps"
 import { renderDepsJson, renderDepsText } from "@/nocowboy/audit/deps/report"
 
-/** Output sink, injectable so tests exercise the same code the CLI runs. */
-export interface AuditIO {
-  out: (text: string) => void
-  err: (text: string) => void
-}
 
 const consoleIO: AuditIO = {
   out: (text) => process.stdout.write(text.endsWith("\n") ? text : text + "\n"),
@@ -203,16 +210,6 @@ export async function runPrecision(
   }
 }
 
-export interface QualityGateArgs {
-  root?: string
-  json?: boolean
-  /** Block below target or on a regression. Defaults to true; `--no-gate` only informs. */
-  gate?: boolean
-  /** Threshold overrides JSON; defaults to `.nocowboy/audit-quality.json` when present. */
-  targets?: string
-  /** Trend artifact path; defaults to `scripts/audit-quality-baseline.json`. */
-  baseline?: string
-}
 
 /**
  * `nocowboy audit quality-gate` — the release-blocking quality measurement.
@@ -232,32 +229,15 @@ export interface QualityGateArgs {
  */
 export async function runQualityGate(args: QualityGateArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const root = resolveRoot(args.root)
-  let targets = DEFAULT_QUALITY_TARGETS
-  const targetsPath = args.targets
-    ? resolvePath(root, args.targets)
-    : existsSync(join(root, ".nocowboy", "audit-quality.json"))
-      ? join(root, ".nocowboy", "audit-quality.json")
-      : undefined
-  if (targetsPath) {
-    try {
-      targets = parseQualityTargets(JSON.parse(readFileSync(targetsPath, "utf-8")))
-    } catch (error) {
-      io.err(`audit quality-gate: cannot read targets: ${error instanceof Error ? error.message : String(error)}`)
-      return 1
-    }
-  }
+  const resolvedTargets = resolveQualityTargets(root, args, io)
+  if (!resolvedTargets.ok) return resolvedTargets.code
+  const targets = resolvedTargets.targets
   const report = await runSemanticCorpus()
   const stackCorpus = await measureStackCorpus()
   const store = createFileQualityBaselineStore(
     args.baseline ? resolvePath(root, args.baseline) : qualityBaselinePath(root),
   )
-  let history = [] as ReturnType<typeof store.load>
-  let baselineError: string | undefined
-  try {
-    history = store.load()
-  } catch (error) {
-    baselineError = `stored trend is unreadable: ${error instanceof Error ? error.message : String(error)}`
-  }
+  const { history, baselineError } = loadQualityHistory(store)
   const evaluated = evaluateReleaseQualityGate({
     run: report,
     stackCorpus,
@@ -266,49 +246,15 @@ export async function runQualityGate(args: QualityGateArgs = {}, io: AuditIO = c
     confirmedFindings: report.caseResults.flatMap((result) => result.confirmed),
     ...(baselineError ? { baselineError } : {}),
   })
-  let result = evaluated
-  if (args.gate !== false) {
-    // Only an accepted run becomes the comparison bar. Appending a regressed
-    // run would move the bar down to the defect it just reported, so the next
-    // identical run would compare against itself and pass — the gate would
-    // hold for exactly one run. A rejected run leaves the artifact untouched,
-    // and the regression keeps failing until the metrics are fixed.
-    const accepted = evaluated.status === "pass"
-    try {
-      if (accepted) recordQualityBaseline(store, createQualityRecord(evaluated))
-      // The semantic-corpus artifact is a run history, not a ratchet: it stays
-      // current for callers that read it, whether or not the gate accepted it.
-      new SemanticCorpusTrend(createFileSemanticTrendStore(semanticTrendPath(root))).record(report)
-      if (accepted) result = { ...evaluated, trend: { ...evaluated.trend, recorded: true } }
-    } catch (error) {
-      io.err(`audit quality-gate: cannot record the trend: ${error instanceof Error ? error.message : String(error)}`)
-      return 1
-    }
-  }
+  const recorded = recordQualityResult({ root, args, store, evaluated, report, io })
+  if (!recorded.ok) return recorded.code
+  const result = recorded.result
   io.out(args.json ? JSON.stringify(toReleaseQualityGateJson(result), null, 2) : renderReleaseQualityGate(result))
   if (args.gate === false) return 0
   if (result.status === "pass") return 0
   return result.status === "fail" ? 1 : 2
 }
 
-export interface ReleaseReportArgs {
-  root?: string
-  version?: string
-  date?: string
-  baselineRef?: string
-  /** Independent verifier attestations JSON file. */
-  attestations?: string
-  /** 152-FZ legal attestations JSON file (witness/date/reference per control). */
-  legalAttestations?: string
-  /** UI/UX manual-control attestations JSON file (witness/date/reference per control). */
-  uiAttestations?: string
-  /** Fail when a confirmed finding has no recorded verdict. */
-  requireVerdicts?: boolean
-  /** Artifact path; defaults to docs/releases/<version>-audit.md. */
-  output?: string
-  /** Print the JSON data instead of writing the markdown artifact. */
-  json?: boolean
-}
 
 /**
  * `nocowboy audit release-report` — the self-application artifact.
@@ -323,77 +269,19 @@ export async function runReleaseReport(
   io: AuditIO = consoleIO,
 ): Promise<number> {
   const root = resolveRoot(args.root)
-  let attestations: string | undefined
-  if (args.attestations) {
-    const path = args.attestations.startsWith("/") ? args.attestations : join(root, args.attestations)
-    try {
-      attestations = readFileSync(path, "utf-8")
-    } catch (error) {
-      io.err(`audit release-report: cannot read attestations: ${error instanceof Error ? error.message : String(error)}`)
-      return 1
-    }
-  }
-  let legalAttestations: string | undefined
-  if (args.legalAttestations) {
-    const path = resolvePath(root, args.legalAttestations)
-    try {
-      legalAttestations = readFileSync(path, "utf-8")
-    } catch (error) {
-      io.err(`audit release-report: cannot read legal attestations: ${error instanceof Error ? error.message : String(error)}`)
-      return 1
-    }
-  }
-  let uiAttestations: string | undefined
-  if (args.uiAttestations) {
-    const path = resolvePath(root, args.uiAttestations)
-    try {
-      uiAttestations = readFileSync(path, "utf-8")
-    } catch (error) {
-      io.err(`audit release-report: cannot read UI attestations: ${error instanceof Error ? error.message : String(error)}`)
-      return 1
-    }
-  }
-  let result
+  const files = readReleaseAttestations(root, args, io)
+  if (!files.ok) return files.code
+  let result: Awaited<ReturnType<typeof buildReleaseReport>>
   try {
-    const version = args.version ?? readReleaseVersion(root)
-    result = await buildReleaseReport({
-      root,
-      version,
-      ...(args.date ? { date: args.date } : {}),
-      ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
-      ...(attestations ? { attestations } : {}),
-      ...(legalAttestations ? { legalAttestations } : {}),
-      ...(uiAttestations ? { uiAttestations } : {}),
-      ...(args.requireVerdicts ? { requireVerdicts: true } : {}),
-      ...(args.output ? { output: args.output.startsWith("/") ? args.output : join(root, args.output) } : {}),
-      write: args.json !== true,
-    })
+    result = await buildReleaseReport(releaseReportOptions(root, args, files))
   } catch (error) {
-    io.err(`audit release-report: ${error instanceof Error ? error.message : String(error)}`)
+    io.err(`audit release-report: ${errorText(error)}`)
     return 1
   }
-  if (args.json) {
-    const { markdown: _markdown, ...data } = result
-    io.out(JSON.stringify(data, null, 2))
-  } else {
-    io.out(`audit release-report: wrote ${result.path} (${result.findings} finding(s), ${result.confirmed.length} confirmed)`)
-  }
+  outputReleaseReport(result, args.json === true, io)
   return 0
 }
 
-export interface ProjectReportArgs {
-  root?: string
-  date?: string
-  output?: string
-  /** Run the agent pass. Off by default: the scan-only run is deterministic. */
-  audit?: boolean
-  baselineRef?: string
-  attestations?: string
-  legalAttestations?: string
-  uiAttestations?: string
-  puppetmaster?: boolean
-  nativeGates?: boolean
-}
 
 /**
  * `nocowboy audit project-report` — the publishable project-audit artifact:
@@ -406,51 +294,17 @@ export interface ProjectReportArgs {
  */
 export async function runProjectReport(args: ProjectReportArgs = {}, io: AuditIO = consoleIO): Promise<number> {
   const root = resolveRoot(args.root)
-  const resolve = (value: string): string => (value.startsWith("/") ? value : join(root, value))
-  const read = (label: string, value: string | undefined): { text?: string; code?: number } => {
-    if (!value) return {}
-    try {
-      return { text: readFileSync(resolve(value), "utf-8") }
-    } catch (error) {
-      io.err(`audit project-report: cannot read ${label}: ${error instanceof Error ? error.message : String(error)}`)
-      return { code: 1 }
-    }
-  }
-  const attestations = read("attestations", args.attestations)
-  if (attestations.code !== undefined) return attestations.code
-  const legal = read("legal attestations", args.legalAttestations)
-  if (legal.code !== undefined) return legal.code
-  const ui = read("UI attestations", args.uiAttestations)
-  if (ui.code !== undefined) return ui.code
+  const files = readProjectReportAttestations(root, args, io)
+  if (!files.ok) return files.code
 
   let date: string
   try {
     date = resolveReportDate(root, args.date)
   } catch (error) {
-    io.err(`audit project-report: ${error instanceof Error ? error.message : String(error)}`)
+    io.err(`audit project-report: ${errorText(error)}`)
     return 1
   }
-  const command = [
-    "nocowboy audit project-report",
-    `--date ${date}`,
-    ...(args.audit === true ? ["--audit"] : []),
-    ...(args.nativeGates === false ? ["--no-native-gates"] : []),
-    ...(args.output ? [`--output ${args.output}`] : []),
-  ].join(" ")
-
-  const result = await runFullAuditReport({
-    root,
-    audit: args.audit === true,
-    date,
-    command,
-    ...(args.output ? { output: resolve(args.output) } : {}),
-    ...(args.baselineRef ? { baselineRef: args.baselineRef } : {}),
-    ...(attestations.text ? { attestations: attestations.text } : {}),
-    ...(legal.text ? { legalAttestations: legal.text } : {}),
-    ...(ui.text ? { uiAttestations: ui.text } : {}),
-    ...(args.puppetmaster ? { puppetmaster: true } : {}),
-    ...(args.nativeGates === false ? { nativeGates: false } : {}),
-  })
+  const result = await runFullAuditReport(projectReportOptions(root, args, date, files))
   if (result.cancelled) {
     io.err("audit project-report: cancelled — no artifact was written")
     return 2
@@ -523,7 +377,7 @@ export async function runReport(
   }
 
   const filter = args.language ? canonicalizeLanguage(args.language, registry) : undefined
-  if (args.language && filter === "unknown") {
+  if (filter === "unknown") {
     io.err(`audit: unknown language filter: ${args.language}`)
     return 1
   }
@@ -532,10 +386,7 @@ export async function runReport(
   const coverage = filter ? buildReportCoverage(selected, registry, full.withoutRules) : full
 
   if (args.json) {
-    const sarif = toSarif(coverage.findings)
-    const run = sarif.runs[0]
-    if (metrics && run) run.properties = { auditMetrics: metrics }
-    io.out(JSON.stringify(sarif, null, 2))
+    outputReportJson(coverage, metrics, io)
     return 0
   }
   io.out(
@@ -610,125 +461,6 @@ export interface FullArgs {
   resume?: boolean
 }
 
-/**
- * Repository root for a bare `nocowboy audit project-audit` invocation. The CLI is often
- * run from `packages/opencode` (package scripts), so walk up to the first
- * directory that owns `docs/roadmap.json`; fall back to the working directory.
- */
-function resolveRoot(value: string | undefined): string {
-  if (value && value.trim()) return value
-  let current = process.cwd()
-  while (true) {
-    if (existsSync(join(current, "docs", "roadmap.json"))) return current
-    const parent = dirname(current)
-    if (parent === current) return process.cwd()
-    current = parent
-  }
-}
-
-function resolvePath(root: string, value: string): string {
-  return value.startsWith("/") ? value : join(root, value)
-}
-
-function resolveBaseline(root: string, value: string | undefined): string | undefined {
-  if (!value || !value.trim()) return undefined
-  return resolvePath(root, value)
-}
-
-function parseJsonFile(path: string): unknown {
-  return JSON.parse(readFileSync(path, "utf-8"))
-}
-
-/** Injectable seams for the live semantic pass (tests and embedding). */
-export interface FullDeps {
-  /** Fake or pre-built transport; production builds the live one from config. */
-  semanticTransport?: SemanticTransport
-  /** Pre-resolved `audit.semantic`; skips the config load. */
-  semanticSettings?: SemanticSettings
-  /** Project config loader; defaults to the real config stack. */
-  loadSemanticSettings?: (directory: string) => Promise<SemanticSettings | undefined>
-  /** Pre-resolved audit model policy; skips the config + catalog load. */
-  policy?: AuditPolicy
-}
-
-interface ResolvedAuditAgent {
-  agent: SemanticAgent
-  limits?: { maxSymbols?: number; maxEdges?: number }
-  cache: { model: string }
-}
-
-/**
- * Build the audit agent shared by `audit project-audit` and `audit diff`.
- *
- * The agent audit is the default for both commands. An offline verdict file
- * stays available for tests and out-of-process runs; otherwise the configured
- * model is resolved and a live agent is built with its timeout/retry/budget
- * settings. The cache model identity is explicit, because an unattributed
- * cached answer must never be replayed.
- */
-async function resolveAuditAgent(input: {
-  root: string
-  args: { semanticOutput?: string }
-  deps: FullDeps
-}): Promise<ResolvedAuditAgent | { error: string }> {
-  if (input.args.semanticOutput) {
-    try {
-      const output = parseJsonFile(resolvePath(input.root, input.args.semanticOutput))
-      return {
-        agent: createAttestedSemanticAgent(output),
-        cache: { model: "attested:offline" },
-      }
-    } catch (error) {
-      return { error: `audit: cannot read the semantic verdicts: ${error instanceof Error ? error.message : String(error)}` }
-    }
-  }
-  let settings: SemanticSettings | undefined
-  try {
-    // A test/embedding transport is bound to one model; keep that single-agent
-    // path. Production runs the model policy, which owns the per-domain choice.
-    if (!input.deps.semanticTransport) {
-      const policy = input.deps.policy ?? (await loadAuditPolicy(input.root))
-      if (policy.problems.length > 0) {
-        return { error: `audit: the audit model policy is invalid: ${policy.problems.join("; ")}` }
-      }
-      const semantic = policy.settings.semantic
-      return {
-        agent: createLivePolicyAgent({ directory: input.root, policy }),
-        ...(semantic?.max_symbols !== undefined || semantic?.max_edges !== undefined
-          ? {
-              limits: {
-                ...(semantic.max_symbols !== undefined ? { maxSymbols: semantic.max_symbols } : {}),
-                ...(semantic.max_edges !== undefined ? { maxEdges: semantic.max_edges } : {}),
-              },
-            }
-          : {}),
-        cache: { model: policyCacheIdentity(policy) },
-      }
-    }
-    settings = input.deps.semanticSettings ?? (await (input.deps.loadSemanticSettings ?? loadSemanticSettings)(input.root))
-    const resolved = resolveSemanticSettings(settings)
-    const agent = createLiveSemanticAgent({
-      ...(settings ? { settings } : {}),
-      transport:
-        input.deps.semanticTransport ??
-        createLiveSemanticTransport({ directory: input.root, ...(settings ? { settings } : {}) }),
-    })
-    return {
-      agent,
-      ...(resolved.maxSymbols !== undefined || resolved.maxEdges !== undefined
-        ? {
-            limits: {
-              ...(resolved.maxSymbols !== undefined ? { maxSymbols: resolved.maxSymbols } : {}),
-              ...(resolved.maxEdges !== undefined ? { maxEdges: resolved.maxEdges } : {}),
-            },
-          }
-        : {}),
-      cache: { model: resolved.model ?? `agent:${resolved.agent}` },
-    }
-  } catch (error) {
-    return { error: `audit: cannot start the agent audit: ${error instanceof Error ? error.message : String(error)}` }
-  }
-}
 
 interface SemanticPass {
   agent: SemanticAgent
@@ -751,30 +483,17 @@ async function createSemanticPass(
     try {
       return { ok: true, pass: { agent: createAttestedSemanticAgent(parseJsonFile(args.semanticOutput)) } }
     } catch (error) {
-      return { ok: false, error: `cannot read the semantic verdicts: ${error instanceof Error ? error.message : String(error)}` }
+      return { ok: false, error: `cannot read the semantic verdicts: ${errorText(error)}` }
     }
   }
   // Live pass: run the configured model ourselves.
   try {
-    const settings: SemanticSettings | undefined =
-      deps.semanticSettings ?? (await (deps.loadSemanticSettings ?? loadSemanticSettings)(root))
-    const resolved = resolveSemanticSettings(settings)
-    const agent = createLiveSemanticAgent({
-      ...(settings ? { settings } : {}),
-      transport:
-        deps.semanticTransport ??
-        createLiveSemanticTransport({ directory: root, ...(settings ? { settings } : {}) }),
-    })
-    const limits =
-      resolved.maxSymbols !== undefined || resolved.maxEdges !== undefined
-        ? {
-            ...(resolved.maxSymbols !== undefined ? { maxSymbols: resolved.maxSymbols } : {}),
-            ...(resolved.maxEdges !== undefined ? { maxEdges: resolved.maxEdges } : {}),
-          }
-        : undefined
+    const settings = await loadSemanticInputSettings(root, deps)
+    const { agent, resolved } = createSemanticAgentFromSettings(root, deps, settings)
+    const limits = pickLimits(resolved)
     return { ok: true, pass: limits ? { agent, limits } : { agent } }
   } catch (error) {
-    return { ok: false, error: `cannot start the semantic pass: ${error instanceof Error ? error.message : String(error)}` }
+    return { ok: false, error: `cannot start the semantic pass: ${errorText(error)}` }
   }
 }
 
@@ -1172,35 +891,15 @@ export interface DiffArgs extends FullArgs {
  */
 export async function runDiff(args: DiffArgs = {}, io: AuditIO = consoleIO, deps: FullDeps = {}): Promise<number> {
   const root = resolveRoot(args.root)
-  const changed = args.changed
-    ? args.changed.split(",").map((value) => value.trim()).filter(Boolean)
-    : undefined
-  const runAudit = args.audit !== false
-  let agent: SemanticAgent | undefined
-  let semanticLimits: { maxSymbols?: number; maxEdges?: number } | undefined
-  let semanticCache: { model: string } | undefined
-  if (runAudit) {
-    const resolved = await resolveAuditAgent({ root, args, deps })
-    if ("error" in resolved) {
-      io.err(resolved.error)
-      return 1
-    }
-    agent = resolved.agent
-    semanticLimits = resolved.limits
-    semanticCache = resolved.cache
+  const changed = parseChanged(args.changed)
+  const resolved = await resolveOptionalAuditAgent(root, args, deps)
+  if (!resolved.ok) {
+    io.err(resolved.error)
+    return 1
   }
   let result
   try {
-    result = await runAuditWorkflow({
-      root,
-      mode: "diff",
-      ...(changed ? { changed } : {}),
-      ...(args.language ? { language: args.language } : {}),
-      ...(args.baseline ? { baselinePath: resolveBaseline(root, args.baseline) } : {}),
-      ...(args.seen ? { seenPath: resolveBaseline(root, args.seen) } : {}),
-      ...(args.gate ? { failOnUncoveredChanged: true } : {}),
-      ...(agent ? { semantic: { agent, ...(semanticLimits ?? {}), ...(semanticCache ? { cache: semanticCache } : {}) } } : {}),
-    })
+    result = await runAuditWorkflow(diffWorkflowOptions({ root, args, changed, resolved }))
   } catch (error) {
     if (error instanceof AuditWorkflowError) {
       io.err(`audit: ${error.message}`)
@@ -1559,97 +1258,6 @@ export type ProjectAuditArgs = {
   maxTokens?: number
   maxCostUsd?: number
   resume?: boolean
-}
-
-/** Options of the project audit command, shared by `project-audit` and `audit project-audit`. */
-export function projectAuditBuilder(y: Argv) {
-  return y
-    .option("root", { type: "string", describe: "project root; defaults to the current directory" })
-    .option("language", { type: "string", describe: "limit the run to one language or extension" })
-    .option("baseline", { type: "string", describe: "baseline file; defaults to scripts/audit-baseline.json" })
-    .option("seen", { type: "string", describe: "seen-state file; defaults to .nocowboy/audit/seen.json" })
-    .option("update-baseline", {
-      type: "boolean",
-      default: false,
-      describe: "accept the current findings into the workflow baseline (requires --reason)",
-    })
-    .option("reason", {
-      type: "string",
-      describe: "why the baseline growth is accepted; mandatory with --update-baseline",
-    })
-    .option("owner", {
-      type: "string",
-      describe: "accountable owner for the accepted ids; defaults to the notes store owner",
-    })
-    .option("expires", {
-      type: "string",
-      describe: "ISO expiry (YYYY-MM-DD) for the accepted ids; defaults to the notes store expiry",
-    })
-    .option("json", { type: "boolean", default: false, describe: "output the run as JSON" })
-    .option("report", {
-      type: "boolean",
-      default: false,
-      describe: "write docs/audit/<date>-project-audit.md from this run",
-    })
-    .option("out", {
-      type: "string",
-      describe: "report artifact path; defaults to docs/audit/<date>-project-audit.md",
-    })
-    .option("date", { type: "string", describe: "deterministic report date (YYYY-MM-DD); defaults to the last commit date" })
-    .option("audit", {
-      type: "boolean",
-      default: true,
-      describe: "run the agent audit (default; --no-audit is a scan-only debug run)",
-    })
-    .option("semantic", {
-      type: "boolean",
-      default: false,
-      describe: "alias for --audit, retained for one release",
-    })
-    .option("semantic-output", {
-      type: "string",
-      describe: "offline override: read semantic verdicts from this file instead of running the model",
-    })
-    .option("attestations", {
-      type: "string",
-      describe: "independent verifier verdicts JSON file (adversarial section)",
-    })
-    .option("legal-attestations", {
-      type: "string",
-      describe: "152-FZ legal attestations JSON file (witness/date/reference per control)",
-    })
-    .option("ui-attestations", {
-      type: "string",
-      describe: "UI/UX manual-control attestations JSON file (witness/date/reference per control)",
-    })
-    .option("puppetmaster", {
-      type: "boolean",
-      default: false,
-      describe: "run the PuppetMaster 4 profile (static + native gates) in the report (opt-in)",
-    })
-    .option("all", {
-      type: "boolean",
-      default: false,
-      describe: "run every audit domain (project + completion) in one budgeted run",
-    })
-    .option("project", {
-      type: "boolean",
-      default: false,
-      describe: "orchestrator: run only the project audit (rules + StackPacks + optional semantic/verifier)",
-    })
-    .option("completion", {
-      type: "boolean",
-      default: false,
-      describe: "orchestrator: run only the completion audit (0 LLM; promotes merged work)",
-    })
-    .option("concurrency", { type: "number", describe: "orchestrator: domains that may run at once" })
-    .option("max-duration-ms", { type: "number", describe: "orchestrator: wall-clock budget in milliseconds" })
-    .option("max-tokens", { type: "number", describe: "orchestrator: token budget" })
-    .option("max-cost-usd", { type: "number", describe: "orchestrator: USD budget" })
-    .option("resume", {
-      type: "boolean",
-      describe: "orchestrator: resume completed domains from the checkpoint (default true)",
-    })
 }
 
 /** One project audit run, shared by `project-audit` and `audit project-audit`. */

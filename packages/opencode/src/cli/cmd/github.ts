@@ -945,48 +945,50 @@ export const GithubRunCommand = effectCmd({
         }
       }
 
+      function promptRequest(message: string, files: PromptFiles) {
+        return {
+          sessionID: session.id,
+          messageID: MessageID.ascending(),
+          variant,
+          model: {
+            providerID,
+            modelID,
+          },
+          parts: [
+            {
+              id: PartID.ascending(),
+              type: "text" as const,
+              text: message,
+            },
+            ...files.flatMap((f) => [
+              {
+                id: PartID.ascending(),
+                type: "file" as const,
+                mime: f.mime,
+                url: `data:${f.mime};base64,${f.content}`,
+                filename: f.filename,
+                source: {
+                  type: "file" as const,
+                  text: {
+                    value: f.replacement,
+                    start: f.start,
+                    end: f.end,
+                  },
+                  path: f.filename,
+                },
+              },
+            ]),
+          ],
+        }
+      }
+
       async function chat(message: string, files: PromptFiles = []) {
         console.log("Sending message to kilo...")
 
         return runLocalEffect(
           Effect.gen(function* () {
             const prompt = sessionPrompt
-            const result = yield* prompt.prompt({
-              sessionID: session.id,
-              messageID: MessageID.ascending(),
-              variant,
-              model: {
-                providerID,
-                modelID,
-              },
-              // agent is omitted - server will use default_agent from config or fall back to "build"
-              parts: [
-                {
-                  id: PartID.ascending(),
-                  type: "text",
-                  text: message,
-                },
-                ...files.flatMap((f) => [
-                  {
-                    id: PartID.ascending(),
-                    type: "file" as const,
-                    mime: f.mime,
-                    url: `data:${f.mime};base64,${f.content}`,
-                    filename: f.filename,
-                    source: {
-                      type: "file" as const,
-                      text: {
-                        value: f.replacement,
-                        start: f.start,
-                        end: f.end,
-                      },
-                      path: f.filename,
-                    },
-                  },
-                ]),
-              ],
-            })
-
+            const result = yield* prompt.prompt(promptRequest(message, files))
             if (result.info.role === "assistant" && result.info.error) {
               const err = result.info.error
               console.error("Agent error:", err)
@@ -1000,23 +1002,9 @@ export const GithubRunCommand = effectCmd({
 
             console.log("Requesting summary from agent...")
             const summary = yield* prompt.prompt({
-              sessionID: session.id,
-              messageID: MessageID.ascending(),
-              variant,
-              model: {
-                providerID,
-                modelID,
-              },
+              ...promptRequest("Summarize the actions (tool calls & reasoning) you did for the user in 1-2 sentences.", []),
               tools: { "*": false },
-              parts: [
-                {
-                  id: PartID.ascending(),
-                  type: "text",
-                  text: "Summarize the actions (tool calls & reasoning) you did for the user in 1-2 sentences.",
-                },
-              ],
             })
-
             if (summary.info.role === "assistant" && summary.info.error) {
               const err = summary.info.error
               console.error("Summary agent error:", err)

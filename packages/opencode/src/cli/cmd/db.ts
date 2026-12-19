@@ -59,9 +59,7 @@ const QueryCommand = cmd({
 const PathCommand = cmd({
   command: "path",
   describe: "print the database path",
-  handler: () => {
-    console.log(Database.getPath())
-  },
+  handler: () => console.log(Database.getPath()),
 })
 
 const MigrateCommand = cmd({
