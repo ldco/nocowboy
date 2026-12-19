@@ -1728,7 +1728,7 @@ _No roadmap items in this release._
   `verify:grep packages/opencode/src/cli/cmd/roadmap-import-command.ts import`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/backlog-import-guard.test.ts`
 
-## v1.27.13
+## v1.27.13 — NC-2: prompt/autopilot-режим получил `--scope minimal` — агент держит только целевой файл из промпта, не сканирует дерево (права на лишние области закрыты `scopePermissionRules`; точечные T1-правки дешевле по cache-read и ходам). NC-3: авто-восстановление после аварийного завершения прогона — на старте/резюме проверка чистоты репозитория, удаление застрявших task-worktree, веток и orphan-директорий (не трогая live-claims и landed-ветки для reconcile), запись `repair: cleaned` в `.nocowboy/run/meta.json` и событие в `events.jsonl` (`nocowboy/run/{cleanup,recovery,start,state}.ts`). Тесты: minimal-scope, run-minimal-scope, autopilot-scope-command, run-autopilot, run-recovery; typecheck 14 пакетов; docs:check OK.
 
 - **DONE** NC-3: авто-восстановление после аварийного завершения прогона
   `verify:cmd grep -rn "cleanup\|repair" packages/opencode/src/nocowboy/run/`
