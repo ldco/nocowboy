@@ -46,7 +46,7 @@ export interface RoadmapMetadataSource {
  * project's tracked `.gitignore`, and never as the whole `.nocowboy/` — that
  * directory also holds real project files such as `.nocowboy/rules/`).
  */
-export const HARNESS_RUNTIME_DIRS = [".nocowboy/worktrees", ".nocowboy/audit"] as const
+export const HARNESS_RUNTIME_DIRS = [".nocowboy/worktrees", ".nocowboy/audit", ".nocowboy/run"] as const
 
 /** True for a harness-owned runtime path: never human work, never drift. */
 export function isHarnessStatePath(file: string): boolean {

@@ -1727,3 +1727,8 @@ _No roadmap items in this release._
   `verify:grep packages/opencode/src/nocowboy/roadmap/backlog-import-guard.ts approval`
   `verify:grep packages/opencode/src/cli/cmd/roadmap-import-command.ts import`
   `verify:cmd cd packages/opencode && bun test test/nocowboy/backlog-import-guard.test.ts`
+
+## v1.27.13
+
+- **DONE** NC-3: авто-восстановление после аварийного завершения прогона
+  `verify:cmd grep -rn "cleanup\|repair" packages/opencode/src/nocowboy/run/`

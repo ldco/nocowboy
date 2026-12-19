@@ -2515,7 +2515,7 @@ export const layer = Layer.effect(
           let items: TaskWorktree.TaskWorktreeInfo[] = []
           let worktreesKnown = false
           if (isolated && !insideWorktree) {
-            yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
+            yield* Effect.promise(() => TaskWorktree.recoverAndReconcile(roadmapRoot))
             const listed = yield* Effect.promise(() => TaskWorktree.status({ root: roadmapRoot }))
             items = listed.ok ? listed.items : []
             worktreesKnown = listed.ok
@@ -2747,7 +2747,7 @@ export const layer = Layer.effect(
         let healthText = ""
         if (inspectRoadmap && roadmapForCommand.hasFeatures) {
           if (!TaskWorktree.isTaskWorktreeRoot(roadmapRoot, directory)) {
-            yield* Effect.promise(() => TaskWorktree.reconcile({ root: roadmapRoot, repair: true }))
+            yield* Effect.promise(() => TaskWorktree.recoverAndReconcile(roadmapRoot))
             roadmapForCommand = yield* Effect.promise(() => Autopilot.readRoadmap(roadmapRoot))
           }
           const health = readRoadmapHealth(roadmapRoot)
