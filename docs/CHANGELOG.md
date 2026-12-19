@@ -1732,3 +1732,5 @@ _No roadmap items in this release._
 
 - **DONE** NC-3: авто-восстановление после аварийного завершения прогона
   `verify:cmd grep -rn "cleanup\|repair" packages/opencode/src/nocowboy/run/`
+- **DONE** NC-2: prompt-режим — минимальный контекст для точечных правок
+  `verify:cmd grep -n "minimal" packages/opencode/src/cli/cmd/run.ts`
