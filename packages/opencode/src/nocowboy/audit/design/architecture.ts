@@ -12,7 +12,7 @@
 import type { AuditFinding } from "../finding"
 import { DESIGN_RULE_IDS } from "./types"
 import { designFinding, declarationText, lineOf } from "./emit"
-import { selectorIds, selectorList, specificityOf, type CssFile } from "./parse"
+import { selectorIds, selectorList, specificityOf, type CssFile, type CssRule } from "./parse"
 
 function idSelectors(files: readonly CssFile[]): AuditFinding[] {
   const findings: AuditFinding[] = []
@@ -65,6 +65,26 @@ function highSpecificity(files: readonly CssFile[]): AuditFinding[] {
 
 const VENDOR_VALUE = /^-(?:webkit|moz|ms|o)-/i
 
+type DeclarationKind = "redundant" | "duplicate"
+
+function isProgressFallback(first: CssRule["declarations"][number], next: CssRule["declarations"][number]): boolean {
+  return (
+    VENDOR_VALUE.test(first.value.trim()) ||
+    /var\s*\(/i.test(first.value) ||
+    /var\s*\(/i.test(next.value) ||
+    /!\s*important/i.test(next.value)
+  )
+}
+
+function declarationKind(
+  first: CssRule["declarations"][number],
+  next: CssRule["declarations"][number],
+): DeclarationKind | undefined {
+  if (first.value.trim().toLowerCase() === next.value.trim().toLowerCase()) return "redundant"
+  if (isProgressFallback(first, next)) return undefined
+  return "duplicate"
+}
+
 function duplicateDeclarations(files: readonly CssFile[]): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const file of files) {
@@ -81,13 +101,9 @@ function duplicateDeclarations(files: readonly CssFile[]): AuditFinding[] {
         if (declarations.length < 2) continue
         const first = declarations[0]
         for (const declaration of declarations.slice(1)) {
-          const same = first.value.trim().toLowerCase() === declaration.value.trim().toLowerCase()
-          const progressFallback =
-            VENDOR_VALUE.test(first.value.trim()) ||
-            /var\s*\(/i.test(first.value) ||
-            /var\s*\(/i.test(declaration.value) ||
-            /!\s*important/i.test(declaration.value)
-          if (!same && progressFallback) continue
+          const kind = declarationKind(first, declaration)
+          if (!kind) continue
+          const same = kind === "redundant"
           findings.push(
             designFinding({
               ruleId: same ? DESIGN_RULE_IDS.cssRedundantDeclaration : DESIGN_RULE_IDS.cssDuplicateDeclaration,

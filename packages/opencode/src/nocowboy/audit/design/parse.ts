@@ -16,6 +16,10 @@
 
 import { LineIndex } from "../rules/assets/detectors/shared"
 import type { SourceFile } from "./types"
+import { maskCss } from "./parse-mask"
+import { collapse, matchBrace, readPrelude } from "./parse-scan"
+
+export { maskCss } from "./parse-mask"
 
 const CSS_EXTENSIONS: ReadonlySet<string> = new Set(["css", "scss", "sass", "less"])
 
@@ -82,92 +86,6 @@ interface ParseContext {
 
 const EMPTY_CONTEXT: ParseContext = { atRules: [], theme: false }
 
-/** Comments and string bodies replaced by spaces; newlines and offsets preserved. */
-export function maskCss(source: string): string {
-  const out = source.split("")
-  let index = 0
-  while (index < source.length) {
-    const char = source[index]
-    if (char === "/" && source[index + 1] === "*") {
-      out[index] = " "
-      out[index + 1] = " "
-      index += 2
-      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) {
-        if (source[index] !== "\n") out[index] = " "
-        index += 1
-      }
-      if (index < source.length) {
-        out[index] = " "
-        if (index + 1 < source.length) out[index + 1] = " "
-        index += 2
-      }
-      continue
-    }
-    if (char === '"' || char === "'") {
-      const quote = char
-      out[index] = " "
-      index += 1
-      while (index < source.length) {
-        const current = source[index]
-        if (current === "\\") {
-          out[index] = " "
-          if (index + 1 < source.length && source[index + 1] !== "\n") out[index + 1] = " "
-          index += 2
-          continue
-        }
-        if (current === quote) {
-          out[index] = " "
-          index += 1
-          break
-        }
-        if (current === "\n") {
-          index += 1
-          break
-        }
-        out[index] = " "
-        index += 1
-      }
-      continue
-    }
-    index += 1
-  }
-  return out.join("")
-}
-
-function matchBrace(masked: string, open: number): number {
-  let depth = 0
-  for (let index = open; index < masked.length; index++) {
-    const char = masked[index]
-    if (char === "{") depth += 1
-    else if (char === "}") {
-      depth -= 1
-      if (depth === 0) return index
-    }
-  }
-  return -1
-}
-
-function collapse(text: string): string {
-  return text.trim().replace(/\s+/g, " ")
-}
-
-/** Read the prelude that ends at a top-level `{` or `;`. */
-function readPrelude(masked: string, start: number, limit: number): { end: number; delimiter: "{" | ";" | "none" } {
-  let paren = 0
-  let bracket = 0
-  for (let index = start; index < limit; index++) {
-    const char = masked[index]
-    if (char === "(") paren += 1
-    else if (char === ")") paren = Math.max(0, paren - 1)
-    else if (char === "[") bracket += 1
-    else if (char === "]") bracket = Math.max(0, bracket - 1)
-    else if (paren === 0 && bracket === 0 && char === "{") return { end: index, delimiter: "{" }
-    else if (paren === 0 && bracket === 0 && char === ";") return { end: index, delimiter: ";" }
-    else if (paren === 0 && bracket === 0 && char === "}") return { end: index, delimiter: "none" }
-  }
-  return { end: limit, delimiter: "none" }
-}
-
 const DARK_SCOPE = [
   /prefers-color-scheme\s*:\s*dark/i,
   /\[data-theme\s*=\s*["']?dark/i,
@@ -232,6 +150,46 @@ function combineSelector(parent: string, child: string): string {
   return `${parent} ${child}`
 }
 
+function styleRule(
+  state: ParserState,
+  selector: string,
+  selectorStart: number,
+  blockStart: number,
+  blockEnd: number,
+  context: ParseContext,
+  theme: boolean,
+): CssRule {
+  return {
+    path: state.path,
+    selector,
+    selectorStart,
+    declarations: [],
+    atRules: [...context.atRules],
+    theme,
+    ...(context.layer !== undefined ? { layer: context.layer } : {}),
+    blockStart,
+    blockEnd,
+    kind: "style",
+  }
+}
+
+function parseStyleBlock(
+  state: ParserState,
+  text: string,
+  segmentStart: number,
+  preludeEnd: number,
+  blockClose: number,
+  rule: CssRule | undefined,
+  context: ParseContext,
+): void {
+  const selector = combineSelector(rule ? rule.selector : "", text)
+  const theme = context.theme || isDarkScope(selector)
+  if (theme && !context.theme) state.themeScopes.push(selector)
+  const child = styleRule(state, selector, segmentStart, preludeEnd, blockClose, context, theme)
+  state.rules.push(child)
+  parseBlock(state, preludeEnd, blockClose, child, context)
+}
+
 function parseBlock(
   state: ParserState,
   open: number,
@@ -268,23 +226,7 @@ function parseBlock(
     if (text.startsWith("@")) {
       handleAtRuleBlock(state, text, segmentStart, prelude.end, blockClose, rule, context)
     } else {
-      const selector = combineSelector(rule ? rule.selector : "", text)
-      const theme = context.theme || isDarkScope(selector)
-      if (theme && !context.theme) state.themeScopes.push(selector)
-      const child: CssRule = {
-        path: state.path,
-        selector,
-        selectorStart: segmentStart,
-        declarations: [],
-        atRules: [...context.atRules],
-        theme,
-        ...(context.layer !== undefined ? { layer: context.layer } : {}),
-        blockStart: prelude.end,
-        blockEnd: blockClose,
-        kind: "style",
-      }
-      state.rules.push(child)
-      parseBlock(state, prelude.end, blockClose, child, context)
+      parseStyleBlock(state, text, segmentStart, prelude.end, blockClose, rule, context)
     }
     index = blockClose + 1
   }
@@ -294,6 +236,68 @@ function handleAtRuleStatement(state: ParserState, text: string, offset: number)
   const name = atRuleName(text)
   if (name !== "layer") return
   for (const layer of layerNames(text)) state.layers.push({ name: layer, offset, block: false })
+}
+
+function handleLayerBlock(
+  state: ParserState,
+  text: string,
+  preludeStart: number,
+  open: number,
+  close: number,
+  rule: CssRule | undefined,
+  context: ParseContext,
+): void {
+  const names = layerNames(text)
+  for (const layer of names) state.layers.push({ name: layer, offset: preludeStart, block: true })
+  const layer = names[names.length - 1]
+  parseBlock(state, open, close, rule, { ...context, layer })
+}
+
+function handleDeclarationContainer(
+  state: ParserState,
+  text: string,
+  preludeStart: number,
+  open: number,
+  close: number,
+  context: ParseContext,
+): void {
+  const name = atRuleName(text)
+  const container: CssRule = {
+    path: state.path,
+    selector: text,
+    selectorStart: preludeStart,
+    declarations: [],
+    atRules: [...context.atRules],
+    theme: context.theme,
+    ...(context.layer !== undefined ? { layer: context.layer } : {}),
+    blockStart: open,
+    blockEnd: close,
+    kind: name === "font-face" ? "font-face" : "property",
+  }
+  state.rules.push(container)
+  parseBlock(state, open, close, container, context)
+}
+
+function handleConditionalBlock(
+  state: ParserState,
+  text: string,
+  open: number,
+  close: number,
+  rule: CssRule | undefined,
+  context: ParseContext,
+): void {
+  const theme = context.theme || isDarkScope(text)
+  if (theme && !context.theme) state.themeScopes.push(text)
+  const nested: ParseContext = { ...context, atRules: [...context.atRules, text], theme }
+  if (!rule) {
+    parseBlock(state, open, close, undefined, nested)
+    return
+  }
+  // Declarations inside a conditional nested in a style rule belong to the
+  // parent selector, now guarded by the condition.
+  const copy = styleRule(state, rule.selector, rule.selectorStart, open, close, nested, theme)
+  parseBlock(state, open, close, copy, nested)
+  if (copy.declarations.length > 0) state.rules.push(copy)
 }
 
 function handleAtRuleBlock(
@@ -307,58 +311,16 @@ function handleAtRuleBlock(
 ): void {
   const name = atRuleName(text)
   if (name === "keyframes" || name === "-webkit-keyframes" || name === "-moz-keyframes") return
-
   if (name === "layer") {
-    const names = layerNames(text)
-    for (const layer of names) state.layers.push({ name: layer, offset: preludeStart, block: true })
-    const layer = names[names.length - 1]
-    parseBlock(state, open, close, rule, { ...context, layer })
+    handleLayerBlock(state, text, preludeStart, open, close, rule, context)
     return
   }
-
   if (DECLARATION_CONTAINERS.has(name)) {
-    const container: CssRule = {
-      path: state.path,
-      selector: text,
-      selectorStart: preludeStart,
-      declarations: [],
-      atRules: [...context.atRules],
-      theme: context.theme,
-      ...(context.layer !== undefined ? { layer: context.layer } : {}),
-      blockStart: open,
-      blockEnd: close,
-      kind: name === "font-face" ? "font-face" : "property",
-    }
-    state.rules.push(container)
-    parseBlock(state, open, close, container, context)
+    handleDeclarationContainer(state, text, preludeStart, open, close, context)
     return
   }
-
   // Conditional at-rules: @media, @supports, @container, @scope, @starting-style.
-  const theme = context.theme || isDarkScope(text)
-  if (theme && !context.theme) state.themeScopes.push(text)
-  const nested: ParseContext = { ...context, atRules: [...context.atRules, text], theme }
-
-  if (rule) {
-    // Declarations inside a conditional nested in a style rule belong to the
-    // parent selector, now guarded by the condition.
-    const copy: CssRule = {
-      path: state.path,
-      selector: rule.selector,
-      selectorStart: rule.selectorStart,
-      declarations: [],
-      atRules: [...nested.atRules],
-      theme,
-      ...(context.layer !== undefined ? { layer: context.layer } : {}),
-      blockStart: open,
-      blockEnd: close,
-      kind: "style",
-    }
-    parseBlock(state, open, close, copy, nested)
-    if (copy.declarations.length > 0) state.rules.push(copy)
-    return
-  }
-  parseBlock(state, open, close, undefined, nested)
+  handleConditionalBlock(state, text, open, close, rule, context)
 }
 
 /** Parse one stylesheet. Deterministic and side-effect free. */

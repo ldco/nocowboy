@@ -84,46 +84,58 @@ interface ComponentAnalysis {
   families: number
 }
 
-export function analyzeComponents(files: readonly CssFile[]): ComponentAnalysis {
-  const classes = collectClasses(files)
-  const names = [...classes.keys()]
-  const known = new Set(names)
+function groupByBase(classes: ReadonlyMap<string, ClassUse>): Map<string, string[]> {
+  const known = new Set(classes.keys())
   const byBase = new Map<string, string[]>()
-  for (const name of names) {
+  for (const name of known) {
     const base = baseClass(name, known)
     if (!base) continue
     const list = byBase.get(base) ?? []
     list.push(name)
     byBase.set(base, list)
   }
+  return byBase
+}
 
+function propertyGaps(
+  base: string,
+  modifiers: readonly string[],
+  property: string,
+  classes: ReadonlyMap<string, ClassUse>,
+): AuditFinding[] {
+  const withProperty = modifiers.filter((modifier) => classes.get(modifier)?.properties.has(property))
+  if (withProperty.length < 2 || withProperty.length === modifiers.length) return []
+  const findings: AuditFinding[] = []
+  for (const modifier of modifiers) {
+    if (withProperty.includes(modifier)) continue
+    const entry = classes.get(modifier)
+    if (!entry) continue
+    findings.push(
+      designFinding({
+        ruleId: DESIGN_RULE_IDS.componentInconsistentVariant,
+        path: entry.file.path,
+        line: entry.file.lines.at(entry.firstRule.selectorStart),
+        message: `variant .${modifier} does not set ${property}, unlike sibling variants of .${base}`,
+        evidence: [
+          `.${modifier} (${entry.file.path})`,
+          `siblings setting ${property}: ${withProperty.map((name) => `.${name}`).join(", ")}`,
+        ],
+        symbol: `${base}:${modifier}:${property}`,
+      }),
+    )
+  }
+  return findings
+}
+
+export function analyzeComponents(files: readonly CssFile[]): ComponentAnalysis {
+  const classes = collectClasses(files)
+  const byBase = groupByBase(classes)
   const findings: AuditFinding[] = []
   for (const [base, modifiers] of byBase) {
     if (modifiers.length < 2) continue
     const properties = new Set<string>()
     for (const modifier of modifiers) for (const property of classes.get(modifier)?.properties ?? []) properties.add(property)
-    for (const property of properties) {
-      const withProperty = modifiers.filter((modifier) => classes.get(modifier)?.properties.has(property))
-      if (withProperty.length < 2 || withProperty.length === modifiers.length) continue
-      for (const modifier of modifiers) {
-        if (withProperty.includes(modifier)) continue
-        const entry = classes.get(modifier)
-        if (!entry) continue
-        findings.push(
-          designFinding({
-            ruleId: DESIGN_RULE_IDS.componentInconsistentVariant,
-            path: entry.file.path,
-            line: entry.file.lines.at(entry.firstRule.selectorStart),
-            message: `variant .${modifier} does not set ${property}, unlike sibling variants of .${base}`,
-            evidence: [
-              `.${modifier} (${entry.file.path})`,
-              `siblings setting ${property}: ${withProperty.map((name) => `.${name}`).join(", ")}`,
-            ],
-            symbol: `${base}:${modifier}:${property}`,
-          }),
-        )
-      }
-    }
+    for (const property of properties) findings.push(...propertyGaps(base, modifiers, property, classes))
   }
   return { findings, families: byBase.size }
 }
