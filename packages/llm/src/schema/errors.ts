@@ -1,32 +1,12 @@
 import { Schema } from "effect"
 import { ModelID, ProviderID, ProviderMetadata, RouteID } from "./ids"
-
-export class HttpRequestDetails extends Schema.Class<HttpRequestDetails>("LLM.HttpRequestDetails")({
-  method: Schema.String,
-  url: Schema.String,
-  headers: Schema.Record(Schema.String, Schema.String),
-}) {}
-
-export class HttpResponseDetails extends Schema.Class<HttpResponseDetails>("LLM.HttpResponseDetails")({
-  status: Schema.Number,
-  headers: Schema.Record(Schema.String, Schema.String),
-}) {}
-
-export class HttpRateLimitDetails extends Schema.Class<HttpRateLimitDetails>("LLM.HttpRateLimitDetails")({
-  retryAfterMs: Schema.optional(Schema.Number),
-  limit: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  remaining: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  reset: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-}) {}
-
-export class HttpContext extends Schema.Class<HttpContext>("LLM.HttpContext")({
-  request: HttpRequestDetails,
-  response: Schema.optional(HttpResponseDetails),
-  body: Schema.optional(Schema.String),
-  bodyTruncated: Schema.optional(Schema.Boolean),
-  requestId: Schema.optional(Schema.String),
-  rateLimit: Schema.optional(HttpRateLimitDetails),
-}) {}
+import {
+  HttpContext,
+  HttpRateLimitDetails,
+  HttpRequestDetails,
+  HttpResponseDetails,
+} from "./errors-http"
+export { HttpContext, HttpRateLimitDetails, HttpRequestDetails, HttpResponseDetails }
 
 export class InvalidRequestReason extends Schema.Class<InvalidRequestReason>("LLM.Error.InvalidRequest")({
   _tag: Schema.tag("InvalidRequest"),

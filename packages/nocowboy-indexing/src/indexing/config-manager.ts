@@ -3,44 +3,8 @@ import type { CodeIndexConfig, PreviousConfigSnapshot } from "./interfaces/confi
 import { DEFAULT_SEARCH_MIN_SCORE, DEFAULT_MAX_SEARCH_RESULTS, DEFAULT_VECTOR_STORE } from "./constants"
 import { getDefaultModelId, getModelDimension, getModelScoreThreshold } from "./model-registry"
 import { isEmbeddingProfileEqual, resolveEmbeddingProfile } from "./embedding-profile"
-
-/**
- * Raw input fed to CodeIndexConfigManager from the host environment.
- * The host (CLI, extension, tests) builds this object and passes it in;
- * the config manager never reads storage or secrets directly.
- */
-export interface IndexingConfigInput {
-  enabled: boolean
-  embedderProvider: EmbedderProvider
-  vectorStoreProvider?: "qdrant" | "sqlite"
-  modelId?: string
-  modelDimension?: number
-  qdrantUrl?: string
-  qdrantApiKey?: string
-  searchMinScore?: number
-  searchMaxResults?: number
-  embeddingBatchSize?: number
-  scannerMaxBatchRetries?: number
-  /** Admission ceiling for the process while indexing (host-side gate). */
-  indexingMaxRssMb?: number
-  /** Required free headroom below that ceiling (host-side gate). */
-  indexingMinHeadroomMb?: number
-  kiloApiKey?: string
-  kiloBaseUrl?: string
-  kiloOrganizationId?: string
-  openAiKey?: string
-  ollamaBaseUrl?: string
-  openAiCompatibleBaseUrl?: string
-  openAiCompatibleApiKey?: string
-  geminiApiKey?: string
-  mistralApiKey?: string
-  vercelAiGatewayApiKey?: string
-  bedrockRegion?: string
-  bedrockProfile?: string
-  openRouterApiKey?: string
-  openRouterSpecificProvider?: string
-  voyageApiKey?: string
-}
+import { orEmpty, parseModelDimension, resolveProviderOptions, type IndexingConfigInput } from "./config-options"
+export type { IndexingConfigInput }
 
 /**
  * Manages configuration state and validation for the code indexing feature.
@@ -98,34 +62,18 @@ export class CodeIndexConfigManager {
     this.embeddingBatchSize = input.embeddingBatchSize
     this.scannerMaxBatchRetries = input.scannerMaxBatchRetries
     this.modelId = input.modelId
-
-    // Validate and set model dimension
-    if (input.modelDimension !== undefined && input.modelDimension !== null) {
-      const dimension = Number(input.modelDimension)
-      this.modelDimension = !isNaN(dimension) && dimension > 0 ? dimension : undefined
-    } else {
-      this.modelDimension = undefined
-    }
-
-    this.kiloOptions = input.kiloApiKey
-      ? { apiKey: input.kiloApiKey, baseUrl: input.kiloBaseUrl, organizationId: input.kiloOrganizationId }
-      : undefined
-    this.openAiOptions = input.openAiKey ? { apiKey: input.openAiKey } : undefined
-    const url = input.ollamaBaseUrl ?? (input.embedderProvider === "ollama" ? "http://localhost:11434" : undefined)
-    this.ollamaOptions = url ? { baseUrl: url, modelId: input.modelId } : undefined
-    this.openAiCompatibleOptions = input.openAiCompatibleBaseUrl
-      ? { baseUrl: input.openAiCompatibleBaseUrl, apiKey: input.openAiCompatibleApiKey?.trim() || undefined }
-      : undefined
-    this.geminiOptions = input.geminiApiKey ? { apiKey: input.geminiApiKey } : undefined
-    this.mistralOptions = input.mistralApiKey ? { apiKey: input.mistralApiKey } : undefined
-    this.vercelAiGatewayOptions = input.vercelAiGatewayApiKey ? { apiKey: input.vercelAiGatewayApiKey } : undefined
-    this.bedrockOptions = input.bedrockRegion
-      ? { region: input.bedrockRegion, profile: input.bedrockProfile }
-      : undefined
-    this.openRouterOptions = input.openRouterApiKey
-      ? { apiKey: input.openRouterApiKey, specificProvider: input.openRouterSpecificProvider }
-      : undefined
-    this.voyageOptions = input.voyageApiKey ? { apiKey: input.voyageApiKey } : undefined
+    this.modelDimension = parseModelDimension(input.modelDimension)
+    const options = resolveProviderOptions(input)
+    this.kiloOptions = options.kiloOptions
+    this.openAiOptions = options.openAiOptions
+    this.ollamaOptions = options.ollamaOptions
+    this.openAiCompatibleOptions = options.openAiCompatibleOptions
+    this.geminiOptions = options.geminiOptions
+    this.mistralOptions = options.mistralOptions
+    this.vercelAiGatewayOptions = options.vercelAiGatewayOptions
+    this.bedrockOptions = options.bedrockOptions
+    this.openRouterOptions = options.openRouterOptions
+    this.voyageOptions = options.voyageOptions
   }
 
   private captureSnapshot(): PreviousConfigSnapshot {
@@ -136,45 +84,42 @@ export class CodeIndexConfigManager {
       vectorStoreProvider: this.vectorStoreProvider,
       modelId: this.modelId,
       modelDimension: this.modelDimension,
-      kiloApiKey: this.kiloOptions?.apiKey ?? "",
-      kiloBaseUrl: this.kiloOptions?.baseUrl ?? "",
-      kiloOrganizationId: this.kiloOptions?.organizationId ?? "",
-      openAiKey: this.openAiOptions?.apiKey ?? "",
-      ollamaBaseUrl: this.ollamaOptions?.baseUrl ?? "",
-      openAiCompatibleBaseUrl: this.openAiCompatibleOptions?.baseUrl ?? "",
-      openAiCompatibleApiKey: this.openAiCompatibleOptions?.apiKey ?? "",
-      geminiApiKey: this.geminiOptions?.apiKey ?? "",
-      mistralApiKey: this.mistralOptions?.apiKey ?? "",
-      vercelAiGatewayApiKey: this.vercelAiGatewayOptions?.apiKey ?? "",
-      bedrockRegion: this.bedrockOptions?.region ?? "",
-      bedrockProfile: this.bedrockOptions?.profile ?? "",
-      openRouterApiKey: this.openRouterOptions?.apiKey ?? "",
-      openRouterSpecificProvider: this.openRouterOptions?.specificProvider ?? "",
-      voyageApiKey: this.voyageOptions?.apiKey ?? "",
-      qdrantUrl: this.qdrantUrl ?? "",
-      qdrantApiKey: this.qdrantApiKey ?? "",
+      kiloApiKey: orEmpty(this.kiloOptions?.apiKey),
+      kiloBaseUrl: orEmpty(this.kiloOptions?.baseUrl),
+      kiloOrganizationId: orEmpty(this.kiloOptions?.organizationId),
+      openAiKey: orEmpty(this.openAiOptions?.apiKey),
+      ollamaBaseUrl: orEmpty(this.ollamaOptions?.baseUrl),
+      openAiCompatibleBaseUrl: orEmpty(this.openAiCompatibleOptions?.baseUrl),
+      openAiCompatibleApiKey: orEmpty(this.openAiCompatibleOptions?.apiKey),
+      geminiApiKey: orEmpty(this.geminiOptions?.apiKey),
+      mistralApiKey: orEmpty(this.mistralOptions?.apiKey),
+      vercelAiGatewayApiKey: orEmpty(this.vercelAiGatewayOptions?.apiKey),
+      bedrockRegion: orEmpty(this.bedrockOptions?.region),
+      bedrockProfile: orEmpty(this.bedrockOptions?.profile),
+      openRouterApiKey: orEmpty(this.openRouterOptions?.apiKey),
+      openRouterSpecificProvider: orEmpty(this.openRouterOptions?.specificProvider),
+      voyageApiKey: orEmpty(this.voyageOptions?.apiKey),
+      qdrantUrl: orEmpty(this.qdrantUrl),
+      qdrantApiKey: orEmpty(this.qdrantApiKey),
     }
   }
 
   public isConfigured(): boolean {
-    const provider = this.embedderProvider
-    const qdrant = this.qdrantUrl
-    const isLocal = this.vectorStoreProvider === "sqlite"
     // SQLite needs no remote URL; qdrant does
-    const hasStore = isLocal || !!qdrant
-
-    if (provider === "kilo")
-      return !!(this.kiloOptions?.apiKey && this.modelId && this.currentModelDimension && hasStore)
-    if (provider === "openai") return !!(this.openAiOptions?.apiKey && hasStore)
-    if (provider === "ollama") return !!(this.ollamaOptions?.baseUrl && hasStore)
-    if (provider === "openai-compatible") return !!(this.openAiCompatibleOptions?.baseUrl && hasStore)
-    if (provider === "gemini") return !!(this.geminiOptions?.apiKey && hasStore)
-    if (provider === "mistral") return !!(this.mistralOptions?.apiKey && hasStore)
-    if (provider === "vercel-ai-gateway") return !!(this.vercelAiGatewayOptions?.apiKey && hasStore)
-    if (provider === "bedrock") return !!(this.bedrockOptions?.region && hasStore)
-    if (provider === "openrouter") return !!(this.openRouterOptions?.apiKey && hasStore)
-    if (provider === "voyage") return !!(this.voyageOptions?.apiKey && hasStore)
-    return false
+    const hasStore = this.vectorStoreProvider === "sqlite" || !!this.qdrantUrl
+    const checks: Partial<Record<EmbedderProvider, () => boolean>> = {
+      kilo: () => !!(this.kiloOptions?.apiKey && this.modelId && this.currentModelDimension),
+      openai: () => !!this.openAiOptions?.apiKey,
+      ollama: () => !!this.ollamaOptions?.baseUrl,
+      "openai-compatible": () => !!this.openAiCompatibleOptions?.baseUrl,
+      gemini: () => !!this.geminiOptions?.apiKey,
+      mistral: () => !!this.mistralOptions?.apiKey,
+      "vercel-ai-gateway": () => !!this.vercelAiGatewayOptions?.apiKey,
+      bedrock: () => !!this.bedrockOptions?.region,
+      openrouter: () => !!this.openRouterOptions?.apiKey,
+      voyage: () => !!this.voyageOptions?.apiKey,
+    }
+    return hasStore && !!checks[this.embedderProvider]?.()
   }
 
   doesConfigChangeRequireRestart(prev: PreviousConfigSnapshot): boolean {

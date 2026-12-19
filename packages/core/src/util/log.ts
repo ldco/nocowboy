@@ -204,7 +204,6 @@ function formatError(error: Error, depth = 0): string {
 let last = Date.now()
 export function create(tags?: Record<string, any>) {
   tags = tags || {}
-
   const service = tags["service"]
   if (service && typeof service === "string") {
     const cached = loggers.get(service)
@@ -212,7 +211,6 @@ export function create(tags?: Record<string, any>) {
       return cached
     }
   }
-
   function build(message: any, extra?: Record<string, any>) {
     const prefix = Object.entries({
       ...tags,
@@ -277,10 +275,8 @@ export function create(tags?: Record<string, any>) {
       }
     },
   }
-
   if (service && typeof service === "string") {
     loggers.set(service, result)
   }
-
   return result
 }

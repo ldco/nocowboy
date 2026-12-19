@@ -146,6 +146,54 @@ export class CodeIndexOrchestrator {
     return task
   }
 
+  private rejectStart(): boolean {
+    if (!this.workspacePath) {
+      this.stateManager.setSystemState("Error", "Indexing requires a workspace folder.")
+      log.warn("start rejected: no workspace path")
+      return true
+    }
+    if (!this.configManager.isFeatureConfigured) {
+      this.stateManager.setSystemState("Standby", "Missing configuration. Save your settings to start indexing.")
+      log.warn("start rejected: missing configuration")
+      return true
+    }
+    const state = this.stateManager.state
+    if (this._isProcessing || (state !== "Standby" && state !== "Error" && state !== "Indexed")) {
+      log.warn("start rejected", { state })
+      return true
+    }
+    return false
+  }
+
+  private async prepareData(collectionCreated: boolean): Promise<boolean> {
+    if (this.overlay) {
+      if (!collectionCreated) await this.vectorStore.clearCollection()
+      await this.cacheManager.clearCacheFile()
+      this.cacheManager.seedHashes(this.overlay.seed())
+      await this.cacheManager.flush?.()
+      log.info("seeded worktree index from shared baseline", {
+        workspacePath: this.workspacePath,
+        baselinePath: this.overlay.baselinePath,
+        files: this.overlay.baseline.size,
+      })
+    }
+    const hasExistingData = this.overlay || this.independent ? false : await this.vectorStore.hasIndexedData()
+    if (!this.overlay && !hasExistingData) {
+      if (!collectionCreated) await this.vectorStore.clearCollection()
+      await this.cacheManager.clearCacheFile()
+      log.info("cleared indexing cache before full scan", {
+        workspacePath: this.workspacePath,
+        collectionCreated,
+      })
+    }
+    log.info("checked vector store indexed data", {
+      workspacePath: this.workspacePath,
+      hasExistingData,
+      collectionCreated,
+    })
+    return hasExistingData
+  }
+
   private async runIndexing(trigger: IndexingTelemetryTrigger): Promise<void> {
     log.info("indexing start requested", {
       workspacePath: this.workspacePath,
@@ -154,27 +202,7 @@ export class CodeIndexOrchestrator {
       trigger,
     })
 
-    if (!this.workspacePath) {
-      this.stateManager.setSystemState("Error", "Indexing requires a workspace folder.")
-      log.warn("start rejected: no workspace path")
-      return
-    }
-
-    if (!this.configManager.isFeatureConfigured) {
-      this.stateManager.setSystemState("Standby", "Missing configuration. Save your settings to start indexing.")
-      log.warn("start rejected: missing configuration")
-      return
-    }
-
-    if (
-      this._isProcessing ||
-      (this.stateManager.state !== "Standby" &&
-        this.stateManager.state !== "Error" &&
-        this.stateManager.state !== "Indexed")
-    ) {
-      log.warn("start rejected", { state: this.stateManager.state })
-      return
-    }
+    if (this.rejectStart()) return
 
     this._cancelRequested = false
     this._isProcessing = true
@@ -203,32 +231,7 @@ export class CodeIndexOrchestrator {
         return
       }
 
-      if (this.overlay) {
-        if (!collectionCreated) await this.vectorStore.clearCollection()
-        await this.cacheManager.clearCacheFile()
-        this.cacheManager.seedHashes(this.overlay.seed())
-        await this.cacheManager.flush?.()
-        log.info("seeded worktree index from shared baseline", {
-          workspacePath: this.workspacePath,
-          baselinePath: this.overlay.baselinePath,
-          files: this.overlay.baseline.size,
-        })
-      }
-
-      const hasExistingData = this.overlay || this.independent ? false : await this.vectorStore.hasIndexedData()
-      if (!this.overlay && !hasExistingData) {
-        if (!collectionCreated) await this.vectorStore.clearCollection()
-        await this.cacheManager.clearCacheFile()
-        log.info("cleared indexing cache before full scan", {
-          workspacePath: this.workspacePath,
-          collectionCreated,
-        })
-      }
-      log.info("checked vector store indexed data", {
-        workspacePath: this.workspacePath,
-        hasExistingData,
-        collectionCreated,
-      })
+      const hasExistingData = await this.prepareData(collectionCreated)
 
       if (this._cancelRequested) {
         this.stateManager.setSystemState("Standby", "Indexing cancelled.")
@@ -239,20 +242,13 @@ export class CodeIndexOrchestrator {
 
       if (mode === "incremental") {
         log.info("collection has existing data, running incremental scan")
-
         this.stateManager.setSystemState("Indexing", "Checking for new or modified files...")
-        await this.vectorStore.markIndexingIncomplete()
-        await this._runScan(mode, trigger)
       } else {
-        log.info("running full scan", {
-          workspacePath: this.workspacePath,
-          hasExistingData,
-          collectionCreated,
-        })
+        log.info("running full scan", { workspacePath: this.workspacePath, hasExistingData, collectionCreated })
         this.stateManager.setSystemState("Indexing", "Services ready. Starting workspace scan...")
-        await this.vectorStore.markIndexingIncomplete()
-        await this._runScan(mode, trigger)
       }
+      await this.vectorStore.markIndexingIncomplete()
+      await this._runScan(mode, trigger)
     } catch (err) {
       log.error("error during indexing", { err })
       this.emitError("orchestrator:startIndexing", err, source, trigger, mode)

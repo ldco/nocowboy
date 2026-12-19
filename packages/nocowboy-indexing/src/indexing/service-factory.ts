@@ -33,6 +33,7 @@ import {
   isTransientValidationError,
 } from "./shared/validation-helpers"
 import { Log } from "../util/log"
+import { requireValue } from "./shared/require-value"
 
 const log = Log.create({ service: "indexing-factory" })
 
@@ -72,62 +73,57 @@ export class CodeIndexServiceFactory {
     const provider = config.embedderProvider
 
     if (provider === "kilo") {
-      if (!config.kiloOptions?.apiKey) throw new Error("Kilo API key is required for embedding.")
-      if (!config.modelId) throw new Error("Kilo embedding model is required.")
+      const apiKey = requireValue(config.kiloOptions?.apiKey, "Kilo API key is required for embedding.")
+      const modelId = requireValue(config.modelId, "Kilo embedding model is required.")
       return new KiloEmbedder({
-        apiKey: config.kiloOptions.apiKey,
-        baseUrl: config.kiloOptions.baseUrl,
-        organizationId: config.kiloOptions.organizationId,
-        modelId: config.modelId,
+        apiKey,
+        baseUrl: config.kiloOptions?.baseUrl,
+        organizationId: config.kiloOptions?.organizationId,
+        modelId,
         dimensions: config.modelDimension,
       })
     }
     if (provider === "openai") {
-      if (!config.openAiOptions?.apiKey) throw new Error("OpenAI API key is required for embedding.")
-      return new OpenAiEmbedder(config.openAiOptions.apiKey, config.modelId)
+      const apiKey = requireValue(config.openAiOptions?.apiKey, "OpenAI API key is required for embedding.")
+      return new OpenAiEmbedder(apiKey, config.modelId)
     }
     if (provider === "ollama") {
-      if (!config.ollamaOptions?.baseUrl) throw new Error("Ollama base URL is required for embedding.")
-      return new CodeIndexOllamaEmbedder(config.ollamaOptions.baseUrl, config.modelId, config.modelDimension)
+      const baseUrl = requireValue(config.ollamaOptions?.baseUrl, "Ollama base URL is required for embedding.")
+      return new CodeIndexOllamaEmbedder(baseUrl, config.modelId, config.modelDimension)
     }
     if (provider === "openai-compatible") {
-      if (!config.openAiCompatibleOptions?.baseUrl) throw new Error("OpenAI-compatible base URL is required.")
-      return new OpenAICompatibleEmbedder(
-        config.openAiCompatibleOptions.baseUrl,
-        config.openAiCompatibleOptions.apiKey,
-        config.modelId,
-      )
+      const baseUrl = requireValue(config.openAiCompatibleOptions?.baseUrl, "OpenAI-compatible base URL is required.")
+      return new OpenAICompatibleEmbedder(baseUrl, config.openAiCompatibleOptions?.apiKey, config.modelId)
     }
     if (provider === "gemini") {
-      if (!config.geminiOptions?.apiKey) throw new Error("Gemini API key is required for embedding.")
-      return new GeminiEmbedder(config.geminiOptions.apiKey, config.modelId)
+      const apiKey = requireValue(config.geminiOptions?.apiKey, "Gemini API key is required for embedding.")
+      return new GeminiEmbedder(apiKey, config.modelId)
     }
     if (provider === "mistral") {
-      if (!config.mistralOptions?.apiKey) throw new Error("Mistral API key is required for embedding.")
-      return new MistralEmbedder(config.mistralOptions.apiKey, config.modelId)
+      const apiKey = requireValue(config.mistralOptions?.apiKey, "Mistral API key is required for embedding.")
+      return new MistralEmbedder(apiKey, config.modelId)
     }
     if (provider === "vercel-ai-gateway") {
-      if (!config.vercelAiGatewayOptions?.apiKey)
-        throw new Error("Vercel AI Gateway API key is required for embedding.")
-      return new VercelAiGatewayEmbedder(config.vercelAiGatewayOptions.apiKey, config.modelId)
+      const apiKey = requireValue(config.vercelAiGatewayOptions?.apiKey, "Vercel AI Gateway API key is required for embedding.")
+      return new VercelAiGatewayEmbedder(apiKey, config.modelId)
     }
     if (provider === "bedrock") {
-      if (!config.bedrockOptions?.region) throw new Error("Bedrock region is required for embedding.")
-      return new BedrockEmbedder(config.bedrockOptions.region, config.bedrockOptions.profile, config.modelId)
+      const region = requireValue(config.bedrockOptions?.region, "Bedrock region is required for embedding.")
+      return new BedrockEmbedder(region, config.bedrockOptions?.profile, config.modelId)
     }
     if (provider === "openrouter") {
-      if (!config.openRouterOptions?.apiKey) throw new Error("OpenRouter API key is required for embedding.")
+      const apiKey = requireValue(config.openRouterOptions?.apiKey, "OpenRouter API key is required for embedding.")
       return new OpenRouterEmbedder(
-        config.openRouterOptions.apiKey,
+        apiKey,
         config.modelId,
         undefined,
-        config.openRouterOptions.specificProvider,
+        config.openRouterOptions?.specificProvider,
         config.modelDimension,
       )
     }
     if (provider === "voyage") {
-      if (!config.voyageOptions?.apiKey) throw new Error("Voyage API key is required for embedding.")
-      return new VoyageEmbedder(config.voyageOptions.apiKey, config.modelId)
+      const apiKey = requireValue(config.voyageOptions?.apiKey, "Voyage API key is required for embedding.")
+      return new VoyageEmbedder(apiKey, config.modelId)
     }
 
     throw new Error(`Unsupported embedder provider: ${provider}`)

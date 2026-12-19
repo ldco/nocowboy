@@ -234,7 +234,7 @@ export namespace Flock {
           return { acquired: false }
         }
 
-        if (errCode === "ENOENT" || errCode === "ENOTDIR") {
+        if (["ENOENT", "ENOTDIR"].includes(String(errCode))) {
           return { acquired: false }
         }
 
@@ -253,7 +253,7 @@ export namespace Flock {
           await mkdir(lockDir, { mode: 0o700 })
         } catch (retryErr) {
           const errCode = code(retryErr)
-          if (errCode === "EEXIST" || errCode === "ENOTEMPTY") {
+          if (["EEXIST", "ENOTEMPTY"].includes(String(errCode))) {
             return { acquired: false }
           }
           throw retryErr

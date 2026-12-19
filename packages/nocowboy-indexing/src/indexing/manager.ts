@@ -20,6 +20,7 @@ import type { SqliteDatabase } from "./vector-store/sqlite-vector-store"
 const log = Log.create({ service: "indexing-manager" })
 const BASELINE_CHECK_INTERVAL = 1_000
 const BASELINE_SIGNATURE_INTERVAL = 30_000
+const formatErrorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 type Baseline = {
   store?: IVectorStore
@@ -211,10 +212,7 @@ export class CodeIndexManager {
         attempt,
       })
       this.emitError("manager:recoverFromError", err, trigger)
-      this._stateManager.setSystemState(
-        "Error",
-        `Failed during recovery: ${err instanceof Error ? err.message : String(err)}`,
-      )
+      this._stateManager.setSystemState("Error", `Failed during recovery: ${formatErrorMessage(err)}`)
     }
 
     const failed = this._orchestrator?.state === "Error" || this.getCurrentStatus().systemStatus === "Error"
@@ -346,18 +344,12 @@ export class CodeIndexManager {
       } catch (err) {
         log.error("failed to recreate services", { err })
         this.emitError("manager:initialize", err, "background")
-        this._stateManager.setSystemState(
-          "Error",
-          `Failed to initialize: ${err instanceof Error ? err.message : String(err)}`,
-        )
+        this._stateManager.setSystemState("Error", `Failed to initialize: ${formatErrorMessage(err)}`)
         throw err
       }
     }
 
-    const shouldStartOrRestart =
-      requiresRestart || (needsServiceRecreation && (!this._orchestrator || this._orchestrator.state !== "Indexing"))
-
-    if (shouldStartOrRestart && !this._disposed) {
+    if (this.shouldStartIndexing(requiresRestart, needsServiceRecreation)) {
       log.info("starting background indexing", {
         workspacePath: this.workspacePath,
         requiresRestart,
@@ -369,6 +361,10 @@ export class CodeIndexManager {
     }
 
     return { requiresRestart }
+  }
+
+  private shouldStartIndexing(requiresRestart: boolean, needsServiceRecreation: boolean): boolean {
+    return !this._disposed && (requiresRestart || (needsServiceRecreation && (!this._orchestrator || this._orchestrator.state !== "Indexing")))
   }
 
   public async startIndexing(): Promise<void> {

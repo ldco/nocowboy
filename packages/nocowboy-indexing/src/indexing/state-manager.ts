@@ -56,9 +56,9 @@ export class CodeIndexStateManager {
 
     if (newState !== "Indexing") {
       this._percent = newState === "Indexed" ? 100 : 0
-      if (newState === "Standby" && message === undefined) this._statusMessage = "Ready."
-      if (newState === "Indexed" && message === undefined) this._statusMessage = "Index up-to-date."
-      if (newState === "Error" && message === undefined) this._statusMessage = "An error occurred."
+      if (message === undefined)
+        this._statusMessage =
+          newState === "Indexed" ? "Index up-to-date." : newState === "Error" ? "An error occurred." : "Ready."
     }
 
     if (newState !== "Indexed") {
