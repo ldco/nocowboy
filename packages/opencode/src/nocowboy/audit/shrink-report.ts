@@ -173,6 +173,23 @@ function topAreas(baseline: AuditBaseline, top: number): ShrinkAreaRow[] {
     .slice(0, top)
 }
 
+function expiredEntry(
+  entry: AuditBaselineEntry,
+  note: { owner?: string; reason?: string },
+  days: number | undefined,
+  expires: string,
+): ShrinkFixedEntry {
+  return {
+    id: entry.id,
+    ruleId: entry.ruleId,
+    path: entry.path,
+    ...(days !== undefined ? { ageDays: days } : {}),
+    ...(note.owner ? { owner: note.owner } : {}),
+    ...(note.reason ? { reason: note.reason } : {}),
+    expires,
+  }
+}
+
 function summarizeAges(
   baseline: AuditBaseline,
   notes: BaselineNotes | undefined,
@@ -193,15 +210,7 @@ function summarizeAges(
       if (!oldest || days > oldest.ageDays) oldest = { id: entry.id, ruleId: entry.ruleId, ageDays: days }
     }
     if (note.expires && note.expires < today) {
-      expired.push({
-        id: entry.id,
-        ruleId: entry.ruleId,
-        path: entry.path,
-        ...(days !== undefined ? { ageDays: days } : {}),
-        ...(note.owner ? { owner: note.owner } : {}),
-        ...(note.reason ? { reason: note.reason } : {}),
-        expires: note.expires,
-      })
+      expired.push(expiredEntry(entry, note, days, note.expires))
     }
   }
   known.sort((left, right) => left - right)
@@ -258,51 +267,4 @@ export function buildShrinkReport(input: ShrinkReportInput): ShrinkReport {
   }
 }
 
-function fixedLine(entry: ShrinkFixedEntry): string {
-  const age = entry.ageDays === undefined ? "age ?" : `age ${entry.ageDays}d`
-  return `    ${entry.id} ${entry.ruleId} ${entry.path} (${age})`
-}
-
-/** Human-readable shrink report; `audit project-audit` prints this after the ratchet. */
-export function renderShrinkReport(report: ShrinkReport, limits: { fixed?: number; expired?: number } = {}): string {
-  const fixedLimit = limits.fixed ?? 20
-  const expiredLimit = limits.expired ?? 10
-  const lines = [
-    `shrink report [${report.kind}]: ${report.entries} entr${report.entries === 1 ? "y" : "ies"}, ${report.fixed.length} fixed`,
-  ]
-  if (!report.annotated) {
-    lines.push("  notes: owner/reason/expiry unavailable (scripts/audit-baseline-notes.json missing or incomplete)")
-  }
-  if (report.fixed.length > 0) {
-    lines.push("  fixed:")
-    for (const entry of report.fixed.slice(0, fixedLimit)) lines.push(fixedLine(entry))
-    if (report.fixed.length > fixedLimit) lines.push(`    … ${report.fixed.length - fixedLimit} more fixed`)
-  }
-  if (report.topRules.length > 0) {
-    lines.push("  top rules:")
-    for (const row of report.topRules) {
-      lines.push(`    ${row.ruleId} ${row.count} — ${row.action}${row.owner ? ` (owner ${row.owner})` : ""}`)
-    }
-  }
-  if (report.topAreas.length > 0) {
-    lines.push("  top areas:")
-    for (const row of report.topAreas) lines.push(`    ${row.area} ${row.count}`)
-  }
-  const age = report.ages
-  const ageParts = [`median ${age.medianDays === undefined ? "?" : `${age.medianDays}d`}`]
-  if (age.oldest) ageParts.push(`oldest ${age.oldest.ageDays}d (${age.oldest.id})`)
-  if (age.unknown > 0) ageParts.push(`${age.unknown} unknown`)
-  lines.push(`  age: ${ageParts.join(", ")}`)
-  if (report.expired.length > 0) {
-    lines.push(`  expired: ${report.expired.length} accepted entr${report.expired.length === 1 ? "y" : "ies"} past expiry`)
-    for (const entry of report.expired.slice(0, expiredLimit)) lines.push(fixedLine(entry))
-    if (report.expired.length > expiredLimit) lines.push(`    … ${report.expired.length - expiredLimit} more expired`)
-  }
-  if (report.budget) {
-    const budget = report.budget
-    lines.push(
-      `  budget ${budget.release}: ${budget.current} / ${budget.target} (start ${budget.start}, -${Math.round(budget.shrink * 1000) / 10}%) ${budget.ok ? "OK" : `over by ${budget.excess}`}`,
-    )
-  }
-  return lines.join("\n")
-}
+export { renderShrinkReport } from "./shrink-render"

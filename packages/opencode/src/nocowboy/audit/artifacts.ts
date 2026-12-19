@@ -32,29 +32,36 @@ function extensionOf(path: string): string {
  * (`variant` + `layer` + `date` + `confirmed`), a SARIF log this engine emitted
  * (`version 2.1.0` with `runs`), or a report document.
  */
+function isReportSidecar(value: Record<string, unknown>): boolean {
+  return (
+    ["release", "full", "completion"].includes(value.variant as string) &&
+    typeof value.layer === "string" &&
+    typeof value.date === "string" &&
+    Array.isArray(value.confirmed)
+  )
+}
+
+function isSarifRunLog(value: Record<string, unknown>): boolean {
+  const runs = value.runs
+  return value.version === "2.1.0" && Array.isArray(runs) && runs.length > 0
+}
+
+function isJsonAuditArtifact(source: string): boolean {
+  if (!source.trimStart().startsWith("{")) return false
+  const maybeReport = source.includes("\"variant\"") && source.includes("\"layer\"")
+  const maybeSarif = source.includes("2.1.0") && source.includes("\"runs\"")
+  if (!maybeReport && !maybeSarif) return false
+  try {
+    const value = JSON.parse(source) as Record<string, unknown>
+    return isReportSidecar(value) || isSarifRunLog(value)
+  } catch {
+    return false
+  }
+}
+
 export function isAuditArtifact(path: string, source: string): boolean {
   const extension = extensionOf(path)
-  if (extension === "json") {
-    if (!source.trimStart().startsWith("{")) return false
-    const maybeReport = source.includes("\"variant\"") && source.includes("\"layer\"")
-    const maybeSarif = source.includes("2.1.0") && source.includes("\"runs\"")
-    if (!maybeReport && !maybeSarif) return false
-    try {
-      const value = JSON.parse(source) as Record<string, unknown>
-      if (
-        (value.variant === "release" || value.variant === "full" || value.variant === "completion") &&
-        typeof value.layer === "string" &&
-        typeof value.date === "string" &&
-        Array.isArray(value.confirmed)
-      ) {
-        return true
-      }
-      const runs = value.runs
-      return value.version === "2.1.0" && Array.isArray(runs) && runs.length > 0
-    } catch {
-      return false
-    }
-  }
+  if (extension === "json") return isJsonAuditArtifact(source)
   if (extension === "md") return source.startsWith(REPORT_TITLE) && source.includes("audit report")
   return false
 }

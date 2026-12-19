@@ -8,6 +8,7 @@
  * Pure: no filesystem, no engine.
  */
 
+import { domainCoverageLines } from "./domain-section-format"
 import type { AuditFinding, FindingSeverity } from "./finding"
 import { renderMetrics } from "./metrics/report"
 import type { MetricsReport } from "./metrics/types"
@@ -292,13 +293,7 @@ export interface DomainSectionInput {
  * has to know which checks the audit can perform to understand what it did not.
  */
 export function renderDomainSection(input: DomainSectionInput): string[] {
-  const lines: string[] = []
-  lines.push(`${input.heading}: ${input.summary}`)
-  lines.push("  coverage:")
-  for (const entry of input.coverage) {
-    const detail = entry.status === "unchecked" || entry.status === "manual" ? ` (${entry.reason ?? entry.status})` : ""
-    lines.push(`    ${entry.id} [${entry.status}] ${entry.files} file(s), ${entry.findings} finding(s)${detail}`)
-  }
+  const lines = [`${input.heading}: ${input.summary}`, ...domainCoverageLines(input.coverage)]
   const visible = input.findings.slice(0, input.maxFindings ?? 40)
   lines.push(`  findings (${input.findings.length}):`)
   if (visible.length === 0) {

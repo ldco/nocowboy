@@ -15,7 +15,6 @@
 
 import semver from "semver"
 import {
-  FINDING_DETECTORS,
   type AuditFinding,
   type FindingDetector,
 } from "./finding"
@@ -45,6 +44,7 @@ import { PM4_RULES } from "./stacks/profiles/puppetmaster-rules"
 import { NOCOWBOY_RULES } from "./stacks/profiles/nocowboy"
 import { registryDescriptor } from "./contract/domain/types"
 import { blockingPolicyFor, type BlockingRuleSpec } from "./precision/policy"
+import { validateRuleInput } from "./rule-validation"
 
 export interface AuditRule {
   /** Canonical lowercase language id, e.g. `typescript`, `python`, `c++`. */
@@ -108,25 +108,8 @@ export class AuditRuleRegistry {
   register(rule: AuditRule): AuditRule {
     const language = normalizeLanguage(rule.language)
     const id = rule.id.trim()
-    if (!id) throw new InvalidAuditRuleError("audit rule requires a non-empty id")
-    if (!rule.scope.trim()) throw new InvalidAuditRuleError(`audit rule ${language}/${id} requires a non-empty scope`)
-    if (!(FINDING_DETECTORS as readonly string[]).includes(rule.detector)) {
-      throw new InvalidAuditRuleError(`audit rule ${language}/${id} has an invalid detector: ${rule.detector}`)
-    }
-    if (typeof rule.autofixable !== "boolean") {
-      throw new InvalidAuditRuleError(`audit rule ${language}/${id} requires a boolean autofixable flag`)
-    }
-    if (rule.blocking === true) {
-      const cases = rule.cleanCorpus ?? []
-      if (cases.length === 0 || cases.some((entry) => typeof entry !== "string" || entry.trim() === "")) {
-        throw new InvalidAuditRuleError(
-          `blocking audit rule ${language}/${id} requires at least one clean-corpus case id`,
-        )
-      }
-    }
-    if (rule.cleanCorpus !== undefined && (!Array.isArray(rule.cleanCorpus) || rule.cleanCorpus.some((entry) => typeof entry !== "string" || entry.trim() === ""))) {
-      throw new InvalidAuditRuleError(`audit rule ${language}/${id} has an invalid cleanCorpus declaration`)
-    }
+    const problem = validateRuleInput(rule, language, id)
+    if (problem) throw new InvalidAuditRuleError(problem)
     const version = semver.valid(rule.version)
     if (!version) {
       throw new InvalidAuditRuleError(`audit rule ${language}/${id} has an invalid semver: ${rule.version}`)

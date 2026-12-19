@@ -55,6 +55,7 @@ import {
   type FullAuditReportResult,
 } from "./full-report"
 import { defaultGitText, resolveReportDate, type GitText, type MarkdownSection } from "./markdown"
+import { projectRunSummary, projectRunUsage } from "./orchestrator-project"
 import type { SemanticAgent } from "./semantic/runner"
 import type { AuditWorkflowResult } from "./workflow"
 import * as RoadmapAudit from "../roadmap/audit"
@@ -523,11 +524,7 @@ export function createProjectAuditDomain(deps: AuditOrchestratorDeps = {}): Audi
         return { status: "error", ok: false, error: errorMessage(error), usage: zeroUsage(), llmCalls: 0 }
       }
 
-      const usage: AuditUsage = {
-        tokens: result.agent?.tokens ?? 0,
-        costUsd: result.agent?.costUsd ?? 0,
-      }
-      const llmCalls = result.agent?.calls ?? 0
+      const { usage, llmCalls } = projectRunUsage(result)
       // A cancel that lands while the render finishes still wins: nothing is
       // written, so a cancelled run cannot leave a report it did not stand by.
       if (result.cancelled || context.signal.aborted) {
@@ -536,19 +533,7 @@ export function createProjectAuditDomain(deps: AuditOrchestratorDeps = {}): Audi
       if (result.error) {
         return { status: "error", ok: false, error: result.error, usage, llmCalls }
       }
-
-      const verdict = result.exitCode === 0 ? "PASS" : result.exitCode === 2 ? "INCOMPLETE" : "FAIL"
-      const summary: string[] = [
-        `project: ${verdict}`,
-        `findings: ${result.findings} (confirmed ${result.confirmed}, hypothesis ${result.hypothesis}, unchecked ${result.unchecked})`,
-      ]
-      if (result.agent) {
-        summary.push(
-          `agent: ${result.agent.checked} cell(s) checked, ${result.agent.unchecked} unchecked, ${result.agent.findings} finding(s)${result.agent.model ? `, model ${result.agent.model}` : ""}`,
-        )
-      } else {
-        summary.push("agent: not run — scan findings only")
-      }
+      const summary = projectRunSummary(result)
 
       const stoppedByBudget = context.budget.charge(usage)
       if (stoppedByBudget) {
@@ -902,6 +887,44 @@ function failedResult(date: string, error: string): AuditOrchestratorResult {
   }
 }
 
+function resolveRunIdentity(options: AuditOrchestratorOptions, deps: AuditOrchestratorDeps): { ok: true; value: { date: string; ids: OrchestratorDomainId[]; limits: AuditBudgetLimits; git: GitText } } | { ok: false; result: AuditOrchestratorResult } {
+  const git = deps.gitText ?? defaultGitText
+  const root = options.root
+  let date: string
+  try {
+    date = resolveReportDate(root, options.date, git)
+  } catch (error) {
+    return { ok: false, result: failedResult(options.date ?? "", errorMessage(error)) }
+  }
+  try {
+    return { ok: true, value: { date, ids: resolveDomainIds(options), limits: resolveBudgetLimits(options.budget), git } }
+  } catch (error) {
+    return { ok: false, result: failedResult(date, errorMessage(error)) }
+  }
+}
+
+function resolveCheckpoint(options: AuditOrchestratorOptions, root: string): { path: string | undefined; checkpoint: OrchestratorCheckpoint | undefined } {
+  const path =
+    options.resume === false || options.checkpointPath === null
+      ? undefined
+      : (options.checkpointPath ?? join(root, ORCHESTRATOR_CHECKPOINT_PATH))
+  const checkpoint = path
+    ? (readCheckpoint(path, root) ?? { version: ORCHESTRATOR_STATE_VERSION, root, domains: {} })
+    : undefined
+  return { path, checkpoint }
+}
+
+function resolveRunRuntime(options: AuditOrchestratorOptions, deps: AuditOrchestratorDeps, limits: AuditBudgetLimits, now: () => number) {
+  const domains: Record<OrchestratorDomainId, AuditDomain> = {
+    project: deps.domains?.project ?? createProjectAuditDomain(deps),
+    completion: deps.domains?.completion ?? createCompletionAuditDomain(deps),
+  }
+  const budget = createBudgetGovernor({ limits, now, ...(options.signal ? { signal: options.signal } : {}) })
+  const progress = options.onProgress ?? (() => {})
+  const write = options.write !== false
+  return { domains, budget, progress, write }
+}
+
 /**
  * Run the selected domains under one budget, with progress, cancellation and
  * resumption. Never throws for an expected failure: a cancelled run, a spent
@@ -912,42 +935,12 @@ export async function runAuditOrchestrator(
   deps: AuditOrchestratorDeps = {},
 ): Promise<AuditOrchestratorResult> {
   const now = deps.now ?? Date.now
-  const git = deps.gitText ?? defaultGitText
   const root = options.root
-  let date: string
-  try {
-    date = resolveReportDate(root, options.date, git)
-  } catch (error) {
-    return failedResult(options.date ?? "", errorMessage(error))
-  }
-
-  let ids: OrchestratorDomainId[]
-  let limits: AuditBudgetLimits
-  try {
-    ids = resolveDomainIds(options)
-    limits = resolveBudgetLimits(options.budget)
-  } catch (error) {
-    return failedResult(date, errorMessage(error))
-  }
-
-  const domains: Record<OrchestratorDomainId, AuditDomain> = {
-    project: deps.domains?.project ?? createProjectAuditDomain(deps),
-    completion: deps.domains?.completion ?? createCompletionAuditDomain(deps),
-  }
-  const budget = createBudgetGovernor({ limits, now, ...(options.signal ? { signal: options.signal } : {}) })
-  const progress = options.onProgress ?? (() => {})
-  const write = options.write !== false
-  const checkpointPath =
-    options.resume === false || options.checkpointPath === null
-      ? undefined
-      : (options.checkpointPath ?? join(root, ORCHESTRATOR_CHECKPOINT_PATH))
-  const checkpoint = checkpointPath
-    ? (readCheckpoint(checkpointPath, root) ?? {
-        version: ORCHESTRATOR_STATE_VERSION,
-        root,
-        domains: {},
-      })
-    : undefined
+  const identity = resolveRunIdentity(options, deps)
+  if (!identity.ok) return identity.result
+  const { date, ids, limits, git } = identity.value
+  const { domains, budget, progress, write } = resolveRunRuntime(options, deps, limits, now)
+  const { path: checkpointPath, checkpoint } = resolveCheckpoint(options, root)
   const fingerprintFor = (): string => treeFingerprint(root, date, git)
   const results = new Map<OrchestratorDomainId, AuditDomainResult>()
   const reports: Partial<Record<OrchestratorDomainId, string>> = {}

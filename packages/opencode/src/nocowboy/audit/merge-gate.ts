@@ -23,11 +23,10 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { AUDIT_BASELINES } from "./baseline"
-import { isAuditScopePath } from "./capability"
 import type { AuditFinding } from "./finding"
 import { AUDIT_EXIT_CLEAN, AUDIT_EXIT_FINDINGS, AUDIT_EXIT_INCOMPLETE } from "./incremental-run"
+import { cleanFastPath, runGateWorkflow } from "./merge-gate-run"
 import { gitChangedFiles, runAuditWorkflow } from "./workflow"
-import { AUDIT_WORKFLOW_CACHE_PATH } from "./workflow-cache"
 
 export const MERGE_GATE_EXIT_CLEAN = AUDIT_EXIT_CLEAN
 export const MERGE_GATE_EXIT_FINDINGS = AUDIT_EXIT_FINDINGS
@@ -233,41 +232,10 @@ export async function runMergeGate(options: MergeGateOptions): Promise<MergeGate
           ...(options.staged ? { staged: options.staged } : {}),
         })
       : []
-  // Two fast paths, both of which must avoid the workflow entirely: the scan
-  // (language detection, graph build, clean-corpus precision) costs tens of
-  // seconds, and pre-commit runs on every commit.
-  //   1. nothing changed since the merge base;
-  //   2. changed files exist but none is in audit scope (docs, data, config) —
-  //      the common docs-only commit, where the index is never empty.
-  if (mode === "diff" && changed.length === 0) {
-    return cleanResult(mode, root, baseline, {
-      changed: [],
-      reason: "nothing changed since the merge base",
-    })
-  }
-  if (mode === "diff" && !changed.some((path) => isAuditScopePath(path))) {
-    return cleanResult(mode, root, baseline, {
-      changed,
-      reason: `no changed file is in audit scope — ${changed.length} file(s) changed, none auditable`,
-    })
-  }
+  const early = cleanFastPath({ mode, changed })
+  if (early) return cleanResult(mode, root, baseline, early)
 
-  const workflow = await (options.runWorkflow ?? runAuditWorkflow)({
-    root,
-    mode,
-    ...(mode === "diff" ? { changed } : {}),
-    ...(options.language ? { language: options.language } : {}),
-    // A merge blocks on errors; a warning is reported (belowThreshold) and
-    // never forces a baseline acceptance of a real defect.
-    blockingSeverity: "error",
-    ...(options.baselinePath ? { baselinePath: options.baselinePath } : {}),
-    cachePath:
-      options.cachePath === undefined ? join(root, AUDIT_WORKFLOW_CACHE_PATH) : options.cachePath,
-    // The gate is a read-only judgement: it must not record seen state or
-    // accept anything into a baseline.
-    seenPath: null,
-    ...(mode === "diff" ? { failOnUncoveredChanged: true } : {}),
-  })
+  const workflow = await runGateWorkflow({ options, mode, root, changed })
 
   const blockers = workflow.ratchet.blockers.map((finding) => toGateFinding(finding, root))
   const incomplete = workflow.incomplete

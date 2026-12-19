@@ -28,6 +28,7 @@ import {
   type FindingSeverity,
 } from "./finding"
 import { createBacklogTicket, indexExistingTickets, type TicketIndex } from "./tickets"
+import { classifyTriageDecision, resolveTriageOwner } from "./triage-classify"
 
 /** Harness state path for triage decisions (inside the ignored audit state dir). */
 export const AUDIT_TRIAGE_PATH = ".nocowboy/audit/triage.json"
@@ -153,11 +154,6 @@ export function isValidExpiry(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 }
 
-/** Active through the expiry day inclusive; expired from the next day. */
-function isSuppressionExpired(decision: SuppressionDecision, today: string): boolean {
-  return decision.expires !== undefined && decision.expires < today
-}
-
 function isFindingId(value: string): boolean {
   if (value.startsWith("af_") === false || value.length !== 35) return false
   for (let index = 3; index < value.length; index += 1) {
@@ -232,14 +228,10 @@ export function buildTriage(options: BuildTriageOptions): TriageResult {
       continue
     }
     const decision = decisions.get(finding.id)
-    let status: TriageStatus = "open"
-    let expiredSuppression: SuppressionDecision | undefined
-    if (decision?.kind === "suppressed") {
-      if (isSuppressionExpired(decision, today)) expiredSuppression = decision
-      else status = "suppressed"
-    } else if (decision?.kind === "rejected") status = "rejected"
-    else if (decision?.kind === "accepted") status = "accepted"
-    const owner = owners.get(finding.id) ?? (decision?.kind === "suppressed" ? decision.owner : undefined)
+    const classified = classifyTriageDecision(decision, today)
+    const status: TriageStatus = classified.status
+    const expiredSuppression = classified.expiredSuppression as SuppressionDecision | undefined
+    const owner = resolveTriageOwner(decision, owners, finding.id)
     const ticket = options.tickets?.paths.get(finding.id)
     entries.push({
       id: finding.id,
