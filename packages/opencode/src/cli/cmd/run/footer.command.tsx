@@ -99,60 +99,37 @@ function handleKey(input: {
 }) {
   const name = input.event.name.toLowerCase()
   const ctrl = input.event.ctrl && !input.event.meta && !input.event.shift && !input.event.super
-
-  if (name === "escape" || (ctrl && name === "c")) {
-    input.event.preventDefault()
-    input.close()
+  const menu = input.menu
+  const named: Record<string, () => void> = {
+    escape: input.close,
+    up: () => menu.move(-1),
+    down: () => menu.move(1),
+    pageup: () => menu.reveal(menu.selected() - PANEL_PAGE),
+    pagedown: () => menu.reveal(menu.selected() + PANEL_PAGE),
+    home: () => menu.reveal(0),
+    end: () => menu.reveal(Number.POSITIVE_INFINITY),
+    return: input.select,
+  }
+  const control: Record<string, () => void> = {
+    c: input.close,
+    p: () => menu.move(-1),
+    n: () => menu.move(1),
+    u: () => {
+      input.setQuery("")
+      input.field()?.setText("")
+    },
+  }
+  const action = Object.hasOwn(named, name)
+    ? named[name]
+    : ctrl && Object.hasOwn(control, name)
+      ? control[name]
+      : undefined
+  if (!action) {
     return
   }
 
-  if (name === "up" || (ctrl && name === "p")) {
-    input.event.preventDefault()
-    input.menu.move(-1)
-    return
-  }
-
-  if (name === "down" || (ctrl && name === "n")) {
-    input.event.preventDefault()
-    input.menu.move(1)
-    return
-  }
-
-  if (name === "pageup") {
-    input.event.preventDefault()
-    input.menu.reveal(input.menu.selected() - PANEL_PAGE)
-    return
-  }
-
-  if (name === "pagedown") {
-    input.event.preventDefault()
-    input.menu.reveal(input.menu.selected() + PANEL_PAGE)
-    return
-  }
-
-  if (name === "home") {
-    input.event.preventDefault()
-    input.menu.reveal(0)
-    return
-  }
-
-  if (name === "end") {
-    input.event.preventDefault()
-    input.menu.reveal(Number.POSITIVE_INFINITY)
-    return
-  }
-
-  if (name === "return") {
-    input.event.preventDefault()
-    input.select()
-    return
-  }
-
-  if (ctrl && name === "u") {
-    input.event.preventDefault()
-    input.setQuery("")
-    input.field()?.setText("")
-  }
+  input.event.preventDefault()
+  action()
 }
 
 function match<T extends PanelEntry>(query: string, entries: T[]) {

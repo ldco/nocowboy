@@ -36,6 +36,7 @@ import type { WriteTool } from "@/tool/write"
 import { LANGUAGE_EXTENSIONS } from "@/lsp/language"
 import * as Locale from "@/util/locale"
 import type { RunDiffStyle, RunEntryBody, StreamCommit, ToolSnapshot } from "./types"
+import { bashEchoSkip } from "./tool.bash"
 
 export type ToolView = {
   output: boolean
@@ -650,22 +651,8 @@ function scrollBashProgress(p: ToolProps<typeof BashTool>): string {
   const wdRaw = (p.input.workdir ?? "").trim()
   const wd = wdRaw ? toolPath(wdRaw) : ""
   const lines = out.split("\n")
-  const first = (lines[0] || "").trim()
-  const second = (lines[1] || "").trim()
-
-  if (wd && (first === wd || first === wdRaw) && second === cmd) {
-    return fmt(lines.slice(2).join("\n"))
-  }
-
-  if (first === cmd || first === `$ ${cmd}`) {
-    return fmt(lines.slice(1).join("\n"))
-  }
-
-  if (wd && (first === `${wd} ${cmd}` || first === `${wdRaw} ${cmd}`)) {
-    return fmt(lines.slice(1).join("\n"))
-  }
-
-  return fmt(out)
+  const skip = bashEchoSkip(lines, cmd, wd, wdRaw)
+  return fmt(lines.slice(skip).join("\n"))
 }
 
 function scrollBashFinal(p: ToolProps<typeof BashTool>): string {
@@ -1399,21 +1386,31 @@ function structuredBody(commit: StreamCommit, raw: string): RunEntryBody | undef
   }
 }
 
+function taskOverride(commit: StreamCommit, ctx: ToolFrame): { handled: boolean; body?: RunEntryBody } {
+  if (ctx.name !== "task") {
+    return { handled: false }
+  }
+
+  if (commit.phase === "start") {
+    return { handled: true }
+  }
+
+  if (commit.phase === "final" && ctx.status === "completed") {
+    const result = taskResult(text(ctx.state.output))
+    if (result) {
+      return { handled: true, body: markdownBody(result) }
+    }
+  }
+
+  return { handled: false }
+}
+
 export function toolEntryBody(commit: StreamCommit, raw: string): RunEntryBody | undefined {
   const ctx = toolFrame(commit, raw)
   const view = toolView(ctx.name)
-
-  if (ctx.name === "task") {
-    if (commit.phase === "start") {
-      return undefined
-    }
-
-    if (commit.phase === "final" && ctx.status === "completed") {
-      const result = taskResult(text(ctx.state.output))
-      if (result) {
-        return markdownBody(result)
-      }
-    }
+  const task = taskOverride(commit, ctx)
+  if (task.handled) {
+    return task.body
   }
 
   if (commit.phase === "progress" && !view.output) {

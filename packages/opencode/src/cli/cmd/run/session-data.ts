@@ -520,10 +520,10 @@ function flushPart(data: SessionData, commits: SessionCommit[], partID: string, 
     if (!chunk.trim()) {
       return
     }
-    if (kind === "reasoning" && chunk) {
+    if (kind === "reasoning") {
       chunk = `Thinking: ${chunk.replace(/\[REDACTED\]/g, "")}`
     }
-    if (kind === "assistant" && chunk) {
+    if (kind === "assistant") {
       chunk = stripEcho(data, msg, chunk)
       if (!chunk.trim()) {
         return

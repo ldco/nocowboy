@@ -9,6 +9,7 @@ import {
   type SessionData,
 } from "./session-data"
 import type { FooterSubagentState, FooterSubagentTab, StreamCommit } from "./types"
+import { eventSessionID } from "./subagent-data.session"
 
 export const SUBAGENT_BOOTSTRAP_LIMIT = 200
 export const SUBAGENT_CALL_BOOTSTRAP_LIMIT = 80
@@ -775,20 +776,7 @@ export function reduceSubagentData(input: {
     }
   }
 
-  const sessionID =
-    event.type === "message.updated" ||
-    event.type === "message.part.delta" ||
-    event.type === "permission.asked" ||
-    event.type === "permission.replied" ||
-    event.type === "question.asked" ||
-    event.type === "question.replied" ||
-    event.type === "question.rejected" ||
-    event.type === "session.error" ||
-    event.type === "session.status"
-      ? event.properties.sessionID
-      : event.type === "message.part.updated"
-        ? event.properties.part.sessionID
-        : undefined
+  const sessionID = eventSessionID(event)
 
   if (!sessionID || !knownSession(input.data, sessionID)) {
     return false

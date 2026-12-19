@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import type { ScrollBoxRenderable } from "@opentui/core"
+import type { KeyEvent, ScrollBoxRenderable } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import "opentui-spinner/solid"
 import { createMemo, indexArray, mapArray } from "solid-js"
@@ -100,6 +100,39 @@ export function RunFooterSubagentTabs(props: {
   )
 }
 
+function handleSubagentKey(
+  event: KeyEvent,
+  props: { active: () => boolean; onCycle: (dir: -1 | 1) => void; onClose: () => void },
+  scroll: () => ScrollBoxRenderable | undefined,
+) {
+  if (!props.active()) {
+    return
+  }
+
+  if (event.name === "escape") {
+    event.preventDefault()
+    props.onClose()
+    return
+  }
+
+  if (event.name === "tab" && !event.shift) {
+    event.preventDefault()
+    props.onCycle(1)
+    return
+  }
+
+  if (event.name === "up" || event.name === "k") {
+    event.preventDefault()
+    scroll()?.scrollBy(-1)
+    return
+  }
+
+  if (event.name === "down" || event.name === "j") {
+    event.preventDefault()
+    scroll()?.scrollBy(1)
+  }
+}
+
 export function RunFooterSubagentBody(props: {
   active: () => boolean
   theme: () => RunTheme
@@ -127,34 +160,7 @@ export function RunFooterSubagentBody(props: {
   ))
   let scroll: ScrollBoxRenderable | undefined
 
-  useKeyboard((event) => {
-    if (!props.active()) {
-      return
-    }
-
-    if (event.name === "escape") {
-      event.preventDefault()
-      props.onClose()
-      return
-    }
-
-    if (event.name === "tab" && !event.shift) {
-      event.preventDefault()
-      props.onCycle(1)
-      return
-    }
-
-    if (event.name === "up" || event.name === "k") {
-      event.preventDefault()
-      scroll?.scrollBy(-1)
-      return
-    }
-
-    if (event.name === "down" || event.name === "j") {
-      event.preventDefault()
-      scroll?.scrollBy(1)
-    }
-  })
+  useKeyboard((event) => handleSubagentKey(event, props, () => scroll))
 
   return (
     <box

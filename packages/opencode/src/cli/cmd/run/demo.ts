@@ -1017,84 +1017,53 @@ function emitQuestion(state: State, kind: QuestionKind = "multi"): void {
   } as Event)
 }
 
+type EmitHandler = (state: State, body: string, signal?: AbortSignal) => unknown
+
+const EMIT_HANDLERS = new Map<string, EmitHandler>([
+  ["text", (state, body, signal) => emitText(state, body || SAMPLE_MARKDOWN, signal)],
+  ["markdown", (state, body, signal) => emitText(state, body || SAMPLE_MARKDOWN, signal)],
+  ["md", (state, body, signal) => emitText(state, body || SAMPLE_MARKDOWN, signal)],
+  ["table", (state, body, signal) => emitText(state, body || SAMPLE_TABLE, signal)],
+  [
+    "reasoning",
+    (state, body, signal) =>
+      emitReasoning(state, body || "Planning next steps [REDACTED] while preserving reducer ordering.", signal),
+  ],
+  ["bash", (state, _body, signal) => emitBash(state, signal)],
+  ["write", (state) => emitWrite(state)],
+  ["edit", (state) => emitEdit(state)],
+  ["patch", (state) => emitPatch(state)],
+  ["task", (state) => emitTask(state)],
+  ["todo", (state) => emitTodo(state)],
+  ["question", (state) => emitQuestionTool(state)],
+  ["error", (state, body) => emitError(state, body || "demo error event")],
+  ["mix", emitMixFmt],
+])
+
+async function emitMixFmt(state: State, _body: string, signal?: AbortSignal): Promise<boolean> {
+  await emitText(state, SAMPLE_MARKDOWN, signal)
+  await wait(50, signal)
+  await emitReasoning(state, "Thinking through formatter edge cases [REDACTED].", signal)
+  await wait(50, signal)
+  await emitBash(state, signal)
+  emitWrite(state)
+  emitEdit(state)
+  emitPatch(state)
+  emitTask(state)
+  emitTodo(state)
+  emitQuestionTool(state)
+  emitError(state, "demo mixed scenario error")
+  return true
+}
+
 async function emitFmt(state: State, kind: string, body: string, signal?: AbortSignal): Promise<boolean> {
-  if (kind === "text") {
-    await emitText(state, body || SAMPLE_MARKDOWN, signal)
-    return true
+  const handler = EMIT_HANDLERS.get(kind)
+  if (!handler) {
+    return false
   }
 
-  if (kind === "markdown" || kind === "md") {
-    await emitText(state, body || SAMPLE_MARKDOWN, signal)
-    return true
-  }
-
-  if (kind === "table") {
-    await emitText(state, body || SAMPLE_TABLE, signal)
-    return true
-  }
-
-  if (kind === "reasoning") {
-    await emitReasoning(state, body || "Planning next steps [REDACTED] while preserving reducer ordering.", signal)
-    return true
-  }
-
-  if (kind === "bash") {
-    await emitBash(state, signal)
-    return true
-  }
-
-  if (kind === "write") {
-    emitWrite(state)
-    return true
-  }
-
-  if (kind === "edit") {
-    emitEdit(state)
-    return true
-  }
-
-  if (kind === "patch") {
-    emitPatch(state)
-    return true
-  }
-
-  if (kind === "task") {
-    emitTask(state)
-    return true
-  }
-
-  if (kind === "todo") {
-    emitTodo(state)
-    return true
-  }
-
-  if (kind === "question") {
-    emitQuestionTool(state)
-    return true
-  }
-
-  if (kind === "error") {
-    emitError(state, body || "demo error event")
-    return true
-  }
-
-  if (kind === "mix") {
-    await emitText(state, SAMPLE_MARKDOWN, signal)
-    await wait(50, signal)
-    await emitReasoning(state, "Thinking through formatter edge cases [REDACTED].", signal)
-    await wait(50, signal)
-    await emitBash(state, signal)
-    emitWrite(state)
-    emitEdit(state)
-    emitPatch(state)
-    emitTask(state)
-    emitTodo(state)
-    emitQuestionTool(state)
-    emitError(state, "demo mixed scenario error")
-    return true
-  }
-
-  return false
+  await handler(state, body, signal)
+  return true
 }
 
 function intro(state: State): void {

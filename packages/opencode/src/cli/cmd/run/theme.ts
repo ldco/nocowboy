@@ -8,6 +8,7 @@
 import { RGBA, SyntaxStyle, type CliRenderer, type ColorInput, type TerminalColors } from "@opentui/core"
 import type { TuiThemeCurrent } from "@nocowboy/plugin/tui"
 import type { EntryKind } from "./types"
+import { systemAnsi } from "./theme.system"
 
 type Tone = {
   body: ColorInput
@@ -354,17 +355,7 @@ export function generateSystem(colors: TerminalColors, pick: "dark" | "light"): 
   const menu_grays = generateGrayScale(bg_snapshot, isDark, (rgba) => rgba)
   const textMuted = generateMutedTextColor(bg_snapshot, isDark, nearest)
 
-  const ansi = {
-    red: color(1),
-    green: color(2),
-    yellow: color(3),
-    blue: color(4),
-    magenta: color(5),
-    cyan: color(6),
-    red_bright: color(9),
-    green_bright: color(10),
-  }
-
+  const ansi = systemAnsi(color)
   const diff_alpha = isDark ? 0.22 : 0.14
   const diff_context_bg = grays[2]
   const primary = RGBA.fromHex("#ff6800")
