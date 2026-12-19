@@ -3,12 +3,12 @@ import { ChildProcess } from "effect/unstable/process"
 import { AppProcess } from "@nocowboy/core/process"
 import { InstanceState } from "@/effect/instance-state"
 import path from "path"
-import { mergeDeep } from "remeda"
 import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { errorMessage } from "@/util/error"
 import * as Log from "@nocowboy/core/util/log"
 import * as Formatter from "./formatter"
+import { configureFormatters } from "./formatters"
 
 const log = Log.create({ service: "format" })
 
@@ -133,35 +133,7 @@ export const layer = Layer.effect(
           }
         }
 
-        for (const item of Object.values(Formatter)) {
-          formatters[item.name] = item
-        }
-
-        if (cfg.formatter !== true) {
-          for (const [name, item] of Object.entries(cfg.formatter)) {
-            const builtIn = Formatter[name as keyof typeof Formatter]
-
-            // Ruff and uv are both the same formatter, so disabling either should disable both.
-            if (["ruff", "uv"].includes(name) && (cfg.formatter.ruff?.disabled || cfg.formatter.uv?.disabled)) {
-              // TODO combine formatters so shared backends like Ruff/uv don't need linked disable handling here.
-              delete formatters.ruff
-              delete formatters.uv
-              continue
-            }
-            if (item.disabled) {
-              delete formatters[name]
-              continue
-            }
-            const info = mergeDeep(builtIn ?? { extensions: [] }, item)
-
-            formatters[name] = {
-              ...info,
-              name,
-              extensions: info.extensions ?? [],
-              enabled: builtIn && !info.command ? builtIn.enabled : async (_context) => info.command ?? false,
-            }
-          }
-        }
+        configureFormatters(formatters, cfg.formatter)
 
         log.info("init")
 

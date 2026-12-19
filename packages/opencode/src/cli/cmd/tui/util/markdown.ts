@@ -39,27 +39,18 @@ function getAlignment(cell: string): "left" | "center" | "right" | "none" {
   return "none"
 }
 
+const WIDE_RANGES: Array<[number, number]> = [
+  [0x1100, 0x115f], [0x2e80, 0x9fff], [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe10, 0xfe1f],
+  [0xfe30, 0xfe6f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x20000, 0x2fffd], [0x30000, 0x3fffd],
+]
+
+function isWideCode(code: number): boolean {
+  return WIDE_RANGES.some(([start, end]) => code >= start && code <= end)
+}
+
 function getDisplayWidth(str: string): number {
   let width = 0
-  for (const char of str) {
-    const code = char.codePointAt(0)!
-    if (
-      (code >= 0x1100 && code <= 0x115f) ||
-      (code >= 0x2e80 && code <= 0x9fff) ||
-      (code >= 0xac00 && code <= 0xd7a3) ||
-      (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xfe10 && code <= 0xfe1f) ||
-      (code >= 0xfe30 && code <= 0xfe6f) ||
-      (code >= 0xff00 && code <= 0xff60) ||
-      (code >= 0xffe0 && code <= 0xffe6) ||
-      (code >= 0x20000 && code <= 0x2fffd) ||
-      (code >= 0x30000 && code <= 0x3fffd)
-    ) {
-      width += 2
-    } else {
-      width += 1
-    }
-  }
+  for (const char of str) width += isWideCode(char.codePointAt(0)!) ? 2 : 1
   return width
 }
 
@@ -282,6 +273,33 @@ interface HighlightToken {
   text: string
 }
 
+const PUNCTUATION_RE = /[{}()[\];,:.<>+\-*/%&|^~!?=@#`]/
+
+function isCommentStart(line: string, index: number, canonical: string): boolean {
+  return line.indexOf("//", index) === index || (canonical === "python" && line.indexOf("#", index) === index)
+}
+
+function scanString(line: string, index: number, quote: string): [string, number] | undefined {
+  if (line[index] !== quote) return undefined
+  const end = line.indexOf(quote, index + 1)
+  return end === -1 ? undefined : [line.slice(index, end + 1), end + 1]
+}
+
+function scanNumber(line: string, index: number): [string, number] | undefined {
+  if (!/\d/.test(line[index]) || (index > 0 && !/[\s([,=+\-*/%&|^~<>!:;]/.test(line[index - 1]))) return undefined
+  let end = index + 1
+  while (end < line.length && /[\d.eExXoObBfFa-f_]/.test(line[end])) end++
+  return [line.slice(index, end), end]
+}
+
+function scanWord(line: string, index: number, keywords: string[]): [HighlightToken, number] | undefined {
+  if (!/[a-zA-Z_$]/.test(line[index])) return undefined
+  let end = index + 1
+  while (end < line.length && /[a-zA-Z0-9_$]/.test(line[end])) end++
+  const word = line.slice(index, end)
+  return [{ type: keywords.includes(word) ? "keyword" : "plain", text: word }, end]
+}
+
 /**
  * Simple syntax highlighting for code blocks.
  * Returns an array of tokens with type annotations.
@@ -291,87 +309,43 @@ export function highlightTokens(code: string, lang: string): HighlightToken[] {
   const canonical = LANG_ALIAS[lang] ?? lang
   const keywords = KEYWORDS[canonical] ?? []
   const tokens: HighlightToken[] = []
-  const lines = code.split("\n")
 
-  for (const line of lines) {
+  for (const line of code.split("\n")) {
     let i = 0
     while (i < line.length) {
-      // Comments (single-line)
-      const singleComment = line.indexOf("//", i)
-      const hashComment = line.indexOf("#", i)
-      if ((singleComment === i || (hashComment === i && canonical === "python")) && (singleComment === i || hashComment === i)) {
+      if (isCommentStart(line, i, canonical)) {
         tokens.push({ type: "comment", text: line.slice(i) })
         i = line.length
         continue
       }
-
-      // Strings (double-quoted)
-      if (line[i] === '"') {
-        const end = line.indexOf('"', i + 1)
-        if (end !== -1) {
-          tokens.push({ type: "string", text: line.slice(i, end + 1) })
-          i = end + 1
-          continue
-        }
-      }
-
-      // Strings (single-quoted)
-      if (line[i] === "'") {
-        const end = line.indexOf("'", i + 1)
-        if (end !== -1) {
-          tokens.push({ type: "string", text: line.slice(i, end + 1) })
-          i = end + 1
-          continue
-        }
-      }
-
-      // Template literals
-      if (line[i] === "`") {
-        const end = line.indexOf("`", i + 1)
-        if (end !== -1) {
-          tokens.push({ type: "string", text: line.slice(i, end + 1) })
-          i = end + 1
-          continue
-        }
-      }
-
-      // Numbers
-      if (/\d/.test(line[i]) && (i === 0 || /[\s([,=+\-*/%&|^~<>!:;]/.test(line[i - 1]))) {
-        let end = i + 1
-        while (end < line.length && /[\d.eExXoObBfFa-f_]/.test(line[end])) end++
-        tokens.push({ type: "number", text: line.slice(i, end) })
-        i = end
+      const string = scanString(line, i, '"') ?? scanString(line, i, "'") ?? scanString(line, i, "`")
+      if (string) {
+        tokens.push({ type: "string", text: string[0] })
+        i = string[1]
         continue
       }
-
-      // Words (potential keywords)
-      if (/[a-zA-Z_$]/.test(line[i])) {
-        let end = i + 1
-        while (end < line.length && /[a-zA-Z0-9_$]/.test(line[end])) end++
-        const word = line.slice(i, end)
-        if (keywords.includes(word)) {
-          tokens.push({ type: "keyword", text: word })
-        } else {
-          tokens.push({ type: "plain", text: word })
-        }
-        i = end
+      const number = scanNumber(line, i)
+      if (number) {
+        tokens.push({ type: "number", text: number[0] })
+        i = number[1]
         continue
       }
-
-      // Punctuation
-      if (/[{}()[\];,:.<>+\-*/%&|^~!?=@#`]/.test(line[i])) {
+      const word = scanWord(line, i, keywords)
+      if (word) {
+        tokens.push(word[0])
+        i = word[1]
+        continue
+      }
+      if (PUNCTUATION_RE.test(line[i])) {
         tokens.push({ type: "punctuation", text: line[i] })
         i++
         continue
       }
-
-      // Whitespace and other
       tokens.push({ type: "plain", text: line[i] })
       i++
     }
     tokens.push({ type: "plain", text: "\n" })
   }
-
   return tokens
 }
 

@@ -65,6 +65,17 @@ export const resolveNetworkOptions = Effect.fn("Cli.resolveNetworkOptions")(func
   return resolveNetworkOptionsNoConfig(args, config)
 })
 
+function resolveHostname(
+  explicit: boolean,
+  args: NetworkOptions,
+  mdns: boolean,
+  config?: Config.Info,
+): string {
+  if (explicit) return args.hostname
+  if (mdns && !config?.server?.hostname) return "0.0.0.0"
+  return config?.server?.hostname ?? args.hostname
+}
+
 export function resolveNetworkOptionsNoConfig(args: NetworkOptions, config?: Config.Info) {
   const explicit = explicitNetworkOptions()
   const portExplicitlySet = explicit.includes("port")
@@ -74,11 +85,7 @@ export function resolveNetworkOptionsNoConfig(args: NetworkOptions, config?: Con
   const mdns = mdnsExplicitlySet ? args.mdns : (config?.server?.mdns ?? args.mdns)
   const mdnsDomain = mdnsDomainExplicitlySet ? args["mdns-domain"] : (config?.server?.mdnsDomain ?? args["mdns-domain"])
   const port = portExplicitlySet ? args.port : (config?.server?.port ?? args.port)
-  const hostname = hostnameExplicitlySet
-    ? args.hostname
-    : mdns && !config?.server?.hostname
-      ? "0.0.0.0"
-      : (config?.server?.hostname ?? args.hostname)
+  const hostname = resolveHostname(hostnameExplicitlySet, args, mdns, config)
   const configCors = config?.server?.cors ?? []
   const argsCors = Array.isArray(args.cors) ? args.cors : args.cors ? [args.cors] : []
   const cors = [...configCors, ...argsCors]

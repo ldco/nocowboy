@@ -49,35 +49,37 @@ function commented(text: string, index: number) {
 }
 // nocowboy_change end
 
+// nocowboy_change start - untrusted (project) config cannot read environment variables. {env:} has no safe
+// scoped form, so it is rejected outright; {file:} is allowed but confined to fileScope.root below.
+function assertTrustedReferences(input: SubstituteInput) {
+  if (input.trusted ?? false) return
+  const active = Array.from(input.text.matchAll(/\{env:[^}]+\}/g)).find((m) => !commented(input.text, m.index!))
+  if (active) {
+    throw new InvalidError({
+      path: source(input),
+      message: `environment references are not allowed in project config: "${active[0]}"`,
+    })
+  }
+  // Secure default: untrusted config needs a fileScope to bound {file:} reads to the project root. Without a
+  // scope we cannot enforce that bound, so we reject rather than read unrestricted. In-root file references are
+  // still allowed when a scope is supplied (the normal project path); this only guards a caller that omitted it.
+  if (!input.fileScope) {
+    const file = Array.from(input.text.matchAll(/\{file:[^}]+\}/g)).find((m) => !commented(input.text, m.index!))
+    if (file) {
+      throw new InvalidError({
+        path: source(input),
+        message: `file references cannot be resolved without a project scope: "${file[0]}"`,
+      })
+    }
+  }
+}
+// nocowboy_change end
+
 /** Apply {env:VAR} and {file:path} substitutions to config text. */
 export async function substitute(input: SubstituteInput) {
   const missing = input.missing ?? "error"
   const escape = input.escapeJson ?? true
-  // nocowboy_change start - untrusted (project) config cannot read environment variables. {env:} has no safe
-  // scoped form, so it is rejected outright; {file:} is allowed but confined to fileScope.root below.
-  const trusted = input.trusted ?? false
-  if (!trusted) {
-    const active = Array.from(input.text.matchAll(/\{env:[^}]+\}/g)).find((m) => !commented(input.text, m.index!))
-    if (active) {
-      throw new InvalidError({
-        path: source(input),
-        message: `environment references are not allowed in project config: "${active[0]}"`,
-      })
-    }
-    // Secure default: untrusted config needs a fileScope to bound {file:} reads to the project root. Without a
-    // scope we cannot enforce that bound, so we reject rather than read unrestricted. In-root file references are
-    // still allowed when a scope is supplied (the normal project path); this only guards a caller that omitted it.
-    if (!input.fileScope) {
-      const file = Array.from(input.text.matchAll(/\{file:[^}]+\}/g)).find((m) => !commented(input.text, m.index!))
-      if (file) {
-        throw new InvalidError({
-          path: source(input),
-          message: `file references cannot be resolved without a project scope: "${file[0]}"`,
-        })
-      }
-    }
-  }
-  // nocowboy_change end
+  assertTrustedReferences(input)
   let text = input.text.replace(/\{env:([^}]+)\}/g, (match, varName, offset: number) => {
     // nocowboy_change start - leave commented tokens literal; reject server credentials
     if (commented(input.text, offset)) return match

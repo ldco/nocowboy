@@ -97,7 +97,6 @@ const devOnly: LazyCommand[] = [
   lazy("dev-setup", "install a `kilodev` shell alias for this checkout", async () => (await import("@/nocowboy/cli/dev-setup")).DevSetupCommand),
   lazy("dev-alias [shell]", undefined, async () => (await import("@/nocowboy/cli/dev-setup")).DevAliasCommand),
 ]
-
 const DEFAULT: LazyCommand = lazy("$0 [project]", "start nocowboy tui", async () =>
   (await import("@/nocowboy/cli/cmd/tui/thread")).TuiThreadCommand)
 

@@ -37,24 +37,20 @@ export function FormatError(input: unknown): string | undefined {
     const formatted = FormatError(input.cause.body)
     if (formatted) return formatted
   }
-
   // CliError: domain failure surfaced from an effectCmd handler via fail("...")
   if (isTaggedError(input, "CliError")) {
     if (typeof input.exitCode === "number") process.exitCode = input.exitCode
     return stringField(input, "message") ?? ""
   }
-
   // MCPFailed: { name: string }
   if (NamedError.hasName(input, "MCPFailed")) {
     const data = isRecord(input) && isRecord(input.data) ? stringField(input.data, "name") : undefined
     return `MCP server "${data}" failed.`
   }
-
   // AccountServiceError, AccountTransportError: TaggedErrorClass
   if (isTaggedError(input, "AccountServiceError") || isTaggedError(input, "AccountTransportError")) {
     return stringField(input, "message") ?? ""
   }
-
   // ProviderModelNotFoundError: { providerID: string, modelID: string, suggestions?: string[], modelsEmpty?: boolean }
   const providerModelNotFound = configData(input, "ProviderModelNotFoundError")
   if (providerModelNotFound) {

@@ -127,11 +127,47 @@ export function serveCommand(port: number) {
  * HTTPS without opening a port; otherwise LAN addresses are listed with a loud
  * plain-HTTP warning. Unreachable loopback-bound LAN URLs are not advertised.
  */
+function planNetworkAccess(
+  input: AccessPlanInput, command: string, loopback: boolean, exposed: boolean, entries: AccessEntry[], warnings: string[],
+): { tailnetUrl?: string; lanUrls: string[] } {
+  const lanUrls: string[] = []
+  if (input.tailnet.available && input.tailnet.httpsUrl) {
+    entries.push({ label: "Tailnet access", url: input.tailnet.httpsUrl })
+    if (!input.passwordSet) {
+      warnings.push(
+        "Tailnet access relies on your Tailscale ACLs, but the server itself has no password. " +
+          "Set NOCOWBOY_SERVER_PASSWORD to require credentials from every device on the tailnet.",
+      )
+    }
+    return { tailnetUrl: input.tailnet.httpsUrl, lanUrls }
+  }
+  for (const address of input.lanAddresses) {
+    const url = `http://${address}:${input.port}`
+    lanUrls.push(url)
+    entries.push({ label: "Network access", url })
+  }
+  if (lanUrls.length === 0) warnings.push("No LAN address was detected on this machine.")
+  if (loopback) {
+    warnings.push(
+      `Server is bound to ${input.hostname}, so these LAN addresses are not reachable yet. ` +
+        `Restart with --hostname 0.0.0.0 and a password (insecure), or use \`${command}\` with Tailscale.`,
+    )
+  }
+  warnings.push(
+    exposed
+      ? "Insecure LAN access: the server speaks plain HTTP on the local network. " +
+          (input.passwordSet
+            ? "A password is required, but the connection is not encrypted."
+            : "Set NOCOWBOY_SERVER_PASSWORD before exposing it.")
+      : "LAN access is insecure: plain HTTP on the local network, not encrypted. Nothing is exposed while the server stays on loopback.",
+  )
+  return { tailnetUrl: undefined, lanUrls }
+}
+
 export function planAccess(input: AccessPlanInput): AccessPlan {
   const localUrl = `http://localhost:${input.port}`
   const command = serveCommand(input.port)
   const warnings: string[] = []
-  const lanUrls: string[] = []
   const loopback = ServerAuth.isLoopbackHostname(input.hostname)
   const wildcard = isWildcardHostname(input.hostname)
   // A specific non-loopback hostname is bound on one address only: localhost
@@ -141,45 +177,11 @@ export function planAccess(input: AccessPlanInput): AccessPlan {
     ? [{ label: "Bound to", url: boundUrl }]
     : [{ label: "Local access", url: localUrl }]
   const exposed = !loopback
-  let tailnetUrl: string | undefined
-
-  if (input.tailnet.available && input.tailnet.httpsUrl) {
-    tailnetUrl = input.tailnet.httpsUrl
-    entries.push({ label: "Tailnet access", url: tailnetUrl })
-    if (!input.passwordSet) {
-      warnings.push(
-        "Tailnet access relies on your Tailscale ACLs, but the server itself has no password. " +
-          "Set NOCOWBOY_SERVER_PASSWORD to require credentials from every device on the tailnet.",
-      )
-    }
-  } else {
-    for (const address of input.lanAddresses) {
-      const url = `http://${address}:${input.port}`
-      lanUrls.push(url)
-      entries.push({ label: "Network access", url })
-    }
-    if (lanUrls.length === 0) warnings.push("No LAN address was detected on this machine.")
-    if (loopback) {
-      warnings.push(
-        `Server is bound to ${input.hostname}, so these LAN addresses are not reachable yet. ` +
-          `Restart with --hostname 0.0.0.0 and a password (insecure), or use \`${command}\` with Tailscale.`,
-      )
-    }
-    warnings.push(
-      exposed
-        ? "Insecure LAN access: the server speaks plain HTTP on the local network. " +
-            (input.passwordSet
-              ? "A password is required, but the connection is not encrypted."
-              : "Set NOCOWBOY_SERVER_PASSWORD before exposing it.")
-        : "LAN access is insecure: plain HTTP on the local network, not encrypted. Nothing is exposed while the server stays on loopback.",
-    )
-  }
-
+  const { tailnetUrl, lanUrls } = planNetworkAccess(input, command, loopback, exposed, entries, warnings)
   // Prefer the address the listener is actually bound to; a LAN IP only when
   // the server listens on every interface and Tailscale is absent.
   const reachableLan = exposed ? lanUrls[0] : undefined
   const qrUrl = tailnetUrl ?? boundUrl ?? reachableLan ?? localUrl
-
   return {
     localUrl,
     boundUrl,
@@ -401,37 +403,16 @@ function maskAt(mask: number, row: number, col: number) {
   }
 }
 
-function buildBase(version: number) {
-  const size = 17 + version * 4
-  const modules = Array.from({ length: size }, () => Array.from({ length: size }, () => false))
-  const isFunction = Array.from({ length: size }, () => Array.from({ length: size }, () => false))
-
-  const mark = (row: number, col: number, dark: boolean) => {
-    if (row < 0 || row >= size || col < 0 || col >= size) return
-    modules[row][col] = dark
-    isFunction[row][col] = true
-  }
-
-  const finder = (top: number, left: number) => {
-    for (let dr = -1; dr <= 7; dr += 1) {
-      for (let dc = -1; dc <= 7; dc += 1) {
-        const inside = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6
-        const dark =
-          inside && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4))
-        mark(top + dr, left + dc, dark)
-      }
+function drawFinder(mark: (row: number, col: number, dark: boolean) => void, top: number, left: number) {
+  for (let dr = -1; dr <= 7; dr += 1) {
+    for (let dc = -1; dc <= 7; dc += 1) {
+      const inside = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6
+      const dark = inside && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4))
+      mark(top + dr, left + dc, dark)
     }
   }
-
-  finder(0, 0)
-  finder(0, size - 7)
-  finder(size - 7, 0)
-
-  for (let i = 8; i < size - 8; i += 1) {
-    mark(6, i, i % 2 === 0)
-    mark(i, 6, i % 2 === 0)
-  }
-
+}
+function drawAlignment(version: number, mark: (row: number, col: number, dark: boolean) => void) {
   const positions = ALIGNMENT[version]
   const last = positions[positions.length - 1]
   for (const row of positions) {
@@ -439,34 +420,54 @@ function buildBase(version: number) {
       if ((row === 6 && col === 6) || (row === 6 && col === last) || (row === last && col === 6)) continue
       for (let dr = -2; dr <= 2; dr += 1) {
         for (let dc = -2; dc <= 2; dc += 1) {
-          const dark = Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0)
-          mark(row + dr, col + dc, dark)
+          mark(row + dr, col + dc, Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0))
         }
       }
     }
   }
+}
 
+function reserveFormatAreas(size: number, mark: (row: number, col: number, dark: boolean) => void) {
   // Reserve both format-information copies; the chosen mask writes the values.
   for (let i = 0; i < 15; i += 1) {
     if (i < 6) mark(i, 8, false)
     else if (i < 8) mark(i + 1, 8, false)
     else mark(size - 15 + i, 8, false)
-
     if (i < 8) mark(8, size - 1 - i, false)
     else if (i === 8) mark(8, 7, false)
     else mark(8, 14 - i, false)
   }
   mark(size - 8, 8, true) // dark module
-
-  if (version >= 7) {
-    const bits = qrVersionBits(version)
-    for (let i = 0; i < 18; i += 1) {
-      const dark = ((bits >>> i) & 1) === 1
-      mark(Math.floor(i / 3), (i % 3) + size - 11, dark)
-      mark((i % 3) + size - 11, Math.floor(i / 3), dark)
-    }
+}
+function drawVersionInfo(version: number, size: number, mark: (row: number, col: number, dark: boolean) => void) {
+  if (version < 7) return
+  const bits = qrVersionBits(version)
+  for (let i = 0; i < 18; i += 1) {
+    const dark = ((bits >>> i) & 1) === 1
+    mark(Math.floor(i / 3), (i % 3) + size - 11, dark)
+    mark((i % 3) + size - 11, Math.floor(i / 3), dark)
   }
+}
 
+function buildBase(version: number) {
+  const size = 17 + version * 4
+  const modules = Array.from({ length: size }, () => Array.from({ length: size }, () => false))
+  const isFunction = Array.from({ length: size }, () => Array.from({ length: size }, () => false))
+  const mark = (row: number, col: number, dark: boolean) => {
+    if (row < 0 || row >= size || col < 0 || col >= size) return
+    modules[row][col] = dark
+    isFunction[row][col] = true
+  }
+  drawFinder(mark, 0, 0)
+  drawFinder(mark, 0, size - 7)
+  drawFinder(mark, size - 7, 0)
+  for (let i = 8; i < size - 8; i += 1) {
+    mark(6, i, i % 2 === 0)
+    mark(i, 6, i % 2 === 0)
+  }
+  drawAlignment(version, mark)
+  reserveFormatAreas(size, mark)
+  drawVersionInfo(version, size, mark)
   return { modules, isFunction }
 }
 
@@ -518,53 +519,43 @@ function placeData(modules: boolean[][], isFunction: boolean[][], codewords: num
   }
 }
 
-function penalty(modules: boolean[][]) {
+function runPenalty(size: number, cell: (row: number, col: number) => boolean) {
+  let score = 0
+  for (let a = 0; a < size; a += 1) {
+    let run = 1
+    for (let b = 1; b < size; b += 1) {
+      if (cell(a, b) === cell(a, b - 1)) run += 1
+      else {
+        if (run >= 5) score += 3 + (run - 5)
+        run = 1
+      }
+    }
+    if (run >= 5) score += 3 + (run - 5)
+  }
+  return score
+}
+
+function blockPenalty(modules: boolean[][]) {
   const size = modules.length
   let score = 0
-
-  for (let row = 0; row < size; row += 1) {
-    let run = 1
-    for (let col = 1; col < size; col += 1) {
-      if (modules[row][col] === modules[row][col - 1]) run += 1
-      else {
-        if (run >= 5) score += 3 + (run - 5)
-        run = 1
-      }
-    }
-    if (run >= 5) score += 3 + (run - 5)
-  }
-
-  for (let col = 0; col < size; col += 1) {
-    let run = 1
-    for (let row = 1; row < size; row += 1) {
-      if (modules[row][col] === modules[row - 1][col]) run += 1
-      else {
-        if (run >= 5) score += 3 + (run - 5)
-        run = 1
-      }
-    }
-    if (run >= 5) score += 3 + (run - 5)
-  }
-
   for (let row = 0; row < size - 1; row += 1) {
     for (let col = 0; col < size - 1; col += 1) {
       const value = modules[row][col]
-      if (
-        modules[row][col + 1] === value &&
-        modules[row + 1][col] === value &&
-        modules[row + 1][col + 1] === value
-      ) {
+      if (modules[row][col + 1] === value && modules[row + 1][col] === value && modules[row + 1][col + 1] === value) {
         score += 3
       }
     }
   }
+  return score
+}
 
+function patternPenalty(modules: boolean[][]) {
+  const size = modules.length
   const pattern = [true, false, true, true, true, false, true, false, false, false, false]
   const reversed = [...pattern].reverse()
   const matches = (value: boolean[], start: number) =>
-    pattern.every((expected, index) => value[start + index] === expected) ||
-    reversed.every((expected, index) => value[start + index] === expected)
-
+    pattern.every((expected, index) => value[start + index] === expected) || reversed.every((expected, index) => value[start + index] === expected)
+  let score = 0
   for (let row = 0; row < size; row += 1) {
     for (let col = 0; col + 11 <= size; col += 1) {
       if (matches(modules[row].slice(col, col + 11), 0)) score += 40
@@ -576,7 +567,15 @@ function penalty(modules: boolean[][]) {
       if (matches(column.slice(row, row + 11), 0)) score += 40
     }
   }
+  return score
+}
 
+function penalty(modules: boolean[][]) {
+  const size = modules.length
+  let score = runPenalty(size, (row, col) => modules[row][col])
+  score += runPenalty(size, (row, col) => modules[col][row])
+  score += blockPenalty(modules)
+  score += patternPenalty(modules)
   let dark = 0
   for (const row of modules) for (const value of row) if (value) dark += 1
   score += Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5) * 10
