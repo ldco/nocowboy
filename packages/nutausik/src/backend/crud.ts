@@ -107,7 +107,7 @@ const TASK_INSERT_COLS = ['slug', 'story_id', 'title', 'status', 'stack', 'compl
 
 export function taskAdd(be: SQLiteBackend, slug: string, title: string, fields?: Partial<Pick<TaskRow, 'story_id' | 'stack' | 'complexity' | 'role' | 'goal' | 'acceptance_criteria' | 'tier' | 'call_budget' | 'defect_of' | 'scope' | 'scope_exclude' | 'feature_id' | 'kind'>>): void {
   const now = utcnowIso()
-  const f = fields ?? {}
+  const f = { ...fields }
   const vals: unknown[] = [slug, f.story_id ?? null, title, 'planning', f.stack ?? null, f.complexity ?? null, f.role ?? null, f.goal ?? null, f.acceptance_criteria ?? null, f.scope ?? null, f.scope_exclude ?? null, null, null, f.tier ?? null, f.call_budget ?? null, null, null, f.defect_of ?? null, null, f.feature_id ?? null, f.kind ?? 'internal', now, now]
   be.db.prepare(`INSERT INTO tasks (${TASK_INSERT_COLS.join(',')}) VALUES (${TASK_INSERT_COLS.map(() => '?').join(',')})`).run(...vals)
 }

@@ -5,6 +5,7 @@ import { ServiceError, utcnowIso, safeSingleLine } from '../utils/helpers.js'
 import { validateSlug, validateTaskAddInputs, validateContent } from './validation.js'
 import { runVerifyForTask } from './verification.js'
 import { readRoadmapFeatures } from './roadmap-features.js'
+import { toNullable } from './task-add-fields.js'
 import { VALID_TASK_KINDS, type VerificationResult } from '../types/index.js'
 import {
   CERTIFICATION_EVIDENCE_REFUSAL,
@@ -40,7 +41,6 @@ const LIFECYCLE_TRANSITIONS: Record<string, string[]> = {
 
 /** The observable memory endpoint statuses accepted by task_done. */
 const VALID_MEMORY_STATUSES = ['available', 'degraded', 'unavailable'] as const
-
 function requireStatusTransition(from: string, to: string): void {
   const allowed = LIFECYCLE_TRANSITIONS[from]
   if (!allowed?.includes(to)) {
@@ -92,17 +92,17 @@ export function taskAdd(
 
   crud.taskAdd(be, slug, safeSingleLine(title), {
     story_id: storyId,
-    stack: fields?.stack ?? null,
-    complexity: (fields?.complexity as 'simple' | 'medium' | 'complex' | null) ?? null,
-    role: fields?.role ?? null,
-    goal: fields?.goal ?? null,
-    acceptance_criteria: fields?.acceptanceCriteria ?? null,
-    tier: (fields?.tier as 'trivial' | 'light' | 'moderate' | 'substantial' | 'deep' | null) ?? null,
-    call_budget: fields?.callBudget ?? null,
-    defect_of: fields?.defectOf ?? null,
-    scope: fields?.scope ?? null,
-    scope_exclude: fields?.scopeExclude ?? null,
-    feature_id: fields?.featureId ?? null,
+    stack: toNullable(fields?.stack),
+    complexity: toNullable(fields?.complexity) as 'simple' | 'medium' | 'complex' | null,
+    role: toNullable(fields?.role),
+    goal: toNullable(fields?.goal),
+    acceptance_criteria: toNullable(fields?.acceptanceCriteria),
+    tier: toNullable(fields?.tier) as 'trivial' | 'light' | 'moderate' | 'substantial' | 'deep' | null,
+    call_budget: toNullable(fields?.callBudget),
+    defect_of: toNullable(fields?.defectOf),
+    scope: toNullable(fields?.scope),
+    scope_exclude: toNullable(fields?.scopeExclude),
+    feature_id: toNullable(fields?.featureId),
     kind: (kind as 'product' | 'internal' | 'research'),
   })
 

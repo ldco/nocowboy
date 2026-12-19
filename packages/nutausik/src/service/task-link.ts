@@ -36,15 +36,8 @@ export interface LinkedFeatureTask {
   duplicates: string[]
 }
 
-/**
- * Create or reuse the one task linked to a roadmap feature. A repeat call is
- * idempotent: it never creates a second row for the same feature.
- */
-export function linkFeatureTask(be: SQLiteBackend, options: LinkFeatureTaskOptions): LinkedFeatureTask {
-  const featureId = options.featureId.trim()
-  if (!featureId) throw new ServiceError('A roadmap feature id is required.')
-
-  const roadmap = readRoadmapFeatures(options.projectRoot)
+function resolveFeature(projectRoot: string, featureId: string) {
+  const roadmap = readRoadmapFeatures(projectRoot)
   if (roadmap.error) {
     throw new ServiceError(
       `QG-0 BLOCKED: cannot prove roadmap feature '${featureId}': ${roadmap.error}. ` +
@@ -58,68 +51,96 @@ export function linkFeatureTask(be: SQLiteBackend, options: LinkFeatureTaskOptio
       `Add the item to the roadmap first (nocowboy roadmap import) or use kind='internal'/'research'.`,
     )
   }
+  return feature
+}
 
+/**
+ * Create or reuse the one task linked to a roadmap feature. A repeat call is
+ * idempotent: it never creates a second row for the same feature.
+ */
+export function linkFeatureTask(be: SQLiteBackend, options: LinkFeatureTaskOptions): LinkedFeatureTask {
+  const featureId = options.featureId.trim()
+  if (!featureId) throw new ServiceError('A roadmap feature id is required.')
+
+  const feature = resolveFeature(options.projectRoot, featureId)
   const slug = roadmapTaskSlug(featureId)
   const linked = crud.taskListByFeature(be, featureId)
   const canonical = linked.find((task) => task.slug === slug)
   const chosen = canonical ?? linked[0]
   const duplicates = linked.map((task) => task.slug).filter((name) => name !== chosen?.slug)
 
-  if (chosen) {
-    // Refresh the context fields only when the caller supplied them; never
-    // overwrite a task the worker has already edited.
-    const patch: Record<string, unknown> = { feature_id: featureId, kind: 'product' }
-    if (options.title) patch.title = options.title
-    if (options.goal) patch.goal = options.goal
-    if (options.acceptanceCriteria) patch.acceptance_criteria = options.acceptanceCriteria
-    crud.taskUpdate(be, chosen.slug, patch)
-    const started = options.start ? startLinked(be, chosen.slug, options.projectRoot) : false
-    const fresh = crud.taskGet(be, chosen.slug)
-    return {
-      slug: chosen.slug,
-      featureId,
-      created: false,
-      started,
-      status: fresh?.status ?? chosen.status,
-      duplicates,
-    }
-  }
+  if (chosen) return refreshLinked(be, chosen, featureId, duplicates, options)
 
   // A slug collision with an archived task is the only way taskAdd can fail
   // here. Reuse that row rather than opening a duplicate: archive is history,
   // not a different item.
   const archived = crud.taskGet(be, slug)
-  if (archived) {
-    crud.taskUpdate(be, slug, {
-      archived_at: null,
-      feature_id: featureId,
-      kind: 'product',
-      ...(options.title ? { title: options.title } : {}),
-      ...(options.goal ? { goal: options.goal } : {}),
-      ...(options.acceptanceCriteria ? { acceptance_criteria: options.acceptanceCriteria } : {}),
-    })
-    const started = options.start ? startLinked(be, slug, options.projectRoot) : false
-    const fresh = crud.taskGet(be, slug)
-    return { slug, featureId, created: false, started, status: fresh?.status ?? 'planning', duplicates: [] }
-  }
+  if (archived) return reviveArchived(be, slug, featureId, options)
 
+  return createLinked(be, slug, featureId, feature, options)
+}
+
+function refreshLinked(
+  be: SQLiteBackend,
+  chosen: { slug: string; status: string },
+  featureId: string,
+  duplicates: string[],
+  options: LinkFeatureTaskOptions,
+): LinkedFeatureTask {
+  // Refresh the context fields only when the caller supplied them; never
+  // overwrite a task the worker has already edited.
+  const patch: Record<string, unknown> = { feature_id: featureId, kind: 'product' }
+  if (options.title) patch.title = options.title
+  if (options.goal) patch.goal = options.goal
+  if (options.acceptanceCriteria) patch.acceptance_criteria = options.acceptanceCriteria
+  crud.taskUpdate(be, chosen.slug, patch)
+  const started = options.start ? startLinked(be, chosen.slug, options.projectRoot) : false
+  const fresh = crud.taskGet(be, chosen.slug)
+  return {
+    slug: chosen.slug,
+    featureId,
+    created: false,
+    started,
+    status: fresh?.status ?? chosen.status,
+    duplicates,
+  }
+}
+
+function reviveArchived(
+  be: SQLiteBackend,
+  slug: string,
+  featureId: string,
+  options: LinkFeatureTaskOptions,
+): LinkedFeatureTask {
+  crud.taskUpdate(be, slug, {
+    archived_at: null,
+    feature_id: featureId,
+    kind: 'product',
+    ...(options.title ? { title: options.title } : {}),
+    ...(options.goal ? { goal: options.goal } : {}),
+    ...(options.acceptanceCriteria ? { acceptance_criteria: options.acceptanceCriteria } : {}),
+  })
+  const started = options.start ? startLinked(be, slug, options.projectRoot) : false
+  const fresh = crud.taskGet(be, slug)
+  return { slug, featureId, created: false, started, status: fresh?.status ?? 'planning', duplicates: [] }
+}
+
+function createLinked(
+  be: SQLiteBackend,
+  slug: string,
+  featureId: string,
+  feature: { title?: string; acceptanceCriteria?: string },
+  options: LinkFeatureTaskOptions,
+): LinkedFeatureTask {
   crud.taskAdd(be, slug, options.title || feature.title || featureId, {
     feature_id: featureId,
     kind: 'product',
     goal: options.goal ?? feature.title ?? featureId,
     acceptance_criteria: options.acceptanceCriteria ?? feature.acceptanceCriteria ?? null,
   })
-
   const started = options.start ? startLinked(be, slug, options.projectRoot) : false
   const fresh = crud.taskGet(be, slug)
-  return {
-    slug,
-    featureId,
-    created: true,
-    started,
-    status: fresh?.status ?? 'planning',
-    duplicates: [],
-  }
+  return { slug, featureId, created: true, started, status: fresh?.status ?? 'planning', duplicates: [] }
 }
 
 /** Start the linked task; QG-0 failures propagate with their own explanation. */

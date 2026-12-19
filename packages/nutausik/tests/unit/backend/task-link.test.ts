@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { initFreshSchema, initSchema } from '../../../src/backend/init.js'
 import { runMigrations } from '../../../src/backend/migrations/index.js'
 import * as crud from '../../../src/backend/crud.js'
@@ -10,35 +7,11 @@ import { SCHEMA_VERSION } from '../../../src/types/index.js'
 import type { SQLiteBackend } from '../../../src/backend/database.js'
 import * as serviceTask from '../../../src/service/task.js'
 import { linkFeatureTask } from '../../../src/service/task-link.js'
-
-function createBackend(): SQLiteBackend {
-  const db = new Database(':memory:')
-  initFreshSchema(db)
-  return { db, dbPath: ':memory:', close: () => db.close(), inTransaction: <T>(fn: () => T) => db.transaction(fn)() } as SQLiteBackend
-}
-
-function columns(be: SQLiteBackend, table: string): string[] {
-  return (be.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((row) => row.name)
-}
-
-const roots: string[] = []
-
-function project(features: unknown[]): string {
-  const root = mkdtempSync(join(tmpdir(), 'nutausik-link-'))
-  roots.push(root)
-  mkdirSync(join(root, '.nutausik'), { recursive: true })
-  mkdirSync(join(root, 'docs'), { recursive: true })
-  writeFileSync(join(root, 'docs', 'roadmap.json'), JSON.stringify({ versions: [], features }, null, 2) + '\n')
-  return root
-}
-
-function readRoadmap(root: string): { features: Array<{ id: string; status: string }> } {
-  return JSON.parse(readFileSync(join(root, 'docs', 'roadmap.json'), 'utf-8'))
-}
+import { cleanupProjects, columns, createBackend, project, readRoadmap } from './task-link.helpers.js'
 
 beforeEach(() => {})
 afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+  cleanupProjects()
 })
 
 describe('task schema — feature link', () => {

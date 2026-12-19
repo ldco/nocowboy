@@ -14,24 +14,30 @@ import * as queries from '../backend/queries.js'
  *  - Active decisions (2)
  *  - Task summary bar
  */
+function appendActiveTask(
+  blocks: string[],
+  activeTask: { slug: string; title: string; goal: string | null; acceptance_criteria: string | null; plan: string | null } | undefined,
+): void {
+  if (!activeTask) {
+    blocks.push('No active task.')
+    return
+  }
+  blocks.push(`Active task: ${activeTask.slug} — ${activeTask.title}`)
+  if (activeTask.goal) blocks.push(`  Goal: ${activeTask.goal}`)
+  if (activeTask.acceptance_criteria) blocks.push(`  AC: ${activeTask.acceptance_criteria}`)
+  const steps = activeTask.plan ? JSON.parse(activeTask.plan) : []
+  if (Array.isArray(steps) && steps.length > 0) {
+    blocks.push(`  Plan steps:`)
+    steps.forEach((s: string, i: number) => blocks.push(`    ${i + 1}. ${s}`))
+  }
+}
+
 export function contextInject(be: SQLiteBackend): string {
   const blocks: string[] = ['<nutausik_context>']
   const allTasks = crud.taskList(be, {})
 
   // ── Active task ──────────────────────────────────────────────
-  const activeTask = allTasks.find((t) => t.status === 'active')
-  if (activeTask) {
-    blocks.push(`Active task: ${activeTask.slug} — ${activeTask.title}`)
-    if (activeTask.goal) blocks.push(`  Goal: ${activeTask.goal}`)
-    if (activeTask.acceptance_criteria) blocks.push(`  AC: ${activeTask.acceptance_criteria}`)
-    const steps = activeTask.plan ? JSON.parse(activeTask.plan) : []
-    if (Array.isArray(steps) && steps.length > 0) {
-      blocks.push(`  Plan steps:`)
-      steps.forEach((s: string, i: number) => blocks.push(`    ${i + 1}. ${s}`))
-    }
-  } else {
-    blocks.push('No active task.')
-  }
+  appendActiveTask(blocks, allTasks.find((t) => t.status === 'active'))
 
   // ── TODO: Planning tasks ─────────────────────────────────────
   const planningTasks = allTasks.filter((t) => t.status === 'planning')

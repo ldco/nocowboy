@@ -1,27 +1,7 @@
-/*
-- method definitions (including singleton methods and aliases, with associated comments)
-- class definitions (including singleton classes, with associated comments)
-- module definitions
-- constants
-- global variables
-- instance variables
-- class variables
-- symbols
-- blocks, procs, and lambdas
-- mixins (include, extend, prepend)
-- metaprogramming constructs (define_method, method_missing)
-- attribute accessors (attr_reader, attr_writer, attr_accessor)
-- class macros (has_many, belongs_to, etc. in Rails-like code)
-- exception handling (begin/rescue/ensure)
-- keyword arguments
-- splat operators
-- hash rocket and JSON-style hashes
-- string interpolation
-- regular expressions
-- Ruby 2.7+ pattern matching
-- Ruby 3.0+ endless methods
-- Ruby 3.1+ pin operator and shorthand hash syntax
-*/
+/* Ruby tree-sitter query: definitions, constants, variables, symbols, blocks,
+   mixins, metaprogramming, attribute accessors, class macros, exceptions,
+   keyword args, splats, hashes, interpolation, regexes, pattern matching,
+   endless methods, and Ruby 3.1+ pin operator and shorthand hash syntax. */
 export default `
 ; Method definitions
 (method
