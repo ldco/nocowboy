@@ -6,6 +6,7 @@ import type { Payload, VectorStoreSearchResult } from "../interfaces"
 import { DEFAULT_MAX_SEARCH_RESULTS, DEFAULT_SEARCH_MIN_SCORE } from "../constants"
 import { Log } from "../../util/log"
 import type { EmbeddingProfile } from "../embedding-profile"
+import { extractVectorSize } from "./collection-info"
 
 const log = Log.create({ service: "qdrant-store" })
 
@@ -246,13 +247,7 @@ export class QdrantVectorStore implements IVectorStore {
     const info = await this.getCollectionInfo()
     if (!info) throw new Error("Baseline Qdrant collection does not exist")
 
-    const vectors = info.config?.params?.vectors
-    const size =
-      typeof vectors === "number"
-        ? vectors
-        : vectors && typeof vectors === "object" && "size" in vectors && typeof vectors.size === "number"
-          ? vectors.size
-          : 0
+    const size = extractVectorSize(info.config?.params?.vectors)
     if (size !== this.vectorSize) throw new Error("Baseline Qdrant vector dimension does not match the worktree")
 
     const payload = await this.getMetadataPayload()
@@ -279,21 +274,7 @@ export class QdrantVectorStore implements IVectorStore {
         created = true
       } else {
         // Collection exists, check vector size
-        const vectorsConfig = collectionInfo.config?.params?.vectors
-        let existingVectorSize: number
-
-        if (typeof vectorsConfig === "number") {
-          existingVectorSize = vectorsConfig
-        } else if (
-          vectorsConfig &&
-          typeof vectorsConfig === "object" &&
-          "size" in vectorsConfig &&
-          typeof vectorsConfig.size === "number"
-        ) {
-          existingVectorSize = vectorsConfig.size
-        } else {
-          existingVectorSize = 0 // Fallback for unknown configuration
-        }
+        const existingVectorSize = extractVectorSize(collectionInfo.config?.params?.vectors)
 
         if (existingVectorSize === this.vectorSize) {
           const pointCount = collectionInfo.points_count ?? 0

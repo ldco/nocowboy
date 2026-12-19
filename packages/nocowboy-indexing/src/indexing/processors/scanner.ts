@@ -2,12 +2,7 @@ import type { Ignore } from "ignore"
 import { stat, readFile } from "fs/promises"
 import path from "path"
 import { glob } from "glob"
-import {
-  generateNormalizedAbsolutePath,
-  generateRelativeFilePath,
-  generateRelativeIgnorePath,
-} from "../shared/get-relative-path"
-import { scannerExtensions } from "../shared/supported-extensions"
+import { generateNormalizedAbsolutePath, generateRelativeFilePath } from "../shared/get-relative-path"
 import type { CodeBlock, ICodeParser, IEmbedder, IVectorStore, IDirectoryScanner } from "../interfaces"
 import { createHash } from "crypto"
 import { v5 as uuidv5 } from "uuid"
@@ -29,6 +24,7 @@ import { FileIgnore } from "../../file/ignore"
 import { Log } from "../../util/log"
 import { sanitizeErrorMessage } from "../shared/validation-helpers"
 import type { IndexingTelemetryMeta, IndexingTelemetryMode, IndexingTelemetryReporter } from "../interfaces/telemetry"
+import { filterSupportedPaths, sweepDeletedFiles } from "./scanner-helpers"
 
 const log = Log.create({ service: "indexing-scanner" })
 
@@ -166,20 +162,7 @@ export class DirectoryScanner implements IDirectoryScanner {
     })
 
     // Filter by supported extensions, ignore patterns, and excluded directories
-    const supportedPaths = allPaths.filter((filePath) => {
-      const ext = path.extname(filePath).toLowerCase()
-      const relativeFilePath = generateRelativeIgnorePath(filePath, scanWorkspace)
-      if (!relativeFilePath) {
-        return false
-      }
-
-      // Check if file is in an ignored directory using FileIgnore
-      if (FileIgnore.match(relativeFilePath)) {
-        return false
-      }
-
-      return scannerExtensions.includes(ext) && !this.ignoreInstance.ignores(relativeFilePath)
-    })
+    const supportedPaths = filterSupportedPaths(allPaths, scanWorkspace, this.ignoreInstance)
     log.info("discovered candidate files for indexing", {
       workspacePath: scanWorkspace,
       discoveredFiles: allPaths.length,
@@ -564,36 +547,7 @@ export class DirectoryScanner implements IDirectoryScanner {
     // Handle deleted files. A truncated scan did not examine the tail, so it
     // must not delete cached entries that are merely outside the cap.
     const oldHashes = truncated ? {} : this.cacheManager.getAllHashes()
-    for (const cachedFilePath of Object.keys(oldHashes)) {
-      if (!processedFiles.has(cachedFilePath)) {
-        // File was deleted or is no longer supported/indexed
-        if (this.vectorStore) {
-          try {
-            await this.vectorStore.deletePointsByFilePath(cachedFilePath)
-            this.cacheManager.deleteHash(cachedFilePath)
-          } catch (error: any) {
-            const errorStatus = error?.status || error?.response?.status || error?.statusCode
-            const errorMessage = error instanceof Error ? error.message : String(error)
-
-            log.error(`Failed to delete points for ${cachedFilePath} in workspace ${scanWorkspace}`, {
-              error: sanitizeErrorMessage(errorMessage),
-              stack: error instanceof Error ? sanitizeErrorMessage(error.stack || "") : undefined,
-              location: "scanDirectory:deleteRemovedFiles",
-              errorStatus,
-            })
-
-            if (onError) {
-              // Report error to error handler
-              onError(
-                error instanceof Error
-                  ? new Error(`${error.message} (Workspace: ${scanWorkspace}, File: ${cachedFilePath})`)
-                  : new Error(`Unknown error deleting points for ${cachedFilePath} (Workspace: ${scanWorkspace})`),
-              )
-            }
-          }
-        }
-      }
-    }
+    await sweepDeletedFiles(processedFiles, oldHashes, this.vectorStore, this.cacheManager, scanWorkspace, onError)
 
     log.info("directory scan complete", {
       workspacePath: scanWorkspace,

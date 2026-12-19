@@ -13,6 +13,7 @@ import { withValidationErrorHandling, type HttpError, formatEmbeddingError } fro
 import { Mutex } from "async-mutex"
 import { DEFAULT_HEADERS } from "../../headers"
 import { Log } from "../../util/log"
+import { decodeEmbeddings } from "./embedding-response"
 
 const log = Log.create({ service: "embedder-openrouter" })
 
@@ -190,31 +191,13 @@ export class OpenRouterEmbedder implements IEmbedder {
       await this.waitForGlobalRateLimit()
 
       try {
-        // Build the request parameters
-        const requestParams: any = {
-          input: batchTexts,
-          model: model,
-          encoding_format: "float",
-        }
-
-        if (this.dimensions !== undefined) {
-          requestParams.dimensions = this.dimensions
-        }
-
-        // Add provider routing if a specific provider is set
-        if (this.specificProvider) {
-          requestParams.provider = {
-            order: [this.specificProvider],
-            only: [this.specificProvider],
-            allow_fallbacks: false,
-          }
-        }
+        const requestParams = this._buildRequestParams(batchTexts, model)
 
         const response = (await this.embeddingsClient.embeddings.create(requestParams)) as OpenRouterEmbeddingResponse
         const err = response.error
         const msg = typeof err === "string" ? err : err?.message
         const code = typeof err === "object" && err ? err.code : undefined
-        if (!response.data || response.data.length === 0) {
+        if (!response.data?.length) {
           log.warn("OpenRouter embedder batch returned invalid response", {
             location: "OpenRouterEmbedder:_embedBatchWithRetries",
             model,
@@ -229,25 +212,7 @@ export class OpenRouterEmbedder implements IEmbedder {
         }
 
         // Normalize base64 embeddings if OpenRouter returns them despite the float request.
-        const processedEmbeddings = response.data.map((item: EmbeddingItem) => {
-          if (typeof item.embedding === "string") {
-            const buffer = Buffer.from(item.embedding, "base64")
-
-            // Create Float32Array view over the buffer
-            const float32Array = new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4)
-
-            return {
-              ...item,
-              embedding: Array.from(float32Array),
-            }
-          }
-          return item
-        })
-
-        // Replace the original data with processed embeddings
-        response.data = processedEmbeddings
-
-        const embeddings = response.data.map((item) => item.embedding as number[])
+        const embeddings = decodeEmbeddings(response.data)
 
         return {
           embeddings: embeddings,
@@ -302,25 +267,7 @@ export class OpenRouterEmbedder implements IEmbedder {
         const testTexts = ["test"]
         const modelToUse = this.defaultModelId
 
-        // Build the request parameters
-        const requestParams: any = {
-          input: testTexts,
-          model: modelToUse,
-          encoding_format: "float",
-        }
-
-        if (this.dimensions !== undefined) {
-          requestParams.dimensions = this.dimensions
-        }
-
-        // Add provider routing if a specific provider is set
-        if (this.specificProvider) {
-          requestParams.provider = {
-            order: [this.specificProvider],
-            only: [this.specificProvider],
-            allow_fallbacks: false,
-          }
-        }
+        const requestParams = this._buildRequestParams(testTexts, modelToUse)
 
         const response = (await this.embeddingsClient.embeddings.create(requestParams, {
           timeout: REMOTE_EMBEDDER_VALIDATION_TIMEOUT_MS,
@@ -328,7 +275,7 @@ export class OpenRouterEmbedder implements IEmbedder {
         })) as OpenRouterEmbeddingResponse
 
         // Check if we got a valid response
-        if (!response?.data || response.data.length === 0) {
+        if (!response?.data?.length) {
           const err = response?.error
           const msg = typeof err === "string" ? err : err?.message
           const code = typeof err === "object" && err ? err.code : undefined
@@ -365,6 +312,25 @@ export class OpenRouterEmbedder implements IEmbedder {
     return {
       name: "openrouter",
     }
+  }
+
+  private _buildRequestParams(input: string[], model: string): any {
+    const requestParams: any = {
+      input,
+      model,
+      encoding_format: "float",
+    }
+    if (this.dimensions !== undefined) {
+      requestParams.dimensions = this.dimensions
+    }
+    if (this.specificProvider) {
+      requestParams.provider = {
+        order: [this.specificProvider],
+        only: [this.specificProvider],
+        allow_fallbacks: false,
+      }
+    }
+    return requestParams
   }
 
   /**

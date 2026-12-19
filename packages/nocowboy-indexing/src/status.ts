@@ -41,6 +41,14 @@ export function disabledIndexingStatus(message = "Indexing disabled."): Indexing
   }
 }
 
+const STATUS_PRESETS: Record<string, { state: IndexingStatus["state"]; message: string }> = {
+  Error: { state: "Error", message: "Indexing failed." },
+  Indexing: { state: "In Progress", message: "Indexing in progress." },
+  Standby: { state: "Standby", message: "Indexing paused." },
+}
+
+const COMPLETE_PRESET = { state: "Complete" as const, message: "Index up-to-date." }
+
 export function normalizeIndexingStatus(manager: StatusSource): IndexingStatus {
   const cfg = manager.getCurrentStatus()
   const files = cfg.currentItemUnit === "files"
@@ -52,41 +60,13 @@ export function normalizeIndexingStatus(manager: StatusSource): IndexingStatus {
     return disabledIndexingStatus(cfg.message || "Indexing disabled.")
   }
 
-  if (cfg.systemStatus === "Error") {
-    return {
-      state: "Error",
-      message: cfg.message || "Indexing failed.",
-      processedFiles,
-      totalFiles,
-      percent,
-    }
-  }
-
-  if (cfg.systemStatus === "Indexing") {
-    return {
-      state: "In Progress",
-      message: cfg.message || "Indexing in progress.",
-      processedFiles,
-      totalFiles,
-      percent,
-    }
-  }
-
-  if (cfg.systemStatus === "Standby") {
-    return {
-      state: "Standby",
-      message: cfg.message || "Indexing paused.",
-      processedFiles,
-      totalFiles,
-      percent,
-    }
-  }
-
+  const preset = STATUS_PRESETS[cfg.systemStatus] ?? COMPLETE_PRESET
+  const isCompleteWithoutFiles = preset.state === "Complete" && totalFiles === 0
   return {
-    state: "Complete",
-    message: cfg.message || "Index up-to-date.",
+    state: preset.state,
+    message: cfg.message || preset.message,
     processedFiles,
     totalFiles,
-    percent: totalFiles > 0 ? percent : 100,
+    percent: isCompleteWithoutFiles ? 100 : percent,
   }
 }

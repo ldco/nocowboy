@@ -1,8 +1,9 @@
 import type { EmbedderInfo, EmbeddingResponse, IEmbedder } from "../interfaces"
 import { getModelQueryPrefix } from "../model-registry"
-import { MAX_ITEM_TOKENS, OLLAMA_EMBEDDER_REQUEST_TIMEOUT_MS } from "../constants"
+import { OLLAMA_EMBEDDER_REQUEST_TIMEOUT_MS } from "../constants"
 import { withValidationErrorHandling, sanitizeErrorMessage } from "../shared/validation-helpers"
 import { Log } from "../../util/log"
+import { applyModelPrefix, throwOllamaEmbeddingError } from "./ollama-helpers"
 
 const log = Log.create({ service: "embedder-ollama" })
 
@@ -50,22 +51,7 @@ export class CodeIndexOllamaEmbedder implements IEmbedder {
 
     // Apply model-specific query prefix if required
     const queryPrefix = getModelQueryPrefix("ollama", modelToUse)
-    const processedTexts = queryPrefix
-      ? texts.map((text, index) => {
-          // Prevent double-prefixing
-          if (text.startsWith(queryPrefix)) {
-            return text
-          }
-          const prefixedText = `${queryPrefix}${text}`
-          const estimatedTokens = Math.ceil(prefixedText.length / 4)
-          if (estimatedTokens > MAX_ITEM_TOKENS) {
-            log.warn(`Text at index ${index} with prefix exceeds token limit (${estimatedTokens} > ${MAX_ITEM_TOKENS})`)
-            // Return original text if adding prefix would exceed limit
-            return text
-          }
-          return prefixedText
-        })
-      : texts
+    const processedTexts = applyModelPrefix(texts, queryPrefix)
 
     try {
       // Add timeout to prevent indefinite hanging
@@ -114,20 +100,8 @@ export class CodeIndexOllamaEmbedder implements IEmbedder {
         location: "OllamaEmbedder:createEmbeddings",
       })
 
-      // Handle specific error types with better messages
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("Connection to embedding service failed (timeout)")
-      } else if (
-        error instanceof Error &&
-        (error.message.includes("fetch failed") || ("code" in error && error.code === "ECONNREFUSED"))
-      ) {
-        throw new Error(`Ollama service is not running at ${this.baseUrl}`)
-      } else if (error instanceof Error && "code" in error && error.code === "ENOTFOUND") {
-        throw new Error(`Ollama host not found at ${this.baseUrl}`)
-      }
-
       // Re-throw a more specific error for the caller
-      throw new Error(`Ollama embedding failed: ${error instanceof Error ? error.message : String(error)}`)
+      throwOllamaEmbeddingError(error, this.baseUrl)
     }
   }
 

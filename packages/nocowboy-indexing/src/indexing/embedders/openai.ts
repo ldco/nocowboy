@@ -14,18 +14,10 @@ import { Log } from "../../util/log"
 
 const log = Log.create({ service: "embedder-openai" })
 
-/**
- * OpenAI implementation of the embedder interface with batching and rate limiting
- */
 export class OpenAiEmbedder implements IEmbedder {
   private embeddingsClient: OpenAI
   private readonly defaultModelId: string
 
-  /**
-   * Creates a new OpenAI embedder
-   * @param apiKey The OpenAI API key for authentication
-   * @param modelId Optional model identifier (defaults to "text-embedding-3-small")
-   */
   constructor(apiKey: string, modelId?: string) {
     try {
       this.embeddingsClient = new OpenAI({ apiKey })

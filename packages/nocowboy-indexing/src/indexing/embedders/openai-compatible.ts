@@ -12,6 +12,7 @@ import { getDefaultModelId, getModelQueryPrefix } from "../model-registry"
 import { withValidationErrorHandling, type HttpError, formatEmbeddingError } from "../shared/validation-helpers"
 import { Mutex } from "async-mutex"
 import { Log } from "../../util/log"
+import { decodeEmbeddings } from "./embedding-response"
 
 const log = Log.create({ service: "embedder-openai-compatible" })
 
@@ -294,26 +295,7 @@ export class OpenAICompatibleEmbedder implements IEmbedder {
           })) as OpenAIEmbeddingResponse
         }
 
-        // Convert base64 embeddings to float32 arrays
-        const processedEmbeddings = response.data.map((item: EmbeddingItem) => {
-          if (typeof item.embedding === "string") {
-            const buffer = Buffer.from(item.embedding, "base64")
-
-            // Create Float32Array view over the buffer
-            const float32Array = new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4)
-
-            return {
-              ...item,
-              embedding: Array.from(float32Array),
-            }
-          }
-          return item
-        })
-
-        // Replace the original data with processed embeddings
-        response.data = processedEmbeddings
-
-        const embeddings = response.data.map((item) => item.embedding as number[])
+        const embeddings = decodeEmbeddings(response.data)
 
         return {
           embeddings: embeddings,

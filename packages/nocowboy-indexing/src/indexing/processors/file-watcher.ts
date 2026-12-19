@@ -33,6 +33,7 @@ import { FileIgnore } from "../../file/ignore"
 import { Log } from "../../util/log"
 import type { WorktreeOverlay } from "../worktree-overlay"
 import { sanitizeErrorMessage } from "../shared/validation-helpers"
+import { recordFileProcessingResult } from "./file-watcher-batch"
 
 const log = Log.create({ service: "file-watcher" })
 
@@ -353,8 +354,12 @@ export class FileWatcher implements IFileWatcher {
     successfullyProcessedForUpsert: Array<{ path: string; newHash?: string }>
     processedCount: number
   }> {
-    const pointsForBatchUpsert: PointStruct[] = []
-    const successfullyProcessedForUpsert: Array<{ path: string; newHash?: string }> = []
+    const state = {
+      batchResults,
+      pointsForBatchUpsert: [] as PointStruct[],
+      successfullyProcessedForUpsert: [] as Array<{ path: string; newHash?: string }>,
+      processedCountInBatch,
+    }
     const filesToProcessConcurrently = [...filesToUpsertDetails]
 
     for (let i = 0; i < filesToProcessConcurrently.length; i += this.FILE_PROCESSING_CONCURRENCY_LIMIT) {
@@ -362,7 +367,7 @@ export class FileWatcher implements IFileWatcher {
 
       const chunkProcessingPromises = chunkToProcess.map(async (fileDetail) => {
         this.onBatchProgressUpdate.fire({
-          processedInBatch: processedCountInBatch,
+          processedInBatch: state.processedCountInBatch,
           totalInBatch: totalFilesInBatch,
           currentFile: fileDetail.path,
         })
@@ -384,38 +389,13 @@ export class FileWatcher implements IFileWatcher {
         if (settledResult.status === "fulfilled") {
           const { path, result, error: directError } = settledResult.value
           resultPath = path
-
-          if (directError) {
-            batchResults.push({ path, status: "error", error: directError })
-          } else if (result) {
-            if (result.status === "skipped" || result.status === "local_error") {
-              batchResults.push(result)
-            } else if (result.status === "processed_for_batching" && result.pointsToUpsert) {
-              pointsForBatchUpsert.push(...result.pointsToUpsert)
-              if (result.path && result.newHash) {
-                successfullyProcessedForUpsert.push({ path: result.path, newHash: result.newHash })
-              } else if (result.path && !result.newHash) {
-                successfullyProcessedForUpsert.push({ path: result.path })
-              }
-            } else {
-              batchResults.push({
-                path,
-                status: "error",
-                error: new Error(`Unexpected result status from processFile: ${result.status} for file ${path}`),
-              })
-            }
-          } else {
-            batchResults.push({
-              path,
-              status: "error",
-              error: new Error(`Fulfilled promise with no result or error for file ${path}`),
-            })
-          }
+          recordFileProcessingResult(state, path, result, directError)
         } else {
           const error = settledResult.reason as Error
           const rejectedPath = (settledResult.reason as any)?.path || "unknown"
+          resultPath = rejectedPath
           log.error("a file processing promise was rejected", { error })
-          batchResults.push({
+          state.batchResults.push({
             path: rejectedPath,
             status: "error",
             error: error,
@@ -423,10 +403,10 @@ export class FileWatcher implements IFileWatcher {
         }
 
         if (!pathsToExplicitlyDelete.includes(resultPath || "")) {
-          processedCountInBatch++
+          state.processedCountInBatch++
         }
         this.onBatchProgressUpdate.fire({
-          processedInBatch: processedCountInBatch,
+          processedInBatch: state.processedCountInBatch,
           totalInBatch: totalFilesInBatch,
           currentFile: resultPath,
         })
@@ -434,9 +414,9 @@ export class FileWatcher implements IFileWatcher {
     }
 
     return {
-      pointsForBatchUpsert,
-      successfullyProcessedForUpsert,
-      processedCount: processedCountInBatch,
+      pointsForBatchUpsert: state.pointsForBatchUpsert,
+      successfullyProcessedForUpsert: state.successfullyProcessedForUpsert,
+      processedCount: state.processedCountInBatch,
     }
   }
 
