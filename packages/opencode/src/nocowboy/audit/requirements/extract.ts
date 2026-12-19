@@ -364,7 +364,7 @@ export function extractRequirements(input: ExtractRequirementsInput): ExtractReq
   const adrDir = join(input.root, "docs", "adr")
   if (existsSync(adrDir)) {
     const files = readdirSync(adrDir)
-      .filter((file) => /^ADR-\d+.*\.md$/i.test(file) || /^\d{3}-.*\.md$/i.test(file))
+      .filter((file) => /^(?:ADR-\d+|\d{3}-).*\.md$/i.test(file))
       .sort()
     for (const file of files) {
       const source = read(`docs/adr/${file}`)
@@ -384,19 +384,19 @@ export function extractRequirements(input: ExtractRequirementsInput): ExtractReq
     for (const source of extracted.sources) sources.add(source)
   }
 
+  appendProfileRequirements(input, requirements, sources)
+  return { requirements: dedupeById(requirements), sources: [...sources] }
+}
+
+function appendProfileRequirements(input: ExtractRequirementsInput, requirements: Requirement[], sources: Set<RequirementSource>): void {
   const covered = new Set<string>()
   for (const stack of input.stacks ?? []) {
-    requirements.push(stackRequirement(stack))
-    sources.add("profile")
-    covered.add(stack.root)
+    requirements.push(stackRequirement(stack)); sources.add("profile"); covered.add(stack.root)
   }
   for (const module of input.modules ?? []) {
     if (covered.has(module.root)) continue
-    requirements.push(moduleRequirement(input.root, module.name, module.root))
-    sources.add("profile")
+    requirements.push(moduleRequirement(input.root, module.name, module.root)); sources.add("profile")
   }
-
-  return { requirements: dedupeById(requirements), sources: [...sources] }
 }
 
 function dedupeById(requirements: readonly Requirement[]): Requirement[] {

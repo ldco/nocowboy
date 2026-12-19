@@ -37,6 +37,45 @@ function findingRuleCounts(scan: CorpusScan, caseIds: ReadonlySet<string>): Map<
   return counts
 }
 
+function validateSpec(
+  spec: BlockingRuleSpec,
+  registry: AuditRuleRegistry,
+  scan: CorpusScan,
+  byId: ReadonlyMap<string, CorpusCase>,
+): void {
+  const rule = registry.get(spec.language, spec.ruleId)
+  const label = ruleLabel(spec.language, spec.ruleId)
+  if (!rule) throw new PrecisionGateError(`blocking rule ${label} is not registered`)
+  if (rule.blocking !== true) {
+    throw new PrecisionGateError(`rule ${label} is in the blocking policy but registered without blocking: true`)
+  }
+  if (spec.cleanCorpus.length === 0) {
+    throw new PrecisionGateError(`blocking rule ${label} declares no clean-corpus case`)
+  }
+  const caseIds = new Set<string>()
+  for (const id of spec.cleanCorpus) {
+    const corpusCase = byId.get(id)
+    if (!corpusCase) {
+      throw new PrecisionGateError(`blocking rule ${label} references unknown clean-corpus case "${id}"`)
+    }
+    if (corpusCase.verdict !== "clean") {
+      throw new PrecisionGateError(`blocking rule ${label} references "${id}", which is not a clean case`)
+    }
+    if (spec.language !== "any" && corpusCase.language !== spec.language) {
+      throw new PrecisionGateError(
+        `blocking rule ${label} references "${id}" for language ${corpusCase.language}`,
+      )
+    }
+    caseIds.add(id)
+  }
+  const hits = findingRuleCounts(scan, caseIds).get(spec.ruleId) ?? 0
+  if (hits > spec.fpBudget) {
+    throw new PrecisionGateError(
+      `blocking rule ${label} produced ${hits} finding(s) on its clean-corpus cases (budget ${spec.fpBudget})`,
+    )
+  }
+}
+
 /**
  * Prove every blocking rule has clean-corpus evidence that passes.
  *
@@ -53,39 +92,7 @@ export function assertBlockingCoverage(
   const cases = options.cases ?? scan.cases
   const byId = new Map(cases.map((entry) => [entry.id, entry]))
 
-  for (const spec of policy) {
-    const rule = registry.get(spec.language, spec.ruleId)
-    const label = ruleLabel(spec.language, spec.ruleId)
-    if (!rule) throw new PrecisionGateError(`blocking rule ${label} is not registered`)
-    if (rule.blocking !== true) {
-      throw new PrecisionGateError(`rule ${label} is in the blocking policy but registered without blocking: true`)
-    }
-    if (spec.cleanCorpus.length === 0) {
-      throw new PrecisionGateError(`blocking rule ${label} declares no clean-corpus case`)
-    }
-    const caseIds = new Set<string>()
-    for (const id of spec.cleanCorpus) {
-      const corpusCase = byId.get(id)
-      if (!corpusCase) {
-        throw new PrecisionGateError(`blocking rule ${label} references unknown clean-corpus case "${id}"`)
-      }
-      if (corpusCase.verdict !== "clean") {
-        throw new PrecisionGateError(`blocking rule ${label} references "${id}", which is not a clean case`)
-      }
-      if (spec.language !== "any" && corpusCase.language !== spec.language) {
-        throw new PrecisionGateError(
-          `blocking rule ${label} references "${id}" for language ${corpusCase.language}`,
-        )
-      }
-      caseIds.add(id)
-    }
-    const hits = findingRuleCounts(scan, caseIds).get(spec.ruleId) ?? 0
-    if (hits > spec.fpBudget) {
-      throw new PrecisionGateError(
-        `blocking rule ${label} produced ${hits} finding(s) on its clean-corpus cases (budget ${spec.fpBudget})`,
-      )
-    }
-  }
+  for (const spec of policy) validateSpec(spec, registry, scan, byId)
 
   const declared = new Set(policy.map((entry) => `${entry.language}\u0000${entry.ruleId}`))
   for (const rule of registry.rules()) {

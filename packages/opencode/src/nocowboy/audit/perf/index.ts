@@ -326,97 +326,95 @@ function buildCoverage(input: {
         entries.push(metricRow(row, input.read.measurements, counts))
         break
       case "static":
-        entries.push({
-          id: row.id,
-          title: row.title,
-          status: input.htmlFiles + input.cssFiles > 0 ? "checked" : "empty",
-          files: input.htmlFiles + input.cssFiles,
-          findings: input.staticFindings.length,
-          ...(input.htmlFiles + input.cssFiles > 0 ? {} : { reason: row.needs }),
-        })
+        entries.push(staticRow(row, input))
         break
-      case "reused": {
-        const ruleId = row.reusedRule ?? ""
-        if (!input.related) {
-          entries.push({ id: row.id, title: row.title, status: "unchecked", files: 0, findings: 0, reason: row.needs })
-          break
-        }
-        // A checked row carries no `reason`: the reused rule is named in the
-        // result's `reused` list and in the section footer, and the shared
-        // CoverageEntry contract reserves `reason` for unchecked/manual rows.
-        entries.push({
-          id: row.id,
-          title: row.title,
-          status: "checked",
-          files: 0,
-          findings: input.related.filter((finding) => finding.ruleId === ruleId).length,
-        })
+      case "reused":
+        entries.push(reusedRow(row, input))
         break
-      }
-      case "budgets": {
-        if (input.read.measurements.length === 0) {
-          entries.push({ id: row.id, title: row.title, status: "unchecked", files: 0, findings: 0, reason: row.needs })
-          break
-        }
-        if (input.unbudgeted.length > 0) {
-          entries.push({
-            id: row.id,
-            title: row.title,
-            status: "unchecked",
-            files: input.budgetArtifacts,
-            findings: 0,
-            reason: `${input.unbudgeted.length} measured metric(s) have no budget: ${input.unbudgeted.map((entry) => entry.metric).join(", ")}`,
-          })
-          break
-        }
-        entries.push({ id: row.id, title: row.title, status: "checked", files: input.budgetArtifacts, findings: 0 })
+      case "budgets":
+        entries.push(budgetsRow(row, input))
         break
-      }
-      case "trend": {
-        if (!input.read.baseline) {
-          // A trend that was not computed because two artifacts claimed the
-          // baseline is named as an ambiguity, not as "no baseline artifact":
-          // the reader would otherwise look for a file that is already there.
-          const baselines = input.read.artifacts.filter((artifact) => artifact.kind === "baseline")
-          const ambiguous = baselines.length > 1
-          entries.push({
-            id: row.id,
-            title: row.title,
-            status: "unchecked",
-            files: baselines.length,
-            findings: 0,
-            reason: ambiguous
-              ? `more than one baseline artifact (${baselines.map((artifact) => artifact.path).join(", ")}); the trend was not computed`
-              : row.needs,
-          })
-          break
-        }
-        if (input.trend.length === 0) {
-          entries.push({
-            id: row.id,
-            title: row.title,
-            status: "unchecked",
-            files: 1,
-            findings: 0,
-            reason: `the baseline ${input.read.baseline.path} has no metric this run measured`,
-          })
-          break
-        }
-        entries.push({
-          id: row.id,
-          title: row.title,
-          status: "checked",
-          files: 1,
-          findings: input.trend.filter((outcome) => outcome.status === "regressed").length,
-          ...(input.trendMissing.length > 0
-            ? { reason: `baseline metric(s) not measured this run: ${input.trendMissing.join(", ")}` }
-            : {}),
-        })
+      case "trend":
+        entries.push(trendRow(row, input))
         break
-      }
     }
   }
   return { entries, unsupported: [...input.unsupported], files: input.files }
+}
+
+type CoverageInput = Parameters<typeof buildCoverage>[0]
+
+function staticRow(row: PerfCoverageRow, input: CoverageInput): CoverageEntry {
+  const files = input.htmlFiles + input.cssFiles
+  return { id: row.id, title: row.title, status: files > 0 ? "checked" : "empty", files, findings: input.staticFindings.length, ...(files > 0 ? {} : { reason: row.needs }) }
+}
+
+function reusedRow(row: PerfCoverageRow, input: CoverageInput): CoverageEntry {
+  const ruleId = row.reusedRule ?? ""
+  if (!input.related) {
+    return { id: row.id, title: row.title, status: "unchecked", files: 0, findings: 0, reason: row.needs }
+  }
+  // A checked row carries no `reason`: the reused rule is named in the
+  // result's `reused` list and in the section footer, and the shared
+  // CoverageEntry contract reserves `reason` for unchecked/manual rows.
+  return { id: row.id, title: row.title, status: "checked", files: 0, findings: input.related.filter((finding) => finding.ruleId === ruleId).length }
+}
+
+function budgetsRow(row: PerfCoverageRow, input: CoverageInput): CoverageEntry {
+  if (input.read.measurements.length === 0) {
+    return { id: row.id, title: row.title, status: "unchecked", files: 0, findings: 0, reason: row.needs }
+  }
+  if (input.unbudgeted.length > 0) {
+    return {
+      id: row.id,
+      title: row.title,
+      status: "unchecked",
+      files: input.budgetArtifacts,
+      findings: 0,
+      reason: `${input.unbudgeted.length} measured metric(s) have no budget: ${input.unbudgeted.map((entry) => entry.metric).join(", ")}`,
+    }
+  }
+  return { id: row.id, title: row.title, status: "checked", files: input.budgetArtifacts, findings: 0 }
+}
+
+function trendRow(row: PerfCoverageRow, input: CoverageInput): CoverageEntry {
+  if (!input.read.baseline) {
+    // A trend that was not computed because two artifacts claimed the
+    // baseline is named as an ambiguity, not as "no baseline artifact":
+    // the reader would otherwise look for a file that is already there.
+    const baselines = input.read.artifacts.filter((artifact) => artifact.kind === "baseline")
+    const ambiguous = baselines.length > 1
+    return {
+      id: row.id,
+      title: row.title,
+      status: "unchecked",
+      files: baselines.length,
+      findings: 0,
+      reason: ambiguous
+        ? `more than one baseline artifact (${baselines.map((artifact) => artifact.path).join(", ")}); the trend was not computed`
+        : row.needs,
+    }
+  }
+  if (input.trend.length === 0) {
+    return {
+      id: row.id,
+      title: row.title,
+      status: "unchecked",
+      files: 1,
+      findings: 0,
+      reason: `the baseline ${input.read.baseline.path} has no metric this run measured`,
+    }
+  }
+  return {
+    id: row.id,
+    title: row.title,
+    status: "checked",
+    files: 1,
+    findings: input.trend.filter((outcome) => outcome.status === "regressed").length,
+    ...(input.trendMissing.length > 0
+      ? { reason: `baseline metric(s) not measured this run: ${input.trendMissing.join(", ")}` }
+      : {}),
+  }
 }
 
 /** Detected build/render tooling whose dimension needs a runtime artifact this audit has no adapter for. */

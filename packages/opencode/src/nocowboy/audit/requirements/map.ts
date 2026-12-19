@@ -19,8 +19,9 @@ import type {
   RequirementMappingInput,
   RequirementsCoverage,
 } from "./types"
+import { anchorRequirement, moduleFor, toPosix } from "./map-anchor"
 
-const MAX_FILES_PER_REQUIREMENT = 40
+export { moduleFor }
 
 interface MapRequirementsOptions {
   /** Paths in the audit scope; when omitted the whole mapped project is the scope. */
@@ -32,30 +33,6 @@ interface MapRequirementsOptions {
 interface MappedRequirements {
   requirements: Requirement[]
   coverage: RequirementsCoverage
-}
-
-function toPosix(value: string): string {
-  return value.trim().replace(/\\/g, "/").replace(/^\.\//, "")
-}
-
-function normalizeModuleName(value: string): string {
-  return value.trim().toLowerCase()
-}
-
-/** The most specific module containing `path`; the empty root owns the rest. */
-export function moduleFor(path: string, modules: RequirementMappingInput["modules"]): string | undefined {
-  const normalized = toPosix(path)
-  let best: RequirementMappingInput["modules"][number] | undefined
-  for (const module of modules) {
-    if (module.root === "") {
-      if (!best) best = module
-      continue
-    }
-    if (normalized.startsWith(`${module.root}/`) || normalized === module.root) {
-      if (!best || module.root.length > best.root.length) best = module
-    }
-  }
-  return best?.name
 }
 
 function stripToken(raw: string): string {
@@ -96,75 +73,6 @@ export function requirementTokens(text: string): string[] {
   return out
 }
 
-interface Anchor {
-  files: string[]
-  subsystems: string[]
-  dangling: string[]
-}
-
-function anchorRequirement(
-  requirement: Requirement,
-  mapping: RequirementMappingInput,
-  pathSet: ReadonlySet<string>,
-): Anchor {
-  const files = new Set<string>()
-  const subsystems = new Set<string>()
-  const dangling = new Set<string>()
-
-  const moduleByName = new Map(mapping.modules.map((module) => [normalizeModuleName(module.name), module]))
-  // Refs name where the requirement is stated (`AGENTS.md`), not what it applies
-  // to. Treating them as code anchors made every prose rule dangling.
-  const tokens = requirementTokens(requirement.text)
-
-  for (const token of tokens) {
-    const module = moduleByName.get(normalizeModuleName(token))
-    if (module) {
-      subsystems.add(module.name)
-      continue
-    }
-    if (pathSet.has(token)) {
-      files.add(token)
-      const owner = moduleFor(token, mapping.modules)
-      if (owner) subsystems.add(owner)
-      continue
-    }
-    const prefix = token.endsWith("/") ? token : `${token}/`
-    const under = mapping.paths.filter((path) => path.startsWith(prefix))
-    if (under.length > 0) {
-      for (const path of under.slice(0, MAX_FILES_PER_REQUIREMENT)) files.add(path)
-      for (const path of under) {
-        const owner = moduleFor(path, mapping.modules)
-        if (owner) subsystems.add(owner)
-      }
-      continue
-    }
-    if (token.includes("/") || /\.(?:ts|tsx|js|jsx|py|go|rs|md|json|ya?ml|toml|sql|sh|tf)$/i.test(token)) {
-      dangling.add(token)
-    }
-  }
-
-  // A module named in prose still anchors the requirement.
-  const lower = requirement.text.toLowerCase()
-  for (const module of mapping.modules) {
-    if (module.name.length < 4) continue
-    if (!lower.includes(module.name.toLowerCase())) continue
-    if (new RegExp(`(^|[^a-z0-9_-])${escapeRegExp(module.name.toLowerCase())}([^a-z0-9_-]|$)`).test(lower)) {
-      subsystems.add(module.name)
-    }
-  }
-
-  for (const file of requirement.files) {
-    const normalized = toPosix(file)
-    if (pathSet.has(normalized)) files.add(normalized)
-  }
-
-  return { files: [...files].sort(), subsystems: [...subsystems].sort(), dangling: [...dangling].sort() }
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
-
 /** Map every requirement, then filter the result to the audit scope. */
 export function mapRequirements(
   requirements: readonly Requirement[],
@@ -181,7 +89,7 @@ export function mapRequirements(
   const bySubsystem = new Map<string, Set<string>>()
 
   for (const requirement of requirements) {
-    const anchor = anchorRequirement(requirement, mapping, pathSet)
+    const anchor = anchorRequirement(requirement, requirementTokens(requirement.text), mapping, pathSet)
     const global = anchor.files.length === 0 && anchor.subsystems.length === 0 && anchor.dangling.length === 0
     const scopedFiles = scope ? anchor.files.filter((file) => scope.has(file)) : anchor.files
     const scopedSubsystems = scopeModules
@@ -207,11 +115,7 @@ export function mapRequirements(
 
     const dangling = anchor.dangling.length > 0 && anchor.files.length === 0 && anchor.subsystems.length === 0
     const audited = mapping.audited ? new Set(mapping.audited.map(toPosix)) : undefined
-    const status = dangling
-      ? "unchecked"
-      : audited && resolved.files.length > 0 && !resolved.files.some((file) => audited.has(file))
-        ? "scan"
-        : "mapped"
+    const status = entryStatus(resolved, dangling, audited)
     entries.push({
       id: resolved.id,
       title: resolved.title,
@@ -219,11 +123,7 @@ export function mapRequirements(
       subsystems: resolved.subsystems,
       files: resolved.files,
       status,
-      reason: dangling
-        ? `the requirement names ${anchor.dangling.join(", ")}, which the audit scope does not contain`
-        : status === "scan"
-          ? "the requirement maps only to docs/config files, which the deterministic scan covers"
-          : "",
+      reason: entryReason(anchor, dangling, status),
     })
     if (status !== "unchecked") {
       for (const subsystem of resolved.subsystems) {
@@ -250,6 +150,26 @@ export function mapRequirements(
       bySubsystem: sortedSubsystems,
     },
   }
+}
+
+function entryStatus(
+  resolved: Requirement,
+  dangling: boolean,
+  audited: ReadonlySet<string> | undefined,
+): RequirementCoverageEntry["status"] {
+  if (dangling) return "unchecked"
+  if (audited && resolved.files.length > 0 && !resolved.files.some((file) => audited.has(file))) return "scan"
+  return "mapped"
+}
+
+function entryReason(
+  anchor: ReturnType<typeof anchorRequirement>,
+  dangling: boolean,
+  status: RequirementCoverageEntry["status"],
+): string {
+  if (dangling) return `the requirement names ${anchor.dangling.join(", ")}, which the audit scope does not contain`
+  if (status === "scan") return "the requirement maps only to docs/config files, which the deterministic scan covers"
+  return ""
 }
 
 /** Whether a requirement applies to a concrete audit zone. */

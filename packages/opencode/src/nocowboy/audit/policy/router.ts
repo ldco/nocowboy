@@ -248,16 +248,7 @@ function summary(policy: AuditPolicy, stats: Map<string, DomainStats>): AuditPol
     const configured = policy.settings.domains[domain.domain] !== undefined
     const ran = stats.has(domain.domain)
     if (!configured && !ran && domain.status === "ok") continue
-    models.push(
-      identity(
-        domain.domain,
-        "specialist",
-        domain.effective,
-        domain.status,
-        domain.reason,
-        domain.fallback?.from,
-      ),
-    )
+    models.push(identity(domain.domain, "specialist", domain.effective, domain.status, domain.reason, domain.fallback?.from))
     if (
       domain.domain !== "default" &&
       (domain.detector.provider !== domain.effective.provider || domain.detector.model !== domain.effective.model)
@@ -270,29 +261,8 @@ function summary(policy: AuditPolicy, stats: Map<string, DomainStats>): AuditPol
     ? identity("default", "verifier", policy.verifier.model, policy.verifier.status === "ok" ? "ok" : "unchecked", policy.verifier.reason)
     : undefined
 
-  const usage: AuditDomainUsage[] = [...stats.entries()].map(([domain, value]) => ({
-    domain,
-    ...(value.model ? { provider: value.model.provider, model: value.model.model, version: value.model.version, image: value.model.image } : {}),
-    calls: value.calls,
-    tokens: value.tokens,
-    costUsd: value.costUsd,
-    elapsedMs: value.elapsedMs,
-    ...(value.promptHash ? { promptHash: value.promptHash } : {}),
-    ...(value.sliceHash ? { sliceHash: value.sliceHash } : {}),
-    ...(value.requirementHash ? { requirementHash: value.requirementHash } : {}),
-    redactions: value.redactions,
-    status: value.status,
-    ...(value.reason ? { reason: value.reason } : {}),
-  }))
-
-  const unchecked = [
-    ...Object.values(policy.domains)
-      .filter((domain) => domain.status === "unchecked")
-      .map((domain) => ({ domain: domain.domain, reason: domain.reason ?? "unavailable" })),
-    ...[...stats.entries()]
-      .filter(([, value]) => value.status === "unchecked")
-      .map(([domain, value]) => ({ domain, reason: value.reason ?? "unavailable" })),
-  ]
+  const usage = usageRows(stats)
+  const unchecked = uncheckedRows(policy, stats)
 
   const budget = policy.settings.budget
   const semantic = policy.settings.semantic
@@ -311,6 +281,34 @@ function summary(policy: AuditPolicy, stats: Map<string, DomainStats>): AuditPol
     problems: policy.problems,
     unchecked: dedupeUnchecked(unchecked),
   }
+}
+
+function usageRows(stats: Map<string, DomainStats>): AuditDomainUsage[] {
+  return [...stats.entries()].map(([domain, value]) => ({
+    domain,
+    ...(value.model ? { provider: value.model.provider, model: value.model.model, version: value.model.version, image: value.model.image } : {}),
+    calls: value.calls,
+    tokens: value.tokens,
+    costUsd: value.costUsd,
+    elapsedMs: value.elapsedMs,
+    ...(value.promptHash ? { promptHash: value.promptHash } : {}),
+    ...(value.sliceHash ? { sliceHash: value.sliceHash } : {}),
+    ...(value.requirementHash ? { requirementHash: value.requirementHash } : {}),
+    redactions: value.redactions,
+    status: value.status,
+    ...(value.reason ? { reason: value.reason } : {}),
+  }))
+}
+
+function uncheckedRows(policy: AuditPolicy, stats: Map<string, DomainStats>): Array<{ domain: string; reason: string }> {
+  return [
+    ...Object.values(policy.domains)
+      .filter((domain) => domain.status === "unchecked")
+      .map((domain) => ({ domain: domain.domain, reason: domain.reason ?? "unavailable" })),
+    ...[...stats.entries()]
+      .filter(([, value]) => value.status === "unchecked")
+      .map(([domain, value]) => ({ domain, reason: value.reason ?? "unavailable" })),
+  ]
 }
 
 function dedupeUnchecked(rows: Array<{ domain: string; reason: string }>): Array<{ domain: string; reason: string }> {

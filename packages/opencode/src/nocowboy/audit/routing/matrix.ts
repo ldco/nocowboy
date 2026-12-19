@@ -55,38 +55,17 @@ export function cellId(cell: Pick<RoutingCell, "domain" | "stack" | "module" | "
  * silent omission is the failure this matrix exists to prevent.
  */
 export function routeAudit(profile: ProjectProfile, paths: readonly string[], options: RouteOptions = {}): RoutingCell[] {
-  const roots = profile.modules.map((module) => module.root)
-  const moduleByRoot = new Map(profile.modules.map((module) => [module.root, module]))
-  const stacksByRoot = new Map<string, string[]>()
-  for (const stack of profile.stacks) {
-    const list = stacksByRoot.get(stack.packageRoot) ?? []
-    list.push(stack.id)
-    stacksByRoot.set(stack.packageRoot, list)
-  }
-
+  const { roots, moduleByRoot, stacksByRoot } = moduleIndex(profile)
   const cells = new Map<string, RoutingCell>()
   for (const raw of paths) {
     const path = toPosix(raw)
     if (!path) continue
     const root = moduleRootFor(path, roots)
-    const module = root === undefined ? undefined : moduleByRoot.get(root)
-    const moduleName = module?.name ?? "root"
+    const moduleName = (root === undefined ? undefined : moduleByRoot.get(root))?.name ?? "root"
     if (options.module && moduleName !== options.module) continue
-    const stacks = (root !== undefined ? stacksByRoot.get(root) : undefined) ?? []
-    const stackIds = stacks.length > 0 ? [...new Set(stacks)].sort() : ["none"]
-    const language = languageOf(path)
-    const available = profile.domains.includes("code-quality") ? profile.domains : [...profile.domains, "code-quality" as const]
-    const applicable = available.filter((domain) => DOMAIN_REGISTRY[domain].paths.some((pattern) => pattern.test(path)))
-    const chosen = options.domain ? applicable.filter((domain) => domain === options.domain) : applicable
-    const domains = chosen.length > 0 ? chosen : options.domain ? [] : ["code-quality" as const]
-    for (const domain of domains) {
-      for (const stack of stackIds) {
-        const key = cellKey({ domain, stack, module: moduleName, language })
-        const cell = cells.get(key)
-        if (cell) cell.paths.push(path)
-        else cells.set(key, { domain, stack, module: moduleName, language, paths: [path] })
-      }
-    }
+    const stackIds = stacksFor(root, stacksByRoot)
+    const domains = pathDomains(profile, path, options.domain)
+    addCells(cells, path, moduleName, languageOf(path), domains, stackIds)
   }
 
   const sorted = [...cells.values()]
@@ -99,6 +78,48 @@ export function routeAudit(profile: ProjectProfile, paths: readonly string[], op
         left.language.localeCompare(right.language),
     )
   return options.maxCells && options.maxCells > 0 ? sorted.slice(0, options.maxCells) : sorted
+}
+
+function moduleIndex(profile: ProjectProfile) {
+  const roots = profile.modules.map((module) => module.root)
+  const moduleByRoot = new Map(profile.modules.map((module) => [module.root, module]))
+  const stacksByRoot = new Map<string, string[]>()
+  for (const stack of profile.stacks) {
+    const list = stacksByRoot.get(stack.packageRoot) ?? []
+    list.push(stack.id)
+    stacksByRoot.set(stack.packageRoot, list)
+  }
+  return { roots, moduleByRoot, stacksByRoot }
+}
+
+function stacksFor(root: string | undefined, stacksByRoot: ReadonlyMap<string, string[]>): string[] {
+  const stacks = (root !== undefined ? stacksByRoot.get(root) : undefined) ?? []
+  return stacks.length > 0 ? [...new Set(stacks)].sort() : ["none"]
+}
+
+function pathDomains(profile: ProjectProfile, path: string, domain: AuditDomainId | undefined): AuditDomainId[] {
+  const available = profile.domains.includes("code-quality") ? profile.domains : [...profile.domains, "code-quality" as const]
+  const applicable = available.filter((entry) => DOMAIN_REGISTRY[entry].paths.some((pattern) => pattern.test(path)))
+  const chosen = domain ? applicable.filter((entry) => entry === domain) : applicable
+  return chosen.length > 0 ? chosen : domain ? [] : ["code-quality" as const]
+}
+
+function addCells(
+  cells: Map<string, RoutingCell>,
+  path: string,
+  moduleName: string,
+  language: string,
+  domains: readonly AuditDomainId[],
+  stackIds: readonly string[],
+): void {
+  for (const domain of domains) {
+    for (const stack of stackIds) {
+      const key = cellKey({ domain, stack, module: moduleName, language })
+      const cell = cells.get(key)
+      if (cell) cell.paths.push(path)
+      else cells.set(key, { domain, stack, module: moduleName, language, paths: [path] })
+    }
+  }
 }
 
 /** Cells not produced by `routeAudit` are named, never silently clean. */

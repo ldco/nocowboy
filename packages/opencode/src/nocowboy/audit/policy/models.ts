@@ -121,19 +121,11 @@ function select(input: {
     const capability = input.capabilities({ providerID: candidate.base.providerID, modelID: candidate.base.modelID })
     const ref = refOf(candidate.base, capability)
     if (!capability) {
-      reasons.push(
-        index === 0
-          ? `model-unavailable: ${format(candidate.base)} is not in the provider catalog; configure the model or set a fallback_model`
-          : `model-unavailable: fallback ${format(candidate.base)} is not in the provider catalog`,
-      )
+      reasons.push(unavailableMessage(index, candidate.base))
       continue
     }
     if (input.requireImage && !capability.image) {
-      reasons.push(
-        index === 0
-          ? `vision-required: ${format(candidate.base)} cannot read images; domain ${input.domain} needs a vision-capable model`
-          : `vision-required: fallback ${format(candidate.base)} cannot read images; domain ${input.domain} needs a vision-capable model`,
-      )
+      reasons.push(visionMessage(index, candidate.base, input.domain))
       continue
     }
     const decision = input.egress.check({ provider: ref.provider, model: ref.model, vendor: ref.vendor }, capability)
@@ -158,6 +150,16 @@ function select(input: {
     reason: reasons.join("; ") || `model-unavailable: ${format(first)} is not usable`,
     ref: refOf(first, input.capabilities({ providerID: first.providerID, modelID: first.modelID })),
   }
+}
+
+function unavailableMessage(index: number, base: Base): string {
+  const message = `model-unavailable: ${index === 0 ? "" : "fallback "}${format(base)} is not in the provider catalog`
+  return index === 0 ? `${message}; configure the model or set a fallback_model` : message
+}
+
+function visionMessage(index: number, base: Base, domain: string): string {
+  const prefix = index === 0 ? "" : "fallback "
+  return `vision-required: ${prefix}${format(base)} cannot read images; domain ${domain} needs a vision-capable model`
 }
 
 /** Resolve one domain's detector and effective (specialist) model. */
@@ -362,45 +364,41 @@ export function policyCacheIdentity(policy: AuditPolicy): string {
   ])
 }
 
+function pushModelProblem(problems: string[], value: string | undefined, label: string): void {
+  if (value !== undefined && !NoCowboyModelAuthority.parse(value)) problems.push(`${label} is not provider/model: ${value}`)
+}
+
+function policyProblems(settings: ReturnType<typeof auditPolicySettingsFromConfig>, egress: EgressPolicy, budget: AuditBudgetSettings | undefined): string[] {
+  const problems = [...validateBudget(budget)]
+  const known = new Set<string>(AUDIT_DOMAINS)
+  for (const domain of Object.keys(settings.domains)) {
+    if (!known.has(domain)) problems.push(`audit.domains.${domain} is not an audit domain (known: ${AUDIT_DOMAINS.join(", ")})`)
+  }
+  for (const [domain, value] of Object.entries(settings.domains)) {
+    for (const key of ["model", "specialist_model", "fallback_model"] as const) {
+      pushModelProblem(problems, value[key], `audit.domains.${domain}.${key}`)
+    }
+  }
+  pushModelProblem(problems, settings.semantic?.model, "audit.semantic.model")
+  pushModelProblem(problems, settings.verify?.model, "audit.verify.model")
+  pushModelProblem(problems, settings.report?.model, "audit.report.model")
+  if (egress.regime === "152-fz" && egress.domestic.length === 0) {
+    problems.push(
+      "audit.egress.regime is 152-fz but audit.egress.domestic_providers is empty; every provider would be treated as foreign egress",
+    )
+  }
+  return problems
+}
+
 /** Resolve the whole policy. Pure: config in, policy out. */
 export function resolveAuditPolicy(input: ResolvePolicyInput): AuditPolicy {
   const effective = input.effective
   const global = input.global ?? { ...effective }
   const settings = auditPolicySettingsFromConfig(effective)
   const budget = effectiveBudget(settings)
-  const problems = [...validateBudget(budget)]
   const capabilities = input.capabilities ?? NO_CAPABILITIES
   const egress = resolveEgress(settings.egress, { denyPromptTraining: settings.hidePromptTrainingModels })
-
-  const known = new Set<string>(AUDIT_DOMAINS)
-  for (const domain of Object.keys(settings.domains)) {
-    if (!known.has(domain)) problems.push(`audit.domains.${domain} is not an audit domain (known: ${AUDIT_DOMAINS.join(", ")})`)
-  }
-  for (const [domain, value] of Object.entries(settings.domains)) {
-    if (value.model !== undefined && !NoCowboyModelAuthority.parse(value.model)) {
-      problems.push(`audit.domains.${domain}.model is not provider/model: ${value.model}`)
-    }
-    if (value.specialist_model !== undefined && !NoCowboyModelAuthority.parse(value.specialist_model)) {
-      problems.push(`audit.domains.${domain}.specialist_model is not provider/model: ${value.specialist_model}`)
-    }
-    if (value.fallback_model !== undefined && !NoCowboyModelAuthority.parse(value.fallback_model)) {
-      problems.push(`audit.domains.${domain}.fallback_model is not provider/model: ${value.fallback_model}`)
-    }
-  }
-  if (settings.semantic?.model !== undefined && !NoCowboyModelAuthority.parse(settings.semantic.model)) {
-    problems.push(`audit.semantic.model is not provider/model: ${settings.semantic.model}`)
-  }
-  if (settings.verify?.model !== undefined && !NoCowboyModelAuthority.parse(settings.verify.model)) {
-    problems.push(`audit.verify.model is not provider/model: ${settings.verify.model}`)
-  }
-  if (settings.report?.model !== undefined && !NoCowboyModelAuthority.parse(settings.report.model)) {
-    problems.push(`audit.report.model is not provider/model: ${settings.report.model}`)
-  }
-  if (egress.regime === "152-fz" && egress.domestic.length === 0) {
-    problems.push(
-      "audit.egress.regime is 152-fz but audit.egress.domestic_providers is empty; every provider would be treated as foreign egress",
-    )
-  }
+  const problems = policyProblems(settings, egress, budget)
 
   const domains: Record<string, AuditDomainPolicy> = {}
   for (const domain of AUDIT_DOMAINS) {

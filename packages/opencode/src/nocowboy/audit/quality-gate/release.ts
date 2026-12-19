@@ -195,34 +195,19 @@ export function evaluateReleaseQualityGate(input: ReleaseGateInput): ReleaseQual
   const previous = history[history.length - 1]
   const trend = { ...compareQualityBaseline(record, previous), recorded: false }
 
-  const blocking: string[] = []
-  if (!input.run.ok) blocking.push("overall: the verifier is not sound on this corpus run")
-  if (input.run.falseConfirmations > 0) {
-    blocking.push(`overall: ${input.run.falseConfirmations} false confirmation(s)`)
-  }
-  if (input.run.cleanConfirmations > 0) {
-    blocking.push(`overall: ${input.run.cleanConfirmations} confirmation(s) on clean cases`)
-  }
-  blocking.push(...targetViolations(overall, targets))
-  for (const row of [...coverage.domains, ...coverage.stacks, ...coverage.profiles]) {
-    if (row.status !== "covered") continue
-    blocking.push(...targetViolations(row, targets))
-  }
-
   const confirmed = input.confirmedFindings ?? []
   const violations = evidenceViolations(confirmed)
   const checked = confirmed.filter((finding) => finding.confidence === "confirmed").length
-  for (const violation of violations) {
-    blocking.push(
-      `evidence invariant: ${violation.ruleId} at ${violation.path}:${violation.line} (${violation.problems.join(", ")})`,
-    )
-  }
-
-  for (const regression of trend.regressions) blocking.push(`regression: ${regressionLabel(regression)}`)
-  for (const regression of trend.coverageRegressions) {
-    blocking.push(`coverage regression: ${regression}`)
-  }
-  if (input.baselineError) blocking.push(`trend: ${input.baselineError}`)
+  const blocking = [
+    ...runBlocking(input.run),
+    ...coverageBlocking(overall, [...coverage.domains, ...coverage.stacks, ...coverage.profiles], targets),
+    ...violations.map(
+      (violation) => `evidence invariant: ${violation.ruleId} at ${violation.path}:${violation.line} (${violation.problems.join(", ")})`,
+    ),
+    ...trend.regressions.map((regression) => `regression: ${regressionLabel(regression)}`),
+    ...trend.coverageRegressions.map((regression) => `coverage regression: ${regression}`),
+    ...(input.baselineError ? [`trend: ${input.baselineError}`] : []),
+  ]
 
   const gaps = [...coverage.gaps]
   const skipped = [...profiles.skipped]
@@ -247,6 +232,20 @@ export function evaluateReleaseQualityGate(input: ReleaseGateInput): ReleaseQual
   }
 }
 
+function runBlocking(run: SemanticCorpusRun): string[] {
+  const blocking: string[] = []
+  if (!run.ok) blocking.push("overall: the verifier is not sound on this corpus run")
+  if (run.falseConfirmations > 0) blocking.push(`overall: ${run.falseConfirmations} false confirmation(s)`)
+  if (run.cleanConfirmations > 0) blocking.push(`overall: ${run.cleanConfirmations} confirmation(s) on clean cases`)
+  return blocking
+}
+
+function coverageBlocking(overall: CorpusCoverageRow, rows: readonly CorpusCoverageRow[], targets: QualityTargets): string[] {
+  const blocking = targetViolations(overall, targets)
+  for (const row of rows) if (row.status === "covered") blocking.push(...targetViolations(row, targets))
+  return blocking
+}
+
 function percent(value: number | null): string {
   return value === null ? "n/a" : `${(value * 100).toFixed(1)}%`
 }
@@ -260,6 +259,24 @@ function rowLine(row: CorpusCoverageRow): string {
   return `  ${row.target} — ${row.cases} case(s): ${measured}${status}`
 }
 
+function appendRowSection(lines: string[], title: string, rows: readonly CorpusCoverageRow[]): void {
+  lines.push(title)
+  for (const row of rows) lines.push(rowLine(row))
+}
+
+function appendListSection(lines: string[], title: string, entries: readonly string[]): void {
+  if (entries.length === 0) return
+  lines.push("", title)
+  for (const entry of entries) lines.push(`  - ${entry}`)
+}
+
+function appendGateSection(lines: string[], gates: readonly ProfileGateCoverage[]): void {
+  lines.push("native gates:")
+  for (const row of gates) {
+    lines.push(`  ${row.profile} — ${row.declared} declared: ${row.run} run, ${row.failed} failed, ${row.notRun} not run`)
+  }
+}
+
 /** Text report for the CLI and the release log. */
 export function renderReleaseQualityGate(gate: ReleaseQualityGate): string {
   const lines = [
@@ -271,31 +288,14 @@ export function renderReleaseQualityGate(gate: ReleaseQualityGate): string {
     `trend scopes without a previous run: ${gate.trend.newScopes.length} (unchecked, not "improved")`,
     `evidence invariant: ${gate.evidence.checked} confirmed finding(s), ${gate.evidence.violations.length} violation(s)`,
     "",
-    "domains:",
   ]
-  for (const row of gate.domains) lines.push(rowLine(row))
-  lines.push("stacks:")
-  for (const row of gate.packs) lines.push(rowLine(row))
-  lines.push("profiles:")
-  for (const row of gate.profiles) lines.push(rowLine(row))
-  lines.push("native gates:")
-  for (const row of gate.gates) {
-    lines.push(
-      `  ${row.profile} — ${row.declared} declared: ${row.run} run, ${row.failed} failed, ${row.notRun} not run`,
-    )
-  }
-  if (gate.skipped.length > 0) {
-    lines.push("", "skipped measurements:")
-    for (const entry of gate.skipped) lines.push(`  - ${entry}`)
-  }
-  if (gate.gaps.length > 0) {
-    lines.push("", "unchecked scopes (never a pass):")
-    for (const gap of gate.gaps) lines.push(`  - ${gap}`)
-  }
-  if (gate.blocking.length > 0) {
-    lines.push("", "release blocked:")
-    for (const problem of gate.blocking) lines.push(`  - ${problem}`)
-  }
+  appendRowSection(lines, "domains:", gate.domains)
+  appendRowSection(lines, "stacks:", gate.packs)
+  appendRowSection(lines, "profiles:", gate.profiles)
+  appendGateSection(lines, gate.gates)
+  appendListSection(lines, "skipped measurements:", gate.skipped)
+  appendListSection(lines, "unchecked scopes (never a pass):", gate.gaps)
+  appendListSection(lines, "release blocked:", gate.blocking)
   return lines.join("\n")
 }
 
