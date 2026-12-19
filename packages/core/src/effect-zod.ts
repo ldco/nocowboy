@@ -161,56 +161,42 @@ function applyChecks(out: z.ZodTypeAny, checks: SchemaAST.Checks, ast: SchemaAST
 // built-in check factory (isInt, isGreaterThan, isPattern, …) attaches at
 // construction time. Returns `undefined` for unrecognised filters so the
 // caller can fall back to the generic .superRefine path.
+const FILTER_CALLS: Record<string, readonly [method: string, metaKey?: string]> = {
+  isInt: ["int"],
+  isFinite: ["finite"],
+  isGreaterThan: ["gt", "exclusiveMinimum"],
+  isGreaterThanOrEqualTo: ["gte", "minimum"],
+  isLessThan: ["lt", "exclusiveMaximum"],
+  isLessThanOrEqualTo: ["lte", "maximum"],
+  isMultipleOf: ["multipleOf", "divisor"],
+  isMinLength: ["min", "minLength"],
+  isMaxLength: ["max", "maxLength"],
+  isPattern: ["regex", "regExp"],
+  isStartsWith: ["startsWith", "startsWith"],
+  isEndsWith: ["endsWith", "endsWith"],
+  isIncludes: ["includes", "includes"],
+  isUUID: ["uuid"],
+  isULID: ["ulid"],
+  isBase64: ["base64"],
+  isBase64Url: ["base64url"],
+}
+
 function translateFilter(out: z.ZodTypeAny, filter: SchemaAST.Filter<unknown>): z.ZodTypeAny | undefined {
   const meta = (filter.annotations as { meta?: Record<string, unknown> } | undefined)?.meta
   if (!meta || typeof meta._tag !== "string") return undefined
-  switch (meta._tag) {
-    case "isInt":
-      return call(out, "int")
-    case "isFinite":
-      return call(out, "finite")
-    case "isGreaterThan":
-      return call(out, "gt", meta.exclusiveMinimum)
-    case "isGreaterThanOrEqualTo":
-      return call(out, "gte", meta.minimum)
-    case "isLessThan":
-      return call(out, "lt", meta.exclusiveMaximum)
-    case "isLessThanOrEqualTo":
-      return call(out, "lte", meta.maximum)
-    case "isBetween": {
-      const lo = meta.exclusiveMinimum ? call(out, "gt", meta.minimum) : call(out, "gte", meta.minimum)
-      if (!lo) return undefined
-      return meta.exclusiveMaximum ? call(lo, "lt", meta.maximum) : call(lo, "lte", meta.maximum)
-    }
-    case "isMultipleOf":
-      return call(out, "multipleOf", meta.divisor)
-    case "isMinLength":
-      return call(out, "min", meta.minLength)
-    case "isMaxLength":
-      return call(out, "max", meta.maxLength)
-    case "isLengthBetween": {
-      const lo = call(out, "min", meta.minimum)
-      if (!lo) return undefined
-      return call(lo, "max", meta.maximum)
-    }
-    case "isPattern":
-      return call(out, "regex", meta.regExp)
-    case "isStartsWith":
-      return call(out, "startsWith", meta.startsWith)
-    case "isEndsWith":
-      return call(out, "endsWith", meta.endsWith)
-    case "isIncludes":
-      return call(out, "includes", meta.includes)
-    case "isUUID":
-      return call(out, "uuid")
-    case "isULID":
-      return call(out, "ulid")
-    case "isBase64":
-      return call(out, "base64")
-    case "isBase64Url":
-      return call(out, "base64url")
+  if (meta._tag === "isBetween") {
+    const lo = meta.exclusiveMinimum ? call(out, "gt", meta.minimum) : call(out, "gte", meta.minimum)
+    if (!lo) return undefined
+    return meta.exclusiveMaximum ? call(lo, "lt", meta.maximum) : call(lo, "lte", meta.maximum)
   }
-  return undefined
+  if (meta._tag === "isLengthBetween") {
+    const lo = call(out, "min", meta.minimum)
+    if (!lo) return undefined
+    return call(lo, "max", meta.maximum)
+  }
+  const spec = FILTER_CALLS[meta._tag]
+  if (!spec) return undefined
+  return spec[1] ? call(out, spec[0], meta[spec[1]]) : call(out, spec[0])
 }
 
 // Invoke a named Zod method on `target` if it exists, otherwise return
@@ -227,25 +213,22 @@ function issueMessage(issue: any): string | undefined {
   return undefined
 }
 
+const SIMPLE_BODY: Record<string, () => z.ZodTypeAny> = {
+  String: () => z.string(),
+  Number: () => z.number(),
+  Boolean: () => z.boolean(),
+  Null: () => z.null(),
+  Undefined: () => z.undefined(),
+  Any: () => z.unknown(),
+  Unknown: () => z.unknown(),
+  Never: () => z.never(),
+}
+
 function body(ast: SchemaAST.AST): z.ZodTypeAny {
   if (SchemaAST.isOptional(ast) && ast._tag === "Union") return opt(ast)
-
+  const simple = SIMPLE_BODY[ast._tag]
+  if (simple) return simple()
   switch (ast._tag) {
-    case "String":
-      return z.string()
-    case "Number":
-      return z.number()
-    case "Boolean":
-      return z.boolean()
-    case "Null":
-      return z.null()
-    case "Undefined":
-      return z.undefined()
-    case "Any":
-    case "Unknown":
-      return z.unknown()
-    case "Never":
-      return z.never()
     case "Literal":
       return z.literal(ast.literal)
     case "Union":

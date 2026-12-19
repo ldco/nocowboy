@@ -57,21 +57,20 @@ export function prepareTools({
     return { tools: openaiCompatTools, toolChoice: undefined, toolWarnings }
   }
 
-  const type = toolChoice.type
+  return { tools: openaiCompatTools, toolChoice: resolveToolChoice(toolChoice), toolWarnings }
+}
 
+function resolveToolChoice(toolChoice: NonNullable<LanguageModelV3CallOptions["toolChoice"]>) {
+  const type = toolChoice.type
   switch (type) {
     case "auto":
     case "none":
     case "required":
-      return { tools: openaiCompatTools, toolChoice: type, toolWarnings }
+      return type
     case "tool":
       return {
-        tools: openaiCompatTools,
-        toolChoice: {
-          type: "function",
-          function: { name: toolChoice.toolName },
-        },
-        toolWarnings,
+        type: "function" as const,
+        function: { name: toolChoice.toolName },
       }
     default: {
       const _exhaustiveCheck: never = type

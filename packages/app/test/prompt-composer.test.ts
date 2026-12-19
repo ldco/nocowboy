@@ -120,52 +120,51 @@ function createHarness(options: { promptStatus?: number; createStatus?: number }
       body: rawBody ? JSON.parse(rawBody) : undefined,
     })
 
-    if (request.method === "POST" && url.pathname === "/session") {
-      if (createStatus >= 400) return new Response("create failed", { status: createStatus })
-      const info = sessionInfo(`ses_${++created}`)
-      sessions = [...sessions, info]
-      return Response.json(info)
-    }
-
-    const promptMatch = url.pathname.match(/^\/session\/([^/]+)\/prompt_async$/)
-    if (request.method === "POST" && promptMatch) {
-      const call: PromptCall = {
-        sessionID: decodeURIComponent(promptMatch[1]),
-        payload: JSON.parse(rawBody) as PromptPayload,
-        responseStatus: 0,
-      }
-      prompts.push(call)
-      if (gate) await gate
-      if (promptStatus >= 400) {
-        call.responseStatus = promptStatus
-        return new Response("prompt failed", { status: promptStatus })
-      }
-      call.responseStatus = 204
-      return new Response(null, { status: 204 })
-    }
-
-    const messageMatch = url.pathname.match(/^\/session\/([^/]+)\/message$/)
-    if (request.method === "GET" && messageMatch) return Response.json(messages)
-
-    if (request.method === "GET" && url.pathname === "/session") return Response.json(sessions)
-    if (request.method === "GET" && url.pathname === "/session/status") return Response.json({})
-    if (request.method === "GET" && url.pathname === "/provider") return Response.json(providerCatalog())
-    if (request.method === "GET" && url.pathname === "/agent") return Response.json(agentList())
-
-    if (request.method === "GET" && url.pathname === "/event") {
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controllers.add(controller)
-          controller.enqueue(encoder.encode(frame({ type: "server.connected", properties: {} })))
-        },
-        cancel() {
-          // client went away
-        },
-      })
-      return new Response(stream, { headers: { "content-type": "text/event-stream" } })
-    }
-
-    return new Response("not found", { status: 404 })
+    const routes: Array<[string, RegExp, (match: RegExpMatchArray) => Response | Promise<Response>]> = [
+      ["POST", /^\/session$/, () => {
+        if (createStatus >= 400) return new Response("create failed", { status: createStatus })
+        const info = sessionInfo(`ses_${++created}`)
+        sessions = [...sessions, info]
+        return Response.json(info)
+      }],
+      ["POST", /^\/session\/([^/]+)\/prompt_async$/, async (match) => {
+        const call: PromptCall = {
+          sessionID: decodeURIComponent(match[1]),
+          payload: JSON.parse(rawBody) as PromptPayload,
+          responseStatus: 0,
+        }
+        prompts.push(call)
+        if (gate) await gate
+        if (promptStatus >= 400) {
+          call.responseStatus = promptStatus
+          return new Response("prompt failed", { status: promptStatus })
+        }
+        call.responseStatus = 204
+        return new Response(null, { status: 204 })
+      }],
+      ["GET", /^\/session\/([^/]+)\/message$/, () => Response.json(messages)],
+      ["GET", /^\/session$/, () => Response.json(sessions)],
+      ["GET", /^\/session\/status$/, () => Response.json({})],
+      ["GET", /^\/provider$/, () => Response.json(providerCatalog())],
+      ["GET", /^\/agent$/, () => Response.json(agentList())],
+      ["GET", /^\/event$/, () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controllers.add(controller)
+            controller.enqueue(encoder.encode(frame({ type: "server.connected", properties: {} })))
+          },
+          cancel() {
+            // client went away
+          },
+        })
+        return new Response(stream, { headers: { "content-type": "text/event-stream" } })
+      }],
+    ]
+    const hit = routes
+      .map((route) => ({ route, found: request.method === route[0] ? url.pathname.match(route[1]) : null }))
+      .find((entry) => entry.found !== null)
+    if (!hit) return new Response("not found", { status: 404 })
+    return hit.route[2](hit.found!)
   }
 
   const server = Bun.serve({ port: 0, fetch: handleFetch })

@@ -192,8 +192,8 @@ function createHarness(
       body: rawBody ? JSON.parse(rawBody) : undefined,
     })
 
-    if (request.method === "GET" && url.pathname === "/project") {
-      return json([
+    const routes: Array<[string, string, () => Response | Promise<Response>]> = [
+      ["GET", "/project", () => json([
         {
           id: "prj_1",
           worktree: WORKTREE,
@@ -208,53 +208,50 @@ function createHarness(
           time: { created: 1, updated: 2 },
           sandboxes: [],
         },
-      ])
-    }
-
-    if (request.method === "GET" && url.pathname === "/session") return json(sessions)
-    if (request.method === "GET" && url.pathname === "/session/status") return json(statuses)
-    if (request.method === "GET" && url.pathname === "/permission") return json(permissions)
-    if (request.method === "GET" && url.pathname === "/question") return json(questions)
-
-    if (request.method === "GET" && url.pathname === "/session/ses_1/message") {
-      messageReads++
-      return json(messages(serverText, extraParts))
-    }
-
-    if (request.method === "POST" && url.pathname === "/permission/per_1/reply") {
-      permissions = permissions.filter((item) => item.id !== "per_1")
-      return json(true)
-    }
-    if (request.method === "POST" && url.pathname === "/permission/per_2/reply") {
-      permissions = permissions.filter((item) => item.id !== "per_2")
-      return json(true)
-    }
-    if (request.method === "POST" && url.pathname === "/question/que_1/reply") {
-      questions = questions.filter((item) => item.id !== "que_1")
-      return json(true)
-    }
-    if (request.method === "POST" && url.pathname === "/session/ses_1/abort") return json(true)
-
-    if (request.method === "GET" && url.pathname === "/event") {
-      streamConnections++
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controllers.add(controller)
-          controller.enqueue(encoder.encode(frame({ type: "server.connected", properties: {} })))
-        },
-        cancel() {
-          // client went away
-        },
-      })
-      return new Response(stream, {
-        headers: {
-          "content-type": "text/event-stream",
-          "cache-control": "no-cache",
-        },
-      })
-    }
-
-    return new Response("not found", { status: 404 })
+      ])],
+      ["GET", "/session", () => json(sessions)],
+      ["GET", "/session/status", () => json(statuses)],
+      ["GET", "/permission", () => json(permissions)],
+      ["GET", "/question", () => json(questions)],
+      ["GET", "/session/ses_1/message", () => {
+        messageReads++
+        return json(messages(serverText, extraParts))
+      }],
+      ["POST", "/permission/per_1/reply", () => {
+        permissions = permissions.filter((item) => item.id !== "per_1")
+        return json(true)
+      }],
+      ["POST", "/permission/per_2/reply", () => {
+        permissions = permissions.filter((item) => item.id !== "per_2")
+        return json(true)
+      }],
+      ["POST", "/question/que_1/reply", () => {
+        questions = questions.filter((item) => item.id !== "que_1")
+        return json(true)
+      }],
+      ["POST", "/session/ses_1/abort", () => json(true)],
+      ["GET", "/event", () => {
+        streamConnections++
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controllers.add(controller)
+            controller.enqueue(encoder.encode(frame({ type: "server.connected", properties: {} })))
+          },
+          cancel() {
+            // client went away
+          },
+        })
+        return new Response(stream, {
+          headers: {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache",
+          },
+        })
+      }],
+    ]
+    const hit = routes.find((route) => route[0] === request.method && route[1] === url.pathname)
+    if (!hit) return new Response("not found", { status: 404 })
+    return hit[2]()
   }
 
   let server = Bun.serve({ port: 0, fetch: handleFetch })

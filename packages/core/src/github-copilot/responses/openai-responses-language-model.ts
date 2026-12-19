@@ -1670,17 +1670,17 @@ type ResponsesModelConfig = {
   supportsPriorityProcessing: boolean
 }
 
+function startsWithAny(modelId: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefix) => modelId.startsWith(prefix))
+}
+
 function getResponsesModelConfig(modelId: string): ResponsesModelConfig {
   const supportsFlexProcessing =
-    modelId.startsWith("o3") ||
-    modelId.startsWith("o4-mini") ||
+    startsWithAny(modelId, ["o3", "o4-mini"]) ||
     (modelId.startsWith("gpt-5") && !modelId.startsWith("gpt-5-chat"))
   const supportsPriorityProcessing =
-    modelId.startsWith("gpt-4") ||
-    modelId.startsWith("gpt-5-mini") ||
-    (modelId.startsWith("gpt-5") && !modelId.startsWith("gpt-5-nano") && !modelId.startsWith("gpt-5-chat")) ||
-    modelId.startsWith("o3") ||
-    modelId.startsWith("o4-mini")
+    startsWithAny(modelId, ["gpt-4", "gpt-5-mini", "o3", "o4-mini"]) ||
+    (modelId.startsWith("gpt-5") && !startsWithAny(modelId, ["gpt-5-nano", "gpt-5-chat"]))
   const defaults = {
     requiredAutoTruncation: false,
     systemMessageMode: "system" as const,
@@ -1690,39 +1690,19 @@ function getResponsesModelConfig(modelId: string): ResponsesModelConfig {
 
   // gpt-5-chat models are non-reasoning
   if (modelId.startsWith("gpt-5-chat")) {
-    return {
-      ...defaults,
-      isReasoningModel: false,
-    }
+    return { ...defaults, isReasoningModel: false }
   }
 
   // o series reasoning models:
-  if (
-    modelId.startsWith("o") ||
-    modelId.startsWith("gpt-5") ||
-    modelId.startsWith("codex-") ||
-    modelId.startsWith("computer-use")
-  ) {
-    if (modelId.startsWith("o1-mini") || modelId.startsWith("o1-preview")) {
-      return {
-        ...defaults,
-        isReasoningModel: true,
-        systemMessageMode: "remove",
-      }
+  if (startsWithAny(modelId, ["o", "gpt-5", "codex-", "computer-use"])) {
+    if (startsWithAny(modelId, ["o1-mini", "o1-preview"])) {
+      return { ...defaults, isReasoningModel: true, systemMessageMode: "remove" }
     }
-
-    return {
-      ...defaults,
-      isReasoningModel: true,
-      systemMessageMode: "developer",
-    }
+    return { ...defaults, isReasoningModel: true, systemMessageMode: "developer" }
   }
 
   // gpt models:
-  return {
-    ...defaults,
-    isReasoningModel: false,
-  }
+  return { ...defaults, isReasoningModel: false }
 }
 
 // TODO AI SDK 6: use optional here instead of nullish

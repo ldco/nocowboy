@@ -3,8 +3,8 @@ import type { PartView, TimelineMessage, ToolView } from "./timeline-types"
 // Re-exported so the many existing importers of `state/timeline` keep working
 // after the shared model moved to a leaf module (breaks the window<->store cycle).
 export type { PartView, TimelineMessage, ToolView } from "./timeline-types"
+import { dropTimelinePart, rememberTimelineDelta } from "./timeline-apply"
 import {
-  MAX_SEEN_DELTAS,
   TIMELINE_CHECK_BYTES,
   estimateViewBytes,
   isViewTrimmed,
@@ -170,13 +170,7 @@ export class SessionTimeline {
       if (properties.field !== "text") return false
       if (typeof properties.partID !== "string" || typeof properties.delta !== "string") return false
       const key = event.id ?? `${event.type}:${properties.partID}:${properties.field}:${properties.delta}`
-      if (this.#seenDeltas.has(key)) return false
-      this.#seenDeltas.add(key)
-      this.#deltaOrder.push(key)
-      if (this.#deltaOrder.length > MAX_SEEN_DELTAS) {
-        const oldest = this.#deltaOrder.shift()
-        if (oldest !== undefined) this.#seenDeltas.delete(oldest)
-      }
+      if (!rememberTimelineDelta(this.#seenDeltas, this.#deltaOrder, key)) return false
 
       const existing = this.#parts.get(properties.partID)
       if (existing) {
@@ -201,11 +195,7 @@ export class SessionTimeline {
     if (event.type === "message.part.removed") {
       const partID = properties.partID
       if (typeof partID !== "string") return false
-      this.#parts.delete(partID)
-      delete this.#partsView[partID]
-      for (const message of this.#messages) {
-        message.partIDs = message.partIDs.filter((id) => id !== partID)
-      }
+      dropTimelinePart(this.#parts, this.#partsView, this.#messages, partID)
       return true
     }
 

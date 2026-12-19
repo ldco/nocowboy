@@ -3,7 +3,6 @@ import {
   InvalidResponseDataError,
   type LanguageModelV3,
   type LanguageModelV3CallOptions,
-  type LanguageModelV3Content,
   type LanguageModelV3StreamPart,
   type SharedV3ProviderMetadata,
   type SharedV3Warning,
@@ -22,6 +21,7 @@ import {
   type ResponseHandler,
 } from "@ai-sdk/provider-utils"
 import { z } from "zod/v4"
+import { chatContentFromChoice } from "./chat-content"
 import { convertToOpenAICompatibleChatMessages } from "./convert-to-openai-compatible-chat-messages"
 import { getResponseMetadata } from "./get-response-metadata"
 import { mapOpenAICompatibleFinishReason } from "./map-openai-compatible-finish-reason"
@@ -212,47 +212,7 @@ export class OpenAICompatibleChatLanguageModel implements LanguageModelV3 {
     })
 
     const choice = responseBody.choices[0]
-    const content: Array<LanguageModelV3Content> = []
-
-    // text content:
-    const text = choice.message.content
-    if (text != null && text.length > 0) {
-      content.push({
-        type: "text",
-        text,
-        providerMetadata: choice.message.reasoning_opaque
-          ? { copilot: { reasoningOpaque: choice.message.reasoning_opaque } }
-          : undefined,
-      })
-    }
-
-    // reasoning content (Copilot uses reasoning_text):
-    const reasoning = choice.message.reasoning_text
-    if (reasoning != null && reasoning.length > 0) {
-      content.push({
-        type: "reasoning",
-        text: reasoning,
-        // Include reasoning_opaque for Copilot multi-turn reasoning
-        providerMetadata: choice.message.reasoning_opaque
-          ? { copilot: { reasoningOpaque: choice.message.reasoning_opaque } }
-          : undefined,
-      })
-    }
-
-    // tool calls:
-    if (choice.message.tool_calls != null) {
-      for (const toolCall of choice.message.tool_calls) {
-        content.push({
-          type: "tool-call",
-          toolCallId: toolCall.id ?? generateId(),
-          toolName: toolCall.function.name,
-          input: toolCall.function.arguments!,
-          providerMetadata: choice.message.reasoning_opaque
-            ? { copilot: { reasoningOpaque: choice.message.reasoning_opaque } }
-            : undefined,
-        })
-      }
-    }
+    const content = chatContentFromChoice(choice.message)
 
     // provider metadata:
     const providerMetadata: SharedV3ProviderMetadata = {
