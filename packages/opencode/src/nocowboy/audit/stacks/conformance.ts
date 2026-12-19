@@ -122,23 +122,18 @@ function checkCatalog(input: StackConformanceInput, issues: StackConformanceIssu
   const { pack, descriptor } = input
   if (!descriptor) return
   if (!descriptor.implemented) push(issues, "catalog", pack.id, "catalogue marks this pack as not implemented")
-  if (pack.title !== descriptor.title) push(issues, "catalog", pack.id, "title differs from the catalogue")
-  if (pack.language !== descriptor.language) push(issues, "catalog", pack.id, "language differs from the catalogue")
-  if (pack.priority !== descriptor.priority) push(issues, "catalog", pack.id, "priority differs from the catalogue")
-  if (pack.kind !== descriptor.kind) push(issues, "catalog", pack.id, "kind differs from the catalogue")
-  if (pack.version !== descriptor.version) push(issues, "catalog", pack.id, "version differs from the catalogue")
-  if (pack.source !== descriptor.source) push(issues, "catalog", pack.id, "source differs from the catalogue")
-  if (!sameStrings(pack.frameworks, descriptor.frameworks)) {
-    push(issues, "catalog", pack.id, "frameworks differ from the catalogue")
+  const fields = ["title", "language", "priority", "kind", "version", "source"] as const
+  for (const field of fields) {
+    if (pack[field] !== descriptor[field]) push(issues, "catalog", pack.id, `${field} differs from the catalogue`)
   }
-  if (!sameStrings(pack.detection.dependencies, descriptor.detection.dependencies)) {
-    push(issues, "catalog", pack.id, "detection dependencies differ from the catalogue")
-  }
-  if (!sameStrings(pack.detection.configFiles, descriptor.detection.configFiles)) {
-    push(issues, "catalog", pack.id, "detection config files differ from the catalogue")
-  }
-  if (!sameStrings(pack.detection.conventions, descriptor.detection.conventions)) {
-    push(issues, "catalog", pack.id, "detection conventions differ from the catalogue")
+  const pairs = [
+    [pack.frameworks, descriptor.frameworks, "frameworks differ from the catalogue"],
+    [pack.detection.dependencies, descriptor.detection.dependencies, "detection dependencies differ from the catalogue"],
+    [pack.detection.configFiles, descriptor.detection.configFiles, "detection config files differ from the catalogue"],
+    [pack.detection.conventions, descriptor.detection.conventions, "detection conventions differ from the catalogue"],
+  ] as const
+  for (const [left, right, detail] of pairs) {
+    if (!sameStrings(left, right)) push(issues, "catalog", pack.id, detail)
   }
   if (pack.rules.length !== descriptor.rules.length) {
     push(issues, "catalog", pack.id, `pack has ${pack.rules.length} rules, catalogue has ${descriptor.rules.length}`)
@@ -149,12 +144,8 @@ function checkCatalog(input: StackConformanceInput, issues: StackConformanceIssu
       push(issues, "catalog", pack.id, `catalogue rule ${catalogRule.id} has no pack implementation`)
       continue
     }
-    if (
-      packed.version !== catalogRule.version ||
-      packed.severity !== catalogRule.severity ||
-      packed.detector !== catalogRule.detector ||
-      packed.scope !== catalogRule.scope
-    ) {
+    const metadata = ["version", "severity", "detector", "scope"] as const
+    if (metadata.some((field) => packed[field] !== catalogRule[field])) {
       push(issues, "catalog", pack.id, `rule ${catalogRule.id} metadata differs from the catalogue`)
     }
   }
@@ -265,32 +256,41 @@ function checkCorpus(pack: StackPack, issues: StackConformanceIssue[]): void {
   }
 
   for (const corpusCase of defect) {
-    if (corpusCase.files.length === 0) {
-      push(issues, "corpus", pack.id, `defect case ${corpusCase.id} has no files`)
-      continue
+    checkDefectCorpusCase(pack, ruleIds, corpusCase, issues)
+  }
+}
+
+function checkDefectCorpusCase(
+  pack: StackPack,
+  ruleIds: ReadonlySet<string>,
+  corpusCase: StackPack["corpus"]["defect"][number],
+  issues: StackConformanceIssue[],
+): void {
+  if (corpusCase.files.length === 0) {
+    push(issues, "corpus", pack.id, `defect case ${corpusCase.id} has no files`)
+    return
+  }
+  if (corpusCase.expected.length === 0) {
+    push(issues, "corpus", pack.id, `defect case ${corpusCase.id} expects no rule`)
+    return
+  }
+  for (const expected of corpusCase.expected) {
+    if (!ruleIds.has(expected.ruleId)) {
+      push(issues, "corpus", pack.id, `defect case ${corpusCase.id} expects unknown rule ${expected.ruleId}`)
     }
-    if (corpusCase.expected.length === 0) {
-      push(issues, "corpus", pack.id, `defect case ${corpusCase.id} expects no rule`)
-      continue
+  }
+  const produced = new Set(scanStack(pack, corpusCase.files).map((finding) => findingKey(finding.ruleId, finding.path)))
+  const expected = new Set(
+    corpusCase.expected.map((entry) => findingKey(stackRuleId(pack.id, entry.ruleId), entry.path)),
+  )
+  for (const key of expected) {
+    if (!produced.has(key)) {
+      push(issues, "corpus", pack.id, `defect case ${corpusCase.id} did not produce ${key.replace("\u0000", " on ")}`)
     }
-    for (const expected of corpusCase.expected) {
-      if (!ruleIds.has(expected.ruleId)) {
-        push(issues, "corpus", pack.id, `defect case ${corpusCase.id} expects unknown rule ${expected.ruleId}`)
-      }
-    }
-    const produced = new Set(scanStack(pack, corpusCase.files).map((finding) => findingKey(finding.ruleId, finding.path)))
-    const expected = new Set(
-      corpusCase.expected.map((entry) => findingKey(stackRuleId(pack.id, entry.ruleId), entry.path)),
-    )
-    for (const key of expected) {
-      if (!produced.has(key)) {
-        push(issues, "corpus", pack.id, `defect case ${corpusCase.id} did not produce ${key.replace("\u0000", " on ")}`)
-      }
-    }
-    for (const key of produced) {
-      if (!expected.has(key)) {
-        push(issues, "corpus", pack.id, `defect case ${corpusCase.id} produced unexpected ${key.replace("\u0000", " on ")}`)
-      }
+  }
+  for (const key of produced) {
+    if (!expected.has(key)) {
+      push(issues, "corpus", pack.id, `defect case ${corpusCase.id} produced unexpected ${key.replace("\u0000", " on ")}`)
     }
   }
 }

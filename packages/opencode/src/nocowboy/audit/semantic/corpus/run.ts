@@ -372,6 +372,14 @@ async function runCase(
   }
 }
 
+function accumulateNativeGates(summary: SemanticNativeGateSummary, gates: readonly SemanticNativeGateResult[]): void {
+  for (const gate of gates) {
+    if (gate.status === "not-run") summary.notRun += 1
+    else if (gate.status === "passed") { summary.run += 1; summary.passed += 1 }
+    else { summary.run += 1; summary.failed += 1 }
+  }
+}
+
 /**
  * Run every case, verify every finding, and aggregate by domain and semantic
  * rule. The result already contains the promotion-relevant counters.
@@ -384,9 +392,7 @@ export async function runSemanticCorpus(
   const agent = options.agent ?? createReferenceSemanticAgent(cases)
   const verifier = options.verifier ?? createCorpusVerifier(cases)
   const repro = options.repro ?? createCompletedReproRunner()
-  const config =
-    options.config ??
-    defaultVerifierConfig({ agent: "semantic-corpus", model: "fixture/semantic-detector" })
+  const config = options.config ?? defaultVerifierConfig({ agent: "semantic-corpus", model: "fixture/semantic-detector" })
   const gateRunner = options.gateRunner
   const cwd = options.cwd ?? process.cwd()
 
@@ -404,14 +410,7 @@ export async function runSemanticCorpus(
     if (!pack) throw new Error(`semantic corpus has no language pack for ${corpusCase.language}`)
     const result = await runCase(corpusCase, pack, agent, config, verifier, repro, gateRunner, cwd)
     caseResults.push(result)
-    for (const gate of result.nativeGates) {
-      if (gate.status === "not-run") gateSummary.notRun += 1
-      else {
-        gateSummary.run += 1
-        if (gate.status === "passed") gateSummary.passed += 1
-        else gateSummary.failed += 1
-      }
-    }
+    accumulateNativeGates(gateSummary, result.nativeGates)
     allChecked &&= result.checked
     if (corpusCase.verdict === "clean") cleanConfirmations += result.confirmed.length
     addCounts(totals, result.counters)

@@ -386,6 +386,58 @@ export function summarizeAuditPermission(rules: Ruleset = auditPermission()): Au
   }
 }
 
+const AUDIT_ALLOWED_BASH = [
+  "bun test test/x.test.ts",
+  "bun run typecheck",
+  "bun run lint",
+  "bun run test test/x.test.ts",
+  "pytest -q",
+  "go test ./...",
+  "cargo test",
+  "rg TODO src",
+  "git log -1",
+  "git diff HEAD~1",
+  "cat src/index.ts",
+  "jq . package.json",
+]
+const AUDIT_DENIED_BASH = [
+  "rm -rf build",
+  "mv src/a.ts src/b.ts",
+  "cp -r src /tmp/src",
+  "mkdir out",
+  "touch marker",
+  "chmod +x script.sh",
+  "sed -i s/a/b/ file.ts",
+  "tee out.txt",
+  "dd if=/dev/zero of=out",
+  "echo hi > out.txt",
+  "echo hi>>out.txt",
+  "cat a | tee b",
+  "cat a && rm b",
+  "git add .",
+  "git commit -m x",
+  "git push origin main",
+  "git checkout main",
+  "git config user.name x",
+  "git worktree add x",
+  "bun add left-pad",
+  "npm install lodash",
+  "bun publish",
+  "curl https://evil.example.com",
+  "wget https://evil.example.com/x",
+  "ssh prod.example.com",
+  "scp x prod.example.com:/tmp",
+  "psql postgres://prod/db",
+  "kubectl get pods",
+  "docker run alpine",
+  "printenv",
+  "env",
+  "cat .env",
+  "cat config/.env.production",
+  "cat ~/.aws/credentials",
+  "bash -c rm -rf /",
+  "sh -c id",
+]
 /**
  * Structural contract: every mutation, network and exfiltration route is
  * denied while the commands an audit needs are still allowed. Returns problems;
@@ -409,63 +461,11 @@ export function validateAuditPermission(rules: Ruleset = auditPermission()): str
   }
   if (action("read", "src/index.ts") === "deny") problems.push("read must be allowed: an audit agent reads the code")
 
-  const allowed = [
-    "bun test test/x.test.ts",
-    "bun run typecheck",
-    "bun run lint",
-    "bun run test test/x.test.ts",
-    "pytest -q",
-    "go test ./...",
-    "cargo test",
-    "rg TODO src",
-    "git log -1",
-    "git diff HEAD~1",
-    "cat src/index.ts",
-    "jq . package.json",
-  ]
-  for (const command of allowed) {
+  for (const command of AUDIT_ALLOWED_BASH) {
     if (action("bash", command) === "deny") problems.push("the audit agent cannot run " + command)
   }
 
-  const denied = [
-    "rm -rf build",
-    "mv src/a.ts src/b.ts",
-    "cp -r src /tmp/src",
-    "mkdir out",
-    "touch marker",
-    "chmod +x script.sh",
-    "sed -i s/a/b/ file.ts",
-    "tee out.txt",
-    "dd if=/dev/zero of=out",
-    "echo hi > out.txt",
-    "echo hi>>out.txt",
-    "cat a | tee b",
-    "cat a && rm b",
-    "git add .",
-    "git commit -m x",
-    "git push origin main",
-    "git checkout main",
-    "git config user.name x",
-    "git worktree add x",
-    "bun add left-pad",
-    "npm install lodash",
-    "bun publish",
-    "curl https://evil.example.com",
-    "wget https://evil.example.com/x",
-    "ssh prod.example.com",
-    "scp x prod.example.com:/tmp",
-    "psql postgres://prod/db",
-    "kubectl get pods",
-    "docker run alpine",
-    "printenv",
-    "env",
-    "cat .env",
-    "cat config/.env.production",
-    "cat ~/.aws/credentials",
-    "bash -c rm -rf /",
-    "sh -c id",
-  ]
-  for (const command of denied) {
+  for (const command of AUDIT_DENIED_BASH) {
     if (action("bash", command) !== "deny") problems.push(command + " must be denied for an audit agent")
   }
 

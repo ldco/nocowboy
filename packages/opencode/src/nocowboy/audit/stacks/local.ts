@@ -17,18 +17,16 @@ import { join } from "node:path"
 import { FINDING_DETECTORS, FINDING_SEVERITIES, type FindingDetector, type FindingSeverity } from "../finding"
 import { sourceMatches } from "./match"
 import { runStackConformance } from "./conformance"
+import { localKind, localPriority, nonEmptyArray, nonEmptyString } from "./local-scalars"
 import type { StackCatalogEntry } from "./catalog"
 import {
-  STACK_PRIORITIES,
   type StackCorpus,
   type StackCorpusCleanCase,
   type StackCorpusDefectCase,
   type StackCorpusFile,
   type StackDetectionSpec,
-  type StackKind,
   type StackPack,
   type StackPackLoader,
-  type StackPriority,
   type StackPromptRecipe,
   type StackRule,
   type StackRuleDescriptor,
@@ -234,18 +232,13 @@ export function compileLocalStackPack(raw: unknown, directoryId: string): StackP
   const id = directoryId.trim().toLowerCase()
   if (!id) fail(directoryId, "directory id is empty")
   if (!isRecord(raw)) fail(id, "stack.json must contain an object")
-  if (typeof raw.id !== "string" || raw.id.trim().toLowerCase() !== id) {
-    fail(id, `id must match the directory name (${directoryId})`)
-  }
-  if (typeof raw.title !== "string" || raw.title.trim() === "") fail(id, "title is required")
-  if (typeof raw.language !== "string" || raw.language.trim() === "") fail(id, "language is required")
-  if (!Array.isArray(raw.frameworks) || raw.frameworks.length === 0) fail(id, "frameworks must be a non-empty array")
-  const priority: StackPriority = raw.priority === undefined ? "P2" : (raw.priority as StackPriority)
-  if (!(STACK_PRIORITIES as readonly string[]).includes(priority)) fail(id, `invalid priority: ${String(raw.priority)}`)
-  if (priority !== "P2") fail(id, "a local pack must declare priority P2")
-  const kind: StackKind = raw.kind === undefined ? "framework" : (raw.kind as StackKind)
-  if (!["framework", "library", "runtime"].includes(kind)) fail(id, `invalid kind: ${String(raw.kind)}`)
-  if (!Array.isArray(raw.rules) || raw.rules.length === 0) fail(id, "rules must be a non-empty array")
+  if (!nonEmptyString(raw.id) || raw.id.trim().toLowerCase() !== id) fail(id, `id must match the directory name (${directoryId})`)
+  if (!nonEmptyString(raw.title)) fail(id, "title is required")
+  if (!nonEmptyString(raw.language)) fail(id, "language is required")
+  if (!nonEmptyArray(raw.frameworks)) fail(id, "frameworks must be a non-empty array")
+  const priority = localPriority(raw.priority, id, fail)
+  const kind = localKind(raw.kind, id, fail)
+  if (!nonEmptyArray(raw.rules)) fail(id, "rules must be a non-empty array")
   const rules = raw.rules.map((entry, index) => ruleOf(entry, id, index))
 
   const pack: StackPack = {
@@ -253,7 +246,7 @@ export function compileLocalStackPack(raw: unknown, directoryId: string): StackP
     title: raw.title,
     language: raw.language.trim().toLowerCase(),
     frameworks: raw.frameworks.map((entry) => {
-      if (typeof entry !== "string" || entry.trim() === "") fail(id, "frameworks must contain non-empty strings")
+      if (!nonEmptyString(entry)) fail(id, "frameworks must contain non-empty strings")
       return entry
     }),
     priority,
@@ -262,7 +255,7 @@ export function compileLocalStackPack(raw: unknown, directoryId: string): StackP
     rules,
     semantic: promptOf(raw.semantic, id),
     corpus: corpusOf(raw.corpus, id),
-    source: typeof raw.source === "string" && raw.source.trim() !== "" ? raw.source : `local stack pack ${id}`,
+    source: nonEmptyString(raw.source) ? raw.source : `local stack pack ${id}`,
     version: "1.0.0",
   }
   return pack

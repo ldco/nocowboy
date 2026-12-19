@@ -24,11 +24,6 @@ import * as Stream from "effect/Stream"
 import { Agent } from "@/agent/agent"
 import { Identifier } from "@/id/id"
 import { NoCowboyModelAuthority } from "@/nocowboy/config/model-authority"
-import {
-  DEFAULT_AUDIT_DETECTOR_AGENT,
-  DEFAULT_SEMANTIC_RETRIES,
-  DEFAULT_SEMANTIC_TIMEOUT_MS,
-} from "../policy/defaults"
 import { provide } from "@/nocowboy/instance"
 import { Provider } from "@/provider/provider"
 import { MessageID, SessionID } from "@/session/schema"
@@ -38,33 +33,9 @@ import type { MessageV2 } from "@/session/message-v2"
 import { makeRuntime } from "@/effect/run-service"
 import { lazy } from "@/util/lazy"
 import type { SemanticAgent, SemanticAgentUsage } from "./runner"
-
-/** Hard ceiling for a configured timeout; a call is never unbounded. */
-const MAX_SEMANTIC_TIMEOUT_MS = 900_000
-/** Hard ceiling for configured retries; a failing provider cannot loop forever. */
-const MAX_SEMANTIC_RETRIES = 10
-/** Default agent whose model and options back the semantic pass. */
-const DEFAULT_SEMANTIC_AGENT = DEFAULT_AUDIT_DETECTOR_AGENT
-
-/** `audit.semantic` settings from `nocowboy.json`. */
-export interface SemanticSettings {
-  /** `provider/model`; defaults to the project's configured model. */
-  model?: string
-  /** Agent whose model/options back the pass; defaults to `reviewer`. */
-  agent?: string
-  /** Per-subsystem timeout in milliseconds (default 180000). */
-  timeout_ms?: number
-  /** Retries after a failed attempt (default 1). */
-  retries?: number
-  /** Cumulative USD ceiling for the whole semantic pass. */
-  max_cost_usd?: number
-  /** Cumulative token ceiling for the whole semantic pass. */
-  max_tokens?: number
-  /** Slice symbol cap; defaults to the slice default. */
-  max_symbols?: number
-  /** Slice edge cap; defaults to the slice default. */
-  max_edges?: number
-}
+import { resolveSemanticSettings, type ResolvedSemanticSettings, type SemanticSettings } from "./resolve-settings"
+export { resolveSemanticSettings, SemanticSettingsError } from "./resolve-settings"
+export type { SemanticSettings } from "./resolve-settings"
 
 /**
  * Read `audit.semantic` out of a resolved config. Pure, so the CLI can prove the
@@ -85,65 +56,6 @@ export function semanticSettingsFromConfig(config: {
   if (semantic.max_symbols !== undefined) settings.max_symbols = semantic.max_symbols
   if (semantic.max_edges !== undefined) settings.max_edges = semantic.max_edges
   return Object.keys(settings).length > 0 ? settings : undefined
-}
-
-/** Normalized, fully-defaulted settings used by the live agent. */
-interface ResolvedSemanticSettings {
-  model?: string
-  agent: string
-  timeoutMs: number
-  retries: number
-  maxCostUsd?: number
-  maxTokens?: number
-  maxSymbols?: number
-  maxEdges?: number
-}
-
-export class SemanticSettingsError extends Error {
-  readonly problems: string[]
-  constructor(problems: readonly string[]) {
-    super(`invalid audit.semantic configuration: ${problems.join("; ")}`)
-    this.name = "SemanticSettingsError"
-    this.problems = [...problems]
-  }
-}
-
-/** Validate and default the settings; an invalid value is refused, never clamped silently. */
-export function resolveSemanticSettings(settings: SemanticSettings | undefined): ResolvedSemanticSettings {
-  const problems: string[] = []
-  const timeout = settings?.timeout_ms ?? DEFAULT_SEMANTIC_TIMEOUT_MS
-  if (!Number.isInteger(timeout) || timeout <= 0 || timeout > MAX_SEMANTIC_TIMEOUT_MS) {
-    problems.push(`timeout_ms must be an integer between 1 and ${MAX_SEMANTIC_TIMEOUT_MS}, got ${timeout}`)
-  }
-  const retries = settings?.retries ?? DEFAULT_SEMANTIC_RETRIES
-  if (!Number.isInteger(retries) || retries < 0 || retries > MAX_SEMANTIC_RETRIES) {
-    problems.push(`retries must be an integer between 0 and ${MAX_SEMANTIC_RETRIES}, got ${retries}`)
-  }
-  if (settings?.max_cost_usd !== undefined && (!Number.isFinite(settings.max_cost_usd) || settings.max_cost_usd < 0)) {
-    problems.push(`max_cost_usd must be a non-negative number, got ${settings.max_cost_usd}`)
-  }
-  if (settings?.max_tokens !== undefined && (!Number.isInteger(settings.max_tokens) || settings.max_tokens <= 0)) {
-    problems.push(`max_tokens must be a positive integer, got ${settings.max_tokens}`)
-  }
-  for (const [name, value] of [
-    ["max_symbols", settings?.max_symbols],
-    ["max_edges", settings?.max_edges],
-  ] as const) {
-    if (value !== undefined && (!Number.isInteger(value) || value <= 0)) {
-      problems.push(`${name} must be a positive integer, got ${value}`)
-    }
-  }
-  if (problems.length > 0) throw new SemanticSettingsError(problems)
-  return {
-    ...(settings?.model ? { model: settings.model } : {}),
-    agent: settings?.agent ?? DEFAULT_SEMANTIC_AGENT,
-    timeoutMs: timeout,
-    retries,
-    ...(settings?.max_cost_usd !== undefined ? { maxCostUsd: settings.max_cost_usd } : {}),
-    ...(settings?.max_tokens !== undefined ? { maxTokens: settings.max_tokens } : {}),
-    ...(settings?.max_symbols !== undefined ? { maxSymbols: settings.max_symbols } : {}),
-    ...(settings?.max_edges !== undefined ? { maxEdges: settings.max_edges } : {}),
-  }
 }
 
 /** A model transport: turns one subsystem prompt into raw model text plus its cost. */

@@ -105,6 +105,23 @@ export interface SemanticAuditReport {
   policy?: import("../policy/report-types").AuditPolicySummary
 }
 
+function semanticSubsystemInput(
+  subsystem: SemanticSubsystemInput, options: SemanticAuditOptions,
+  limits: { maxSymbols: number; maxEdges: number },
+): RunSemanticSubsystemOptions {
+  return {
+    subsystem: subsystem.name,
+    language: subsystem.language,
+    files: subsystem.files.filter(isSemanticScopePath),
+    agent: options.agent,
+    ...(subsystem.pack ? { pack: subsystem.pack } : {}), ...(subsystem.context ? { context: subsystem.context } : {}),
+    ...(subsystem.stacks?.length ? { stacks: subsystem.stacks } : {}), ...(subsystem.domain ? { domain: subsystem.domain } : {}),
+    ...(subsystem.requirements ? { requirements: subsystem.requirements } : {}), ...(subsystem.cell ? { cell: subsystem.cell } : {}),
+    ...(options.graph ? { graph: options.graph } : {}), ...(options.findings ? { findings: options.findings } : {}),
+    ...limits,
+  }
+}
+
 /** Run every supplied subsystem through the injected agent, collecting coverage. */
 export async function runSemanticAudit(options: SemanticAuditOptions): Promise<SemanticAuditReport> {
   const started = performance.now()
@@ -119,32 +136,13 @@ export async function runSemanticAudit(options: SemanticAuditOptions): Promise<S
   }
 
   for (const subsystem of options.subsystems) {
-    const input: RunSemanticSubsystemOptions = {
-      subsystem: subsystem.name,
-      language: subsystem.language,
-      files: subsystem.files.filter(isSemanticScopePath),
-      agent: options.agent,
-      ...(subsystem.pack ? { pack: subsystem.pack } : {}),
-      ...(subsystem.context ? { context: subsystem.context } : {}),
-      ...(subsystem.stacks && subsystem.stacks.length > 0 ? { stacks: subsystem.stacks } : {}),
-      ...(subsystem.domain ? { domain: subsystem.domain } : {}),
-      ...(subsystem.requirements ? { requirements: subsystem.requirements } : {}),
-      ...(subsystem.cell ? { cell: subsystem.cell } : {}),
-      ...(options.graph ? { graph: options.graph } : {}),
-      ...(options.findings ? { findings: options.findings } : {}),
-      ...limits,
-    }
+    const input = semanticSubsystemInput(subsystem, options, limits)
     const cacheKey = semanticCacheIdentity(subsystem)
     const cached = options.cache?.get(cacheKey)
     if (cached) cacheHits += 1
     const result = cached ? cachedResult(subsystem, cached) : await runSemanticSubsystem(input)
     if (!cached && options.cache && result.checked) {
-      options.cache.set(cacheKey, {
-        status: result.status,
-        reason: result.reason,
-        findings: result.findings,
-        rejected: result.rejected,
-      })
+      options.cache.set(cacheKey, { status: result.status, reason: result.reason, findings: result.findings, rejected: result.rejected })
     }
     ledger.record(result)
     results.push(result)

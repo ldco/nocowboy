@@ -181,12 +181,9 @@ export function splitTopLevel(args: string): string[] {
   let start = 0
   for (let index = 0; index < args.length; index++) {
     const char = args[index]
-    if (char === '"' || char === "'" || char === "`") {
-      index = skipQuoted(args, index)
-      continue
-    }
-    if (char === "(" || char === "{" || char === "[" || char === "<") depth++
-    else if (char === ")" || char === "}" || char === "]" || char === ">") {
+    if (/["'`]/.test(char)) { index = skipQuoted(args, index); continue }
+    if ("([{<".includes(char)) depth++
+    else if (")]}>".includes(char)) {
       // `->` and `=>` are arrows, not generic closers; a `>` that opens no
       // bracket must not drive the depth negative and swallow later commas.
       if ((char === ">" && (args[index - 1] === "-" || args[index - 1] === "=")) || depth === 0) continue

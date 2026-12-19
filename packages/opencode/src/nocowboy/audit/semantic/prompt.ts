@@ -189,18 +189,9 @@ export function renderSemanticPrompt(input: SemanticPromptInput): string {
     `Slice: ${slice.files.length} file(s), ${slice.stats.symbols} symbol(s), ${slice.stats.callEdges} call(s), ${slice.stats.importEdges} import(s)${slice.stats.truncated ? " (bounded; the rest is omitted)" : ""}.`,
     "",
   )
-  lines.push(`### Symbols (${slice.symbols.length})`, "")
-  if (slice.symbols.length === 0) lines.push("- none")
-  else for (const symbol of slice.symbols) lines.push(renderSymbol(symbol))
-  lines.push("")
-  lines.push(`### Calls (${slice.callEdges.length})`, "")
-  if (slice.callEdges.length === 0) lines.push("- none")
-  else for (const edge of slice.callEdges) lines.push(renderEdge(edge))
-  lines.push("")
-  lines.push(`### Imports (${slice.importEdges.length})`, "")
-  if (slice.importEdges.length === 0) lines.push("- none")
-  else for (const edge of slice.importEdges) lines.push(renderEdge(edge))
-  lines.push("")
+  lines.push(...renderList(`### Symbols (${slice.symbols.length})`, slice.symbols.map(renderSymbol)))
+  lines.push(...renderList(`### Calls (${slice.callEdges.length})`, slice.callEdges.map(renderEdge)))
+  lines.push(...renderList(`### Imports (${slice.importEdges.length})`, slice.importEdges.map(renderEdge)))
   lines.push("Zone files:", "")
   lines.push(...(slice.files.length > 0 ? slice.files.map((file) => `- ${code(file)}`) : ["- none"]), "")
 

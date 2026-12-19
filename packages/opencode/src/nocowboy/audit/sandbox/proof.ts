@@ -106,13 +106,8 @@ export interface BuildAuditProofInput {
   now?: Date
 }
 
-/**
- * Build and validate the proof. Throws AuditProofError rather than emitting a
- * proof the report would present as stronger than it is.
- */
-export function buildAuditProof(input: BuildAuditProofInput): AuditProof {
+function validateProofProfile(input: BuildAuditProofInput): void {
   const profile = input.profile
-
   if (profile.mode === "off") {
     const waiver = validateWaiver(profile.waiver, input.now)
     if (!waiver.ok) throw new AuditProofError("sandbox is off without a valid human waiver: " + waiver.error)
@@ -122,34 +117,35 @@ export function buildAuditProof(input: BuildAuditProofInput): AuditProof {
       "risk: high cannot be audited with a git-only sandbox: the source mount is copy-on-write but execution is not isolated",
     )
   }
-
   const verifierProblems = validateVerifierConfig(input.verifier)
-  if (verifierProblems.length > 0) {
-    throw new AuditProofError("the verifier is not independent and read-only: " + verifierProblems.join("; "))
+  if (verifierProblems.length > 0) throw new AuditProofError("the verifier is not independent and read-only: " + verifierProblems.join("; "))
+}
+function validateProofEvidence(input: BuildAuditProofInput): void {
+  const { repro, attestation } = input
+  if (!repro) {
+    if (!attestation) throw new AuditProofError("no repro was run and no human attestation was recorded: there is no proof")
+    return
   }
-
-  const repro = input.repro
-  const attestation = input.attestation
-  if (repro) {
-    if (repro.status !== "completed") {
-      throw new AuditProofError("a repro proof requires a completed repro; got status " + repro.status)
+  if (repro.status !== "completed") throw new AuditProofError("a repro proof requires a completed repro; got status " + repro.status)
+  if (repro.exitCode === null) throw new AuditProofError("a completed repro proof requires an exit code")
+  if (input.treeHashBefore === undefined || input.treeHashAfter === undefined) {
+    if (!attestation) {
+      throw new AuditProofError(
+        "a repro proof requires the tree hash before and after the run (or a human attestation when the hash is unavailable)",
+      )
     }
-    if (repro.exitCode === null) {
-      throw new AuditProofError("a completed repro proof requires an exit code")
-    }
-    if (input.treeHashBefore === undefined || input.treeHashAfter === undefined) {
-      if (!attestation) {
-        throw new AuditProofError(
-          "a repro proof requires the tree hash before and after the run (or a human attestation when the hash is unavailable)",
-        )
-      }
-    } else if (input.treeHashBefore !== input.treeHashAfter) {
-      throw new AuditProofError("the repro changed the tree hash; a verification run must be read-only")
-    }
-  } else if (!attestation) {
-    throw new AuditProofError("no repro was run and no human attestation was recorded: there is no proof")
+  } else if (input.treeHashBefore !== input.treeHashAfter) {
+    throw new AuditProofError("the repro changed the tree hash; a verification run must be read-only")
   }
-
+}
+/**
+ * Build and validate the proof. Throws AuditProofError rather than emitting a
+ * proof the report would present as stronger than it is.
+ */
+export function buildAuditProof(input: BuildAuditProofInput): AuditProof {
+  validateProofProfile(input)
+  validateProofEvidence(input)
+  const { profile, repro, attestation } = input
   return {
     sandbox: {
       mode: profile.mode,

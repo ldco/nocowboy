@@ -108,6 +108,32 @@ function normalizeLimit(value: number | undefined, fallback: number): number {
   return Number.isInteger(value) && value !== undefined && value > 0 ? value : fallback
 }
 
+function sliceSymbols(graph: GraphSnapshot | undefined, fileSet: ReadonlySet<string>): SliceSymbol[] {
+  const allSymbols: SliceSymbol[] = []
+  for (const node of graph?.nodes ?? []) {
+    if (node.kind !== "symbol" || !node.name || !fileSet.has(node.path)) continue
+    allSymbols.push({ id: node.id, name: node.name, path: node.path })
+  }
+  allSymbols.sort((left, right) => left.path.localeCompare(right.path) || left.name.localeCompare(right.name))
+  return allSymbols
+}
+
+function sliceEdges(
+  graph: GraphSnapshot | undefined,
+  fileSet: ReadonlySet<string>,
+): { calls: SliceEdge[]; imports: SliceEdge[] } {
+  const calls: SliceEdge[] = []
+  const imports: SliceEdge[] = []
+  for (const edge of graph?.edges ?? []) {
+    if (edge.kind !== "call" && edge.kind !== "import") continue
+    const touchesZone = fileSet.has(fileOfNode(edge.from)) || fileSet.has(fileOfNode(edge.to))
+    if (!touchesZone) continue
+    if (edge.kind === "call") calls.push(edgeOf(edge))
+    else imports.push(edgeOf(edge))
+  }
+  return { calls, imports }
+}
+
 /**
  * Build the agent input for one subsystem: symbols, call edges, import edges
  * and the deterministic findings whose path is inside the zone. File contents
@@ -120,22 +146,8 @@ export function buildSemanticSlice(options: BuildSemanticSliceOptions): Semantic
   const maxSymbols = normalizeLimit(options.limits?.maxSymbols, DEFAULT_MAX_SLICE_SYMBOLS)
   const maxEdges = normalizeLimit(options.limits?.maxEdges, DEFAULT_MAX_SLICE_EDGES)
 
-  const allSymbols: SliceSymbol[] = []
-  for (const node of graph?.nodes ?? []) {
-    if (node.kind !== "symbol" || !node.name || !fileSet.has(node.path)) continue
-    allSymbols.push({ id: node.id, name: node.name, path: node.path })
-  }
-  allSymbols.sort((left, right) => left.path.localeCompare(right.path) || left.name.localeCompare(right.name))
-
-  const allCalls: SliceEdge[] = []
-  const allImports: SliceEdge[] = []
-  for (const edge of graph?.edges ?? []) {
-    if (edge.kind !== "call" && edge.kind !== "import") continue
-    const touchesZone = fileSet.has(fileOfNode(edge.from)) || fileSet.has(fileOfNode(edge.to))
-    if (!touchesZone) continue
-    if (edge.kind === "call") allCalls.push(edgeOf(edge))
-    else allImports.push(edgeOf(edge))
-  }
+  const allSymbols = sliceSymbols(graph, fileSet)
+  const { calls: allCalls, imports: allImports } = sliceEdges(graph, fileSet)
   const edgeOrder = (left: SliceEdge, right: SliceEdge) =>
     left.from.localeCompare(right.from) || left.to.localeCompare(right.to) || left.confidence.localeCompare(right.confidence)
   allCalls.sort(edgeOrder)
