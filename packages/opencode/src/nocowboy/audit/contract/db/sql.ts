@@ -14,7 +14,10 @@
 
 import { createFinding, type AuditFinding } from "../../finding"
 import { isMigrationPath, lineAt, matches, normalizePath, splitTopLevel } from "../domain/source"
+import { maskSql } from "./sql-mask"
 import type { SqlColumn, SqlIndex, SqlSchema, SqlTable } from "./types"
+
+export { maskSql }
 
 export const SQL_RULE_IDS = {
   destructiveMigration: "db/destructive-migration",
@@ -34,57 +37,6 @@ const NOT_DESTRUCTIVE_FILE = /(?:^|[./_-])(?:down|rollback|revert|undo)(?:[./_-]
 
 function unquote(name: string): string {
   return name.trim().replace(/^[`"[]|[`"\]]$/g, "").replace(/[`"[\]]/g, "").toLowerCase()
-}
-
-/** Blank SQL comments and single-quoted strings, preserving offsets. */
-export function maskSql(source: string): string {
-  const out = source.split("")
-  const blank = (from: number, to: number): void => {
-    for (let index = from; index < to && index < out.length; index++) if (out[index] !== "\n") out[index] = " "
-  }
-  let index = 0
-  while (index < source.length) {
-    const ch = source.charAt(index)
-    const next = source.charAt(index + 1)
-    if (ch === "-" && next === "-") {
-      const end = source.indexOf("\n", index)
-      const stop = end === -1 ? source.length : end
-      blank(index, stop)
-      index = stop
-      continue
-    }
-    if (ch === "#") {
-      const end = source.indexOf("\n", index)
-      const stop = end === -1 ? source.length : end
-      blank(index, stop)
-      index = stop
-      continue
-    }
-    if (ch === "/" && next === "*") {
-      const end = source.indexOf("*/", index + 2)
-      const stop = end === -1 ? source.length : end + 2
-      blank(index, stop)
-      index = stop
-      continue
-    }
-    if (ch === "'") {
-      let cursor = index + 1
-      while (cursor < source.length) {
-        if (source.charAt(cursor) === "'" && source.charAt(cursor + 1) === "'") {
-          cursor += 2
-          continue
-        }
-        if (source.charAt(cursor) === "'") break
-        cursor++
-      }
-      const stop = Math.min(cursor + 1, source.length)
-      blank(index + 1, stop - 1)
-      index = stop
-      continue
-    }
-    index++
-  }
-  return out.join("")
 }
 
 function columnFrom(raw: string, line: number): SqlColumn | undefined {

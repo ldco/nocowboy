@@ -11,8 +11,10 @@
  */
 
 import { createFinding, type AuditFinding } from "../../finding"
-import { balancedRegion, braceBlock, extensionOf, indentedBlock, lineAt, normalizePath, splitTopLevel, type SourceFile } from "../domain/source"
+import { braceBlock, extensionOf, lineAt, normalizePath, type SourceFile } from "../domain/source"
 import { ORM_RULE_IDS, filesWithExtensions, migrationWithoutRollback, nPlusOneFindings, rawSqlFindings, transactionFindings } from "./common"
+import { parseDrizzleSchema, parsePrismaSchema, type DrizzleTable, type PrismaModel } from "./orm-prisma-drizzle"
+import { parseSqlAlchemyModels, type SqlAlchemyModel } from "./orm-sqlalchemy"
 import { applySqlFile, finalSqlSchema } from "./sql"
 import type { OrmAdapter, OrmFacts, OrmId, OrmModel } from "./types"
 
@@ -45,68 +47,7 @@ function finding(
   })
 }
 
-function indexColumns(spec: string): string[] {
-  return spec
-    .split(",")
-    .map((part) => part.trim().replace(/^(?:asc|desc)\s*/i, "").replace(/[`"]/g, ""))
-    .filter(Boolean)
-}
-
 // ── Prisma ────────────────────────────────────────────────────────────────
-
-interface PrismaModel {
-  name: string
-  path: string
-  table: string
-  columns: string[]
-  indexes: string[][]
-  foreignKeys: Array<{ field: string; line: number }>
-  line: number
-}
-
-const PRISMA_MODEL = /\bmodel\s+([A-Za-z_]\w*)\s*\{/g
-
-function parsePrismaSchema(files: readonly SourceFile[]): PrismaModel[] {
-  const models: PrismaModel[] = []
-  for (const file of files) {
-    for (const match of file.source.matchAll(PRISMA_MODEL)) {
-      const name = match[1] ?? ""
-      const open = (match.index ?? 0) + match[0].length - 1
-      const block = braceBlock(file.source, open)
-      if (!block) continue
-      const body = block.slice(1, -1)
-      const rows = body.split("\n")
-      const columns: string[] = []
-      const indexes: string[][] = []
-      const foreignKeys: Array<{ field: string; line: number }> = []
-      const line = lineAt(file.source, match.index ?? 0)
-      const map = body.match(/@@map\s*\(\s*["']([^"']+)["']\s*\)/)?.[1]
-      let offset = open + 1
-      for (const row of rows) {
-        const lineText = row.trim()
-        const rowLine = lineAt(file.source, offset)
-        offset += row.length + 1
-        if (!lineText || lineText.startsWith("//")) continue
-        const index = lineText.match(/@@(?:unique|index)\s*\(\s*\[([^\]]*)\]/)
-        if (index?.[1]) {
-          indexes.push(indexColumns(index[1]))
-          continue
-        }
-        if (lineText.startsWith("@@")) continue
-        const field = lineText.match(/^([A-Za-z_]\w*)\s+([A-Za-z_]\w*)(\[\])?([^/]*)/)
-        if (!field?.[1]) continue
-        const type = field[2] ?? ""
-        if (/^(?:String|Int|BigInt|Float|Decimal|Boolean|DateTime|Json|Bytes)$/.test(type)) columns.push(field[1])
-        const relation = lineText.match(/@relation\s*\([^)]*fields\s*:\s*\[([^\]]*)\]/)
-        if (relation?.[1]) {
-          for (const entry of indexColumns(relation[1])) foreignKeys.push({ field: entry, line: rowLine })
-        }
-      }
-      models.push({ name, path: file.path, table: map ?? name, columns, indexes, foreignKeys, line })
-    }
-  }
-  return models
-}
 
 function prismaMissingIndex(models: readonly PrismaModel[], path: string, findings: AuditFinding[]): void {
   for (const model of models) {
@@ -129,67 +70,7 @@ function prismaMissingIndex(models: readonly PrismaModel[], path: string, findin
 
 // ── Drizzle ───────────────────────────────────────────────────────────────
 
-const DRIZZLE_TABLE = /\b(?:const|let|var)\s+([A-Za-z_]\w*)\s*=\s*(?:sqliteTable|pgTable|mysqlTable)\s*\(\s*["']([^"']+)["']\s*,\s*\{/g
 const DRIZZLE_MARKER = /\b(?:sqliteTable|pgTable|mysqlTable)\s*\(/
-
-interface DrizzleTable {
-  variable: string
-  path: string
-  table: string
-  columns: Map<string, string>
-  indexed: Set<string>
-  references: Array<{ field: string; line: number }>
-  line: number
-}
-
-function parseDrizzleSchema(files: readonly SourceFile[]): DrizzleTable[] {
-  const tables: DrizzleTable[] = []
-  for (const file of files) {
-    for (const match of file.source.matchAll(DRIZZLE_TABLE)) {
-      const open = (match.index ?? 0) + match[0].length - 1
-      const block = braceBlock(file.source, open)
-      if (!block) continue
-      const body = block.slice(1, -1)
-      const line = lineAt(file.source, match.index ?? 0)
-      const columns = new Map<string, string>()
-      const references: Array<{ field: string; line: number }> = []
-      const indexed = new Set<string>()
-      let offset = open + 1
-      for (const row of body.split("\n")) {
-        const rowLine = lineAt(file.source, offset)
-        offset += row.length + 1
-        const field = row.match(/^\s*([A-Za-z_]\w*)\s*:\s*[A-Za-z_]\w*\s*\(\s*["']([^"']+)["']/)
-        if (field?.[1]) {
-          columns.set(field[1], field[2] ?? field[1])
-          if (/\.references\s*\(/.test(row)) references.push({ field: field[1], line: rowLine })
-        }
-        const index = row.match(/\b(?:uniqueIndex|index|primaryKey)\s*\([^)]*\)\s*\.\s*on\(([^)]*)\)/)
-        if (index?.[1]) {
-          for (const part of splitTopLevel(index[1])) {
-            const column = part.match(/[A-Za-z_]\w*\s*\.\s*([A-Za-z_]\w*)\s*$/)
-            if (column?.[1]) indexed.add(column[1])
-          }
-        }
-      }
-      const variable = match[1] ?? ""
-      const afterTable = file.source.slice(open + block.length, open + block.length + 400)
-      const indexPattern = /\b(?:index|uniqueIndex)\s*\([^)]*\)\s*\.\s*on\(\s*[A-Za-z_]\w*\.([A-Za-z_]\w*)/g
-      for (const matchIndex of afterTable.matchAll(indexPattern)) {
-        if (matchIndex[1]) indexed.add(matchIndex[1])
-      }
-      tables.push({
-        variable,
-        path: file.path,
-        table: match[2] ?? "",
-        columns,
-        indexed,
-        references,
-        line,
-      })
-    }
-  }
-  return tables
-}
 
 function drizzleMissingIndex(tables: readonly DrizzleTable[], path: string, findings: AuditFinding[]): void {
   for (const table of tables) {
@@ -211,47 +92,6 @@ function drizzleMissingIndex(tables: readonly DrizzleTable[], path: string, find
 }
 
 // ── SQLAlchemy ────────────────────────────────────────────────────────────
-
-const SQLALCHEMY_MODEL = /\bclass\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*:/g
-
-interface SqlAlchemyModel {
-  name: string
-  path: string
-  table?: string
-  columns: string[]
-  foreignKeys: Array<{ field: string; line: number; indexed: boolean }>
-  line: number
-}
-
-function parseSqlAlchemyModels(files: readonly SourceFile[]): SqlAlchemyModel[] {
-  const models: SqlAlchemyModel[] = []
-  for (const file of files) {
-    for (const match of file.source.matchAll(SQLALCHEMY_MODEL)) {
-      const bases = match[2] ?? ""
-      if (!/Base|Model|DeclarativeBase|db\.Model/i.test(bases)) continue
-      const body = indentedBlock(file.source, match.index ?? 0)
-      if (!body) continue
-      const line = lineAt(file.source, match.index ?? 0)
-      const table = body.match(/__tablename__\s*=\s*["']([^"']+)["']/)?.[1]
-      const columns: string[] = []
-      const foreignKeys: Array<{ field: string; line: number; indexed: boolean }> = []
-      const bodyStart = (match.index ?? 0) + (file.source.slice(match.index ?? 0).indexOf("\n") + 1)
-      let offset = bodyStart
-      for (const row of body.split("\n")) {
-        const rowLine = lineAt(file.source, offset)
-        offset += row.length + 1
-        const column = row.match(/^\s*([A-Za-z_]\w*)\s*=\s*(?:mapped_column|Column)\s*\(([\s\S]*)$/)
-        if (!column?.[1]) continue
-        columns.push(column[1])
-        if (/ForeignKey\s*\(/.test(column[2] ?? "")) {
-          foreignKeys.push({ field: column[1], line: rowLine, indexed: /index\s*=\s*True/.test(column[2] ?? "") })
-        }
-      }
-      models.push({ name: match[1] ?? "", path: file.path, ...(table ? { table } : {}), columns, foreignKeys, line })
-    }
-  }
-  return models
-}
 
 function sqlAlchemyMissingIndex(
   files: readonly SourceFile[],

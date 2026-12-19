@@ -108,7 +108,6 @@ export function findTyposquats(
     const names = popular[dependency.ecosystem]
     if (names.includes(lower)) continue
     const max = lower.length >= 8 ? 2 : 1
-    if (max === 2 && lower.length < 5) continue
     let best: { name: string; distance: number } | undefined
     for (const candidate of names) {
       if (candidate[0] !== lower[0]) continue

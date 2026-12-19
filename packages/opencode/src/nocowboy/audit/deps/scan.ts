@@ -11,29 +11,26 @@
  * `online.enabled === true`.
  */
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
 import { IGNORED_DIRS } from "../capability"
 import { dedupeFindings, type AuditFinding } from "../finding"
-import { compareFindings, loadBaseline } from "../baseline"
 import {
   checkAdvisories,
-  OFFLINE_ADVISORY_SNAPSHOT,
   type Advisory,
   type AdvisorySeverity,
   type AdvisorySnapshot,
 } from "./advisories"
-import { DEPS_BASELINE_PATH } from "./baseline"
 import { checkDuplicates } from "./duplicates"
 import { DEPS_RULE_IDS, dependencyFinding, packageEvidence } from "./findings"
 import { checkLicenses, DEFAULT_LICENSE_POLICY, type LicensePolicy } from "./licenses"
 import { checkOutdated, LATEST_VERSIONS_SNAPSHOT, type LatestVersions } from "./outdated"
-import { fetchOnlineAdvisories, type OnlineAdvisoryOptions } from "./online"
+import type { OnlineAdvisoryOptions } from "./online"
 import { checkPeerConflicts } from "./peers"
-import { renderSbom, toCycloneDx } from "./sbom"
+import { collectUnused, loadRunBaseline, resolveSnapshot, selectInventory, writeSbom } from "./scan-helpers"
+import { toCycloneDx } from "./sbom"
 import { checkSupplyChain } from "./supply-chain"
 import type { DepsAuditReport } from "./report"
-import { checkUnused, collectImports } from "./unused"
 import {
   isDependencyFile,
   isDockerfile,
@@ -226,16 +223,6 @@ function uniqueUnchecked(entries: readonly UncheckedDependencyInput[]): Unchecke
   )
 }
 
-function mergeSnapshots(offline: AdvisorySnapshot, online: AdvisorySnapshot): AdvisorySnapshot {
-  return {
-    schemaVersion: offline.schemaVersion,
-    version: `${offline.version}+${online.version}`,
-    generated: online.generated,
-    source: "online",
-    advisories: [...offline.advisories, ...online.advisories],
-  }
-}
-
 function resolveInputs(options: DepsAuditOptions): AuditInputs {
   if (options.files) {
     return {
@@ -262,21 +249,8 @@ export async function runDependencyAudit(options: DepsAuditOptions): Promise<Dep
   const parsed = mergeParsed(inputs.dependencies.map(parseDependencyFile))
   const dependencies = parsed.dependencies
 
-  let snapshot: AdvisorySnapshot = options.advisories ?? OFFLINE_ADVISORY_SNAPSHOT
   const unchecked: UncheckedDependencyInput[] = [...parsed.unchecked, ...inputs.unchecked]
-  if (options.online?.enabled === true) {
-    try {
-      const online = await fetchOnlineAdvisories(dependencies, options.online)
-      snapshot = mergeSnapshots(snapshot, online)
-    } catch (error) {
-      unchecked.push({
-        path: "<online>",
-        format: "osv",
-        reason: "online-lookup-failed",
-        detail: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }
+  const snapshot = await resolveSnapshot(options, dependencies, unchecked)
 
   const advisory = checkAdvisories(dependencies, snapshot)
   unchecked.push(...advisory.unchecked)
@@ -284,20 +258,7 @@ export async function runDependencyAudit(options: DepsAuditOptions): Promise<Dep
 
   findings.push(...checkLicenses(dependencies, options.licensePolicy ?? DEFAULT_LICENSE_POLICY).findings)
   findings.push(...checkOutdated(dependencies, options.latest ?? LATEST_VERSIONS_SNAPSHOT).findings)
-
-  const manifestRuntime = dependencies.filter(
-    (dependency) => dependency.kind === "manifest" && dependency.direct && dependency.scope === "runtime",
-  )
-  if (options.unused !== false && inputs.sources.length > 0 && manifestRuntime.length > 0) {
-    findings.push(...checkUnused(dependencies, collectImports(inputs.sources)))
-  } else if (options.unused !== false && manifestRuntime.length > 0) {
-    unchecked.push({
-      path: "<unused>",
-      format: "import-scan",
-      reason: "no-sources",
-      detail: "no source files were discovered; unused-dependency check skipped",
-    })
-  }
+  collectUnused(options, dependencies, inputs.sources, findings, unchecked)
 
   if (options.peers !== false) findings.push(...checkPeerConflicts(parsed.peers, dependencies))
   findings.push(...checkDuplicates(dependencies))
@@ -307,20 +268,9 @@ export async function runDependencyAudit(options: DepsAuditOptions): Promise<Dep
   findings.push(...checkSupplyChain(dependencies, images, actions).findings)
 
   const deduped = dedupeFindings(findings)
-  const inventory = dependencies.some((dependency) => dependency.kind === "lockfile")
-    ? dependencies.filter((dependency) => dependency.kind === "lockfile")
-    : dependencies
-  const sbom = toCycloneDx(inventory)
-  if (options.sbomPath || options.writeSbom) {
-    const path = options.sbomPath ?? join(options.root, "deps.sbom.json")
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, renderSbom(sbom), "utf-8")
-  }
-
-  const baseline =
-    options.baselinePath === null
-      ? undefined
-      : compareFindings(deduped, loadBaseline(options.baselinePath ?? join(options.root, DEPS_BASELINE_PATH)))
+  const sbom = toCycloneDx(selectInventory(dependencies))
+  writeSbom(options, sbom)
+  const baseline = loadRunBaseline(options, deduped)
 
   return {
     root: options.root,

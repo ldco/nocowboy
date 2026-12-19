@@ -59,25 +59,23 @@ function object(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 }
 
+function required(value: unknown, index: number, field: string): string {
+  const text = nonEmpty(value)
+  if (!text) throw new AdvisorySnapshotError(`advisories[${index}].${field} is required`)
+  return text
+}
+
 function advisory(value: unknown, index: number): Advisory {
   const entry = object(value)
   if (!entry) throw new AdvisorySnapshotError(`advisories[${index}] must be an object`)
-  const id = nonEmpty(entry.id)
-  const pkg = nonEmpty(entry.package)
+  const id = required(entry.id, index, "id")
+  const pkg = required(entry.package, index, "package")
   const ecosystem = nonEmpty(entry.ecosystem)
-  const affected = nonEmpty(entry.affected)
+  if (!ecosystem || !isDependencyEcosystem(ecosystem)) throw new AdvisorySnapshotError(`advisories[${index}].ecosystem is not a known ecosystem`)
+  const affected = required(entry.affected, index, "affected")
   const severity = nonEmpty(entry.severity)
-  const summary = nonEmpty(entry.summary)
-  if (!id) throw new AdvisorySnapshotError(`advisories[${index}].id is required`)
-  if (!pkg) throw new AdvisorySnapshotError(`advisories[${index}].package is required`)
-  if (!ecosystem || !isDependencyEcosystem(ecosystem)) {
-    throw new AdvisorySnapshotError(`advisories[${index}].ecosystem is not a known ecosystem`)
-  }
-  if (!affected) throw new AdvisorySnapshotError(`advisories[${index}].affected is required`)
-  if (!severity || !(ADVISORY_SEVERITIES as readonly string[]).includes(severity)) {
-    throw new AdvisorySnapshotError(`advisories[${index}].severity is invalid`)
-  }
-  if (!summary) throw new AdvisorySnapshotError(`advisories[${index}].summary is required`)
+  if (!severity || !(ADVISORY_SEVERITIES as readonly string[]).includes(severity)) throw new AdvisorySnapshotError(`advisories[${index}].severity is invalid`)
+  const summary = required(entry.summary, index, "summary")
   const aliases = Array.isArray(entry.aliases)
     ? entry.aliases.filter((item): item is string => typeof item === "string" && item.trim() !== "")
     : undefined
