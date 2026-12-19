@@ -51,6 +51,8 @@ import {
 } from "../capability"
 import type { AuditRule } from "../registry"
 import { REACHABILITY_EXCEPTIONS } from "./graph-reachability"
+import { extractExports, lineAt, parseNamedSpecifiers, type ExportedDefinition } from "./graph-exports"
+import { cyclePath, stronglyConnected } from "./graph-scc"
 
 /** Graph rules are language-independent; `any` mirrors the RENAR convention. */
 export const GRAPH_LANGUAGE = "any"
@@ -356,140 +358,6 @@ export interface GraphAuditResult {
   stats: GraphAuditStats
 }
 
-interface ExportedDefinition {
-  /** Name of the symbol node in the file (`path#localName`). */
-  localName: string
-  /** Name consumers import (`default` for a default export). */
-  exportName: string
-  /** 1-based line of the export statement. */
-  line: number
-  isDefault: boolean
-  /**
-   * Exported namespaces this declaration is a member of, outermost first.
-   * A member is reachable through `Namespace.member` while the namespace is
-   * used, so it is not a dead export even when no `import { member }` exists.
-   */
-  namespaces?: string[]
-}
-
-/** One brace-delimited `namespace`/`module` block in a file. */
-interface NamespaceBlock {
-  name: string
-  /** Offset of the first body character (after `{`). */
-  start: number
-  /** Offset just past the closing `}`. */
-  end: number
-  /** False for a namespace that is not exported from the module. */
-  exported: boolean
-}
-
-const NAMESPACE_HEADER = /\b(export\s+)?(?:declare\s+)?(?:namespace|module)\s+([A-Za-z_$][\w$]*)\s*\{/g
-
-/**
- * Namespace blocks of a masked source. A declaration inside a namespace is an
- * export of that namespace, not of the module: it is only reachable through the
- * namespace binding. Without this, `export namespace N { export const x }`
- * produces a separate `x` export of the file and every member is reported dead
- * even though consumers reach it as `N.x`.
- */
-function namespaceBlocks(code: string): NamespaceBlock[] {
-  const blocks: NamespaceBlock[] = []
-  for (const match of code.matchAll(NAMESPACE_HEADER)) {
-    const open = (match.index ?? 0) + match[0].length
-    let depth = 1
-    let index = open
-    while (index < code.length && depth > 0) {
-      const char = code[index]
-      if (char === "{") depth += 1
-      else if (char === "}") depth -= 1
-      index += 1
-    }
-    blocks.push({ name: match[2] ?? "", start: open, end: index, exported: match[1] !== undefined })
-  }
-  return blocks
-}
-
-/** 1-based line for a character offset. */
-function lineAt(source: string, index: number): number {
-  let line = 1
-  for (let i = 0; i < index && i < source.length; i++) if (source.charCodeAt(i) === 10) line++
-  return line
-}
-
-const EXPORT_DECLARATION =
-  /\bexport\s+(?:(default)\s+)?(?:(?:declare|abstract)\s+)*(?:async\s+)?(?:function\s*\*?|class|const\s+enum|const|let|var|interface|type|enum|namespace|module)\s+([A-Za-z_$][\w$]*)/g
-
-function parseNamedSpecifiers(list: string): string[] {
-  const names: string[] = []
-  for (const raw of list.split(",")) {
-    const part = raw.trim().replace(/^type\s+/, "")
-    if (!part) continue
-    const original = part.split(/\s+as\s+/)[0]?.trim()
-    if (original && /^[A-Za-z_$][\w$]*$/.test(original)) names.push(original)
-  }
-  return names
-}
-
-/**
- * Exported definitions of a file. Direct declarations are exports even when the
- * definition query does not capture their kind (TS does not capture plain
- * `const`); a named `export { … }` list only counts when the local name really
- * has a definition, so re-exporting an imported binding is not mistaken for a
- * declared symbol.
- */
-function extractExports(source: string, definitions: readonly AstDefinition[]): ExportedDefinition[] {
-  const defined = new Set(definitions.map((definition) => definition.name))
-  const found = new Map<string, ExportedDefinition>()
-  const code = maskSource(source, true)
-
-  const blocks = namespaceBlocks(code)
-
-  /**
-   * Enclosing exported namespaces of an offset, outermost first. A declaration
-   * inside a non-exported namespace is not a module export at all, so it is
-   * skipped by the caller.
-   */
-  const namespaceChain = (offset: number): string[] | undefined => {
-    const enclosing = blocks.filter((block) => offset >= block.start && offset < block.end)
-    if (enclosing.some((block) => !block.exported)) return undefined
-    return enclosing.sort((left, right) => left.start - right.start).map((block) => block.name)
-  }
-
-  const add = (
-    localName: string,
-    exportName: string,
-    line: number,
-    isDefault: boolean,
-    namespaces?: string[],
-  ): void => {
-    const key = `${localName}\u0000${exportName}`
-    if (found.has(key)) return
-    found.set(key, { localName, exportName, line, isDefault, ...(namespaces && namespaces.length > 0 ? { namespaces } : {}) })
-  }
-
-  for (const match of code.matchAll(EXPORT_DECLARATION)) {
-    const name = match[2]
-    if (!name || name === "enum") continue
-    const namespaces = namespaceChain(match.index ?? 0)
-    if (namespaces === undefined) continue
-    const isDefault = match[1] === "default"
-    add(name, isDefault ? "default" : name, lineAt(source, match.index ?? 0), isDefault, namespaces)
-  }
-
-  const REEXPORT_ONLY = /\bexport\s+(?:type\s+)?\{([^}]*)\}(?!\s*from\b)/g
-  for (const match of code.matchAll(REEXPORT_ONLY)) {
-    const namespaces = namespaceChain(match.index ?? 0)
-    if (namespaces === undefined) continue
-    const line = lineAt(source, match.index ?? 0)
-    for (const localName of parseNamedSpecifiers(match[1] ?? "")) {
-      if (!defined.has(localName)) continue
-      add(localName, localName, line, false, namespaces)
-    }
-  }
-
-  return [...found.values()].sort((a, b) => a.line - b.line || a.localName.localeCompare(b.localName))
-}
-
 function dirnamePosix(path: string): string {
   const index = path.lastIndexOf("/")
   return index === -1 ? "" : path.slice(0, index)
@@ -596,94 +464,6 @@ function collectUsedSymbols(
   }
 
   return used
-}
-
-/** Tarjan-free SCC via iterative Kosaraju: deterministic and stack-safe. */
-function stronglyConnected(nodes: readonly string[], adjacency: ReadonlyMap<string, readonly string[]>): string[][] {
-  const visited = new Set<string>()
-  const order: string[] = []
-  for (const start of nodes) {
-    if (visited.has(start)) continue
-    const stack: Array<{ node: string; index: number }> = [{ node: start, index: 0 }]
-    visited.add(start)
-    while (stack.length > 0) {
-      const top = stack[stack.length - 1]
-      if (!top) break
-      const targets = adjacency.get(top.node) ?? []
-      const next = targets[top.index]
-      if (next !== undefined) {
-        top.index += 1
-        if (!visited.has(next)) {
-          visited.add(next)
-          stack.push({ node: next, index: 0 })
-        }
-      } else {
-        order.push(top.node)
-        stack.pop()
-      }
-    }
-  }
-
-  const reverse = new Map<string, string[]>()
-  for (const [from, targets] of adjacency) {
-    for (const to of targets) {
-      const list = reverse.get(to)
-      if (list) list.push(from)
-      else reverse.set(to, [from])
-    }
-  }
-
-  const seen = new Set<string>()
-  const components: string[][] = []
-  for (let i = order.length - 1; i >= 0; i--) {
-    const start = order[i]
-    if (!start || seen.has(start)) continue
-    const component: string[] = []
-    const stack = [start]
-    seen.add(start)
-    while (stack.length > 0) {
-      const node = stack.pop()
-      if (!node) continue
-      component.push(node)
-      for (const previous of reverse.get(node) ?? []) {
-        if (seen.has(previous)) continue
-        seen.add(previous)
-        stack.push(previous)
-      }
-    }
-    components.push(component.sort())
-  }
-  return components
-}
-
-/** A concrete cycle inside one SCC, for evidence. */
-function cyclePath(start: string, members: ReadonlySet<string>, adjacency: ReadonlyMap<string, readonly string[]>): string[] {
-  const parents = new Map<string, string>()
-  const seen = new Set([start])
-  const queue = [start]
-  while (queue.length > 0) {
-    const node = queue.shift()
-    if (!node) continue
-    for (const target of adjacency.get(node) ?? []) {
-      if (!members.has(target)) continue
-      if (target === start) {
-        const path = [start]
-        const reversed: string[] = []
-        let current = node
-        while (current !== start) {
-          reversed.push(current)
-          current = parents.get(current) ?? start
-        }
-        path.push(...reversed.reverse(), start)
-        return path
-      }
-      if (seen.has(target)) continue
-      seen.add(target)
-      parents.set(target, node)
-      queue.push(target)
-    }
-  }
-  return [start]
 }
 
 interface Cycle {
@@ -1034,28 +814,26 @@ function detectLayerViolations(
   }
 }
 
-function detectDeadExports(input: {
-  exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>
-  usedSymbols: ReadonlySet<string>
-  incoming: ReadonlySet<string>
-  entrypoints: readonly RegExp[]
-  packageEntryFiles: ReadonlySet<string>
-}): AuditFinding[] {
+function reachableSymbols(
+  exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>,
+  usedSymbols: ReadonlySet<string>,
+  incoming: ReadonlySet<string>,
+): Set<string> {
   // Reachability closure: a used namespace makes every member reachable
   // (`Namespace.member`), and a reachable namespace makes its nested
   // namespaces and their members reachable too. Seeding from exact imports and
   // call edges is not enough — the member itself is never imported by name.
   const used = new Set<string>()
-  for (const [file, exports] of input.exportsByFile) {
+  for (const [file, exports] of exportsByFile) {
     for (const exported of exports) {
       const symbolId = `${file}#${exported.localName}`
-      if (input.usedSymbols.has(symbolId) || input.incoming.has(symbolId)) used.add(symbolId)
+      if (usedSymbols.has(symbolId) || incoming.has(symbolId)) used.add(symbolId)
     }
   }
   let changed = true
   while (changed) {
     changed = false
-    for (const [file, exports] of input.exportsByFile) {
+    for (const [file, exports] of exportsByFile) {
       const usedNamespaces = new Set<string>()
       for (const exported of exports) {
         if (used.has(`${file}#${exported.localName}`)) usedNamespaces.add(exported.localName)
@@ -1069,32 +847,44 @@ function detectDeadExports(input: {
       }
     }
   }
+  return used
+}
 
+function deadExportFinding(file: string, exported: ExportedDefinition): AuditFinding {
+  return createFinding({
+    language: GRAPH_LANGUAGE,
+    ruleId: GRAPH_RULE_IDS.deadExports,
+    ruleVersion: GRAPH_RULE_VERSION,
+    severity: "warning",
+    confidence: "hypothesis",
+    detector: "deterministic",
+    path: file,
+    line: exported.line,
+    symbol: exported.localName,
+    evidence: [
+      `exported as \`${exported.exportName}\``,
+      `no incoming import or call edge outside the entrypoint allowlist`,
+    ],
+    repro: GRAPH_REPRO,
+    message: `export \`${exported.localName}\` has no consumer outside the entrypoint allowlist`,
+  })
+}
+
+function detectDeadExports(input: {
+  exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>
+  usedSymbols: ReadonlySet<string>
+  incoming: ReadonlySet<string>
+  entrypoints: readonly RegExp[]
+  packageEntryFiles: ReadonlySet<string>
+}): AuditFinding[] {
+  const used = reachableSymbols(input.exportsByFile, input.usedSymbols, input.incoming)
   const findings: AuditFinding[] = []
   for (const [file, exports] of input.exportsByFile) {
     if (isEntrypoint(file, input.entrypoints) || input.packageEntryFiles.has(file)) continue
     for (const exported of exports) {
       const symbolId = `${file}#${exported.localName}`
       if (used.has(symbolId)) continue
-      findings.push(
-        createFinding({
-          language: GRAPH_LANGUAGE,
-          ruleId: GRAPH_RULE_IDS.deadExports,
-          ruleVersion: GRAPH_RULE_VERSION,
-          severity: "warning",
-          confidence: "hypothesis",
-          detector: "deterministic",
-          path: file,
-          line: exported.line,
-          symbol: exported.localName,
-          evidence: [
-            `exported as \`${exported.exportName}\``,
-            `no incoming import or call edge outside the entrypoint allowlist`,
-          ],
-          repro: GRAPH_REPRO,
-          message: `export \`${exported.localName}\` has no consumer outside the entrypoint allowlist`,
-        }),
-      )
+      findings.push(deadExportFinding(file, exported))
     }
   }
   return findings
@@ -1102,14 +892,9 @@ function detectDeadExports(input: {
 
 const UNREACHABLE_KINDS: ReadonlySet<string> = new Set(["function", "async_function", "class", "decorated_class"])
 
-function detectUnreachableSymbols(input: {
-  snapshot: GraphSnapshot
-  definitionsByFile: ReadonlyMap<string, readonly AstDefinition[]>
-  exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>
-  entrypoints: readonly RegExp[]
-}): AuditFinding[] {
+function reachabilityAdjacency(snapshot: GraphSnapshot): Map<string, string[]> {
   const adjacency = new Map<string, string[]>()
-  for (const edge of input.snapshot.edges) {
+  for (const edge of snapshot.edges) {
     // A call proves a symbol is executed; a reference proves it is used as a
     // value (callback, prop, array member). Both are exact uses. Imports and
     // `contains` do not prove a symbol is reached.
@@ -1119,12 +904,19 @@ function detectUnreachableSymbols(input: {
     if (list) list.push(edge.to)
     else adjacency.set(edge.from, [edge.to])
   }
+  return adjacency
+}
 
+function reachabilityRoots(
+  snapshot: GraphSnapshot,
+  exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>,
+  entrypoints: readonly RegExp[],
+): string[] {
   const roots: string[] = [...REACHABILITY_EXCEPTIONS]
-  for (const node of input.snapshot.nodes) {
-    if (isEntrypoint(node.path, input.entrypoints)) roots.push(node.id)
+  for (const node of snapshot.nodes) {
+    if (isEntrypoint(node.path, entrypoints)) roots.push(node.id)
   }
-  for (const [file, exports] of input.exportsByFile) {
+  for (const [file, exports] of exportsByFile) {
     if (exports.length === 0) continue
     // A module with exports is a reachability root even when the definition
     // query does not name the exported binding (e.g. TS `export const f = () =>`):
@@ -1132,7 +924,13 @@ function detectUnreachableSymbols(input: {
     roots.push(file)
     for (const exported of exports) roots.push(`${file}#${exported.localName}`)
   }
+  return roots
+}
 
+function reachableFrom(
+  roots: readonly string[],
+  adjacency: ReadonlyMap<string, readonly string[]>,
+): Set<string> {
   const reachable = new Set<string>()
   const queue = [...roots]
   while (queue.length > 0) {
@@ -1143,7 +941,37 @@ function detectUnreachableSymbols(input: {
       if (!reachable.has(target)) queue.push(target)
     }
   }
+  return reachable
+}
 
+function unreachableFinding(file: string, definition: AstDefinition): AuditFinding {
+  return createFinding({
+    language: GRAPH_LANGUAGE,
+    ruleId: GRAPH_RULE_IDS.unreachableSymbols,
+    ruleVersion: GRAPH_RULE_VERSION,
+    severity: "warning",
+    confidence: "hypothesis",
+    detector: "deterministic",
+    path: file,
+    line: definition.line,
+    symbol: definition.name,
+    evidence: [
+      `\`${definition.name}\` is a non-exported callable without an exact call edge from an entrypoint or export`,
+      `heuristic call edges are not proof of reachability`,
+    ],
+    repro: GRAPH_REPRO,
+    message: `symbol \`${definition.name}\` is unreachable from the entrypoints by exact call edges`,
+  })
+}
+
+function unreachableFindings(
+  input: {
+    definitionsByFile: ReadonlyMap<string, readonly AstDefinition[]>
+    exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>
+    entrypoints: readonly RegExp[]
+  },
+  reachable: ReadonlySet<string>,
+): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const [file, definitions] of input.definitionsByFile) {
     if (isEntrypoint(file, input.entrypoints)) continue
@@ -1155,28 +983,22 @@ function detectUnreachableSymbols(input: {
       const symbolId = `${file}#${definition.name}`
       if (seen.has(symbolId) || reachable.has(symbolId)) continue
       seen.add(symbolId)
-      findings.push(
-        createFinding({
-          language: GRAPH_LANGUAGE,
-          ruleId: GRAPH_RULE_IDS.unreachableSymbols,
-          ruleVersion: GRAPH_RULE_VERSION,
-          severity: "warning",
-          confidence: "hypothesis",
-          detector: "deterministic",
-          path: file,
-          line: definition.line,
-          symbol: definition.name,
-          evidence: [
-            `\`${definition.name}\` is a non-exported callable without an exact call edge from an entrypoint or export`,
-            `heuristic call edges are not proof of reachability`,
-          ],
-          repro: GRAPH_REPRO,
-          message: `symbol \`${definition.name}\` is unreachable from the entrypoints by exact call edges`,
-        }),
-      )
+      findings.push(unreachableFinding(file, definition))
     }
   }
   return findings
+}
+
+function detectUnreachableSymbols(input: {
+  snapshot: GraphSnapshot
+  definitionsByFile: ReadonlyMap<string, readonly AstDefinition[]>
+  exportsByFile: ReadonlyMap<string, readonly ExportedDefinition[]>
+  entrypoints: readonly RegExp[]
+}): AuditFinding[] {
+  const adjacency = reachabilityAdjacency(input.snapshot)
+  const roots = reachabilityRoots(input.snapshot, input.exportsByFile, input.entrypoints)
+  const reachable = reachableFrom(roots, adjacency)
+  return unreachableFindings(input, reachable)
 }
 
 function sortFindings(findings: readonly AuditFinding[]): AuditFinding[] {

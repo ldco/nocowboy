@@ -267,11 +267,10 @@ export interface MutationSpotCheckInput {
   attestation?: SpotCheckAttestation
 }
 
-function normalizeAttestation(attestation: SpotCheckAttestation): { files: Set<string>; checked: number } {
+function normalizeAttestation(attestation: SpotCheckAttestation | undefined): { files: Set<string>; checked: number } | undefined {
+  if (!attestation) return undefined
   if (!attestation.by.trim()) throw new RenarRuleError("spot-check attestation requires a non-empty author")
-  if (!Number.isFinite(Date.parse(attestation.at))) {
-    throw new RenarRuleError("spot-check attestation requires an ISO-8601 timestamp")
-  }
+  if (!Number.isFinite(Date.parse(attestation.at))) throw new RenarRuleError("spot-check attestation requires an ISO-8601 timestamp")
   if (!Number.isInteger(attestation.checked) || attestation.checked <= 0) {
     throw new RenarRuleError("spot-check attestation requires a positive number of checked cases")
   }
@@ -350,7 +349,7 @@ function missingSpotCheckFinding(
  */
 export async function checkMutationSpotCheck(input: MutationSpotCheckInput): Promise<AuditFinding[]> {
   const changed = uniquePaths(input.changedFiles)
-  const attestation = input.attestation ? normalizeAttestation(input.attestation) : undefined
+  const attestation = normalizeAttestation(input.attestation)
   const relevant = input.mutations.filter((mutation) => changed.includes(normalizeRepoPath(mutation.path)))
   const findings: AuditFinding[] = []
   const covered = new Set<string>()

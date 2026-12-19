@@ -43,6 +43,25 @@ interface EmptyCatchScan {
 const EMPTY_CATCH = /catch\s*(\([^)]*\))?\s*\{/
 const HAS_COMMENT = /\/\/|\/\*/
 
+interface CatchBlock {
+  lines: string[]
+  body: string
+}
+
+function readCatchBlock(lines: readonly string[], index: number, line: string, afterBrace: string): CatchBlock {
+  const closesHere = afterBrace.includes("}")
+  const inlineBody = closesHere ? afterBrace.slice(0, afterBrace.indexOf("}")) : afterBrace
+  const blockLines = [line]
+  if (!closesHere) {
+    for (let next = index + 1; next < lines.length; next++) {
+      blockLines.push(lines[next] ?? "")
+      if ((lines[next] ?? "").includes("}")) break
+    }
+  }
+  const body = closesHere ? inlineBody : blockLines.slice(1).join("\n").replace(/\}\s*$/, "")
+  return { lines: blockLines, body }
+}
+
 /**
  * Find empty catch blocks without a comment explaining why swallowing is
  * correct. A trailing comment counts, so a catch block with `/* expected *\/` is clean.
@@ -58,19 +77,10 @@ export function findUncommentedEmptyCatches(files: readonly CodeQualitySource[])
       if (!match) continue
       // How much of the block is on this line after `{`, and is it closed here?
       const afterBrace = line.slice((match.index ?? 0) + match[0].length)
-      const closesHere = afterBrace.includes("}")
-      const inlineBody = closesHere ? afterBrace.slice(0, afterBrace.indexOf("}")) : afterBrace
-      const blockLines = [line]
-      if (!closesHere) {
-        for (let next = index + 1; next < lines.length; next++) {
-          blockLines.push(lines[next] ?? "")
-          if ((lines[next] ?? "").includes("}")) break
-        }
-      }
-      const body = closesHere ? inlineBody : blockLines.slice(1).join("\n").replace(/\}\s*$/, "")
-      if (body.trim().length !== 0) continue
+      const block = readCatchBlock(lines, index, line, afterBrace)
+      if (block.body.trim().length !== 0) continue
       total++
-      const hasComment = HAS_COMMENT.test(line) || HAS_COMMENT.test(blockLines.join("\n"))
+      const hasComment = HAS_COMMENT.test(line) || HAS_COMMENT.test(block.lines.join("\n"))
       if (hasComment) continue
       hits.push({ path: file.path, line: index + 1, detail: "catch block is empty and has no explanation" })
     }

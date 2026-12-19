@@ -21,11 +21,11 @@
  * the same tree yields the same pairs in the same order.
  */
 
-import { join } from "node:path"
-import { parseTokensForFile, type AstToken } from "@nocowboy/indexing"
 import { createFinding, type AuditFinding } from "../finding"
 import type { AuditRule } from "../registry"
 import { listSourceFiles } from "../../knowledge-graph/importer"
+import { collectCandidates, collectTokenStreams, type Candidate, type TokenStream } from "./duplication-scan"
+export { isExcludedPath, normalizeAstTokens, type NormalizedToken } from "./duplication-tokens"
 
 /** Registry entry for this detector. Appended to `CORE_RULES`. */
 export const DUPLICATION_RULE = {
@@ -69,116 +69,6 @@ export const DEFAULT_EXCLUDE_PATTERNS: readonly string[] = [
   "**/*.gen.*",
   "**/*.d.ts",
 ]
-
-/** Extensions handed to the AST tokenizer and the rule's language. */
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"] as const
-
-/** Literal node types that carry no structure of their own. */
-const LITERAL_TYPES = new Set([
-  "string_fragment",
-  "escape_sequence",
-  "number",
-  "integer",
-  "float",
-  "regex",
-  "true",
-  "false",
-  "null",
-  "undefined",
-  "none",
-  "nil",
-])
-
-const LITERAL_SUFFIX = "_literal"
-const IDENTIFIER_SUFFIX = "_identifier"
-const COMMENT_SUFFIX = "_comment"
-
-export interface NormalizedToken {
-  /** Normalized node type: structure preserved, names/literals placeholdered. */
-  type: string
-  /** 1-based start line. */
-  line: number
-  /** 1-based end line. */
-  endLine: number
-}
-
-function isCommentType(type: string): boolean {
-  return type === "comment" || type.endsWith(COMMENT_SUFFIX)
-}
-
-function isIdentifierType(type: string): boolean {
-  return type === "identifier" || type.endsWith(IDENTIFIER_SUFFIX)
-}
-
-function isLiteralToken(token: AstToken): boolean {
-  if (LITERAL_TYPES.has(token.type)) return true
-  if (token.type.endsWith(LITERAL_SUFFIX)) return true
-  // A container string/template string keeps its interpolation and escape
-  // structure; only a childless one is an opaque literal.
-  if (token.hasChildren) return false
-  return token.type === "string" || token.type === "template_string"
-}
-
-/**
- * Normalize a raw AST token stream. Identifiers collapse to one placeholder,
- * literals to another, comments disappear; structural node types are kept
- * verbatim. This is the only place names and values are erased.
- */
-export function normalizeAstTokens(tokens: readonly AstToken[]): NormalizedToken[] {
-  const normalized: NormalizedToken[] = []
-  for (const token of tokens) {
-    if (isCommentType(token.type)) continue
-    const type = isIdentifierType(token.type)
-      ? IDENTIFIER_PLACEHOLDER
-      : isLiteralToken(token)
-        ? LITERAL_PLACEHOLDER
-        : token.type
-    normalized.push({ type, line: token.line, endLine: token.endLine })
-  }
-  return normalized
-}
-
-const globCache = new Map<string, RegExp>()
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[\\^$+.()|{}[\]]/g, "\\$&")
-}
-
-/** Translate a gitignore-style glob (`**`, `*`, `?`) into an anchored RegExp. */
-function globToRegExp(pattern: string): RegExp {
-  const cached = globCache.get(pattern)
-  if (cached) return cached
-  let source = "^"
-  for (let index = 0; index < pattern.length; index++) {
-    const char = pattern[index]!
-    if (char === "*") {
-      if (pattern[index + 1] === "*") {
-        index++
-        if (pattern[index + 1] === "/") {
-          index++
-          source += "(?:.*/)?"
-        } else {
-          source += ".*"
-        }
-      } else {
-        source += "[^/]*"
-      }
-    } else if (char === "?") {
-      source += "[^/]"
-    } else {
-      source += escapeRegExp(char)
-    }
-  }
-  const regexp = new RegExp(source + "$")
-  globCache.set(pattern, regexp)
-  return regexp
-}
-
-/** True when a repository-relative path matches an exclude glob. */
-export function isExcludedPath(path: string, patterns: readonly string[]): boolean {
-  const normalized = path.replace(/\\/g, "/").replace(/^\.\//, "")
-  return patterns.some((pattern) => globToRegExp(pattern).test(normalized))
-}
 
 export interface DuplicateOccurrence {
   /** Repository-relative path, forward slashes. */
@@ -233,40 +123,6 @@ export class DuplicationRuleError extends Error {
     super(message)
     this.name = "DuplicationRuleError"
   }
-}
-
-interface Occurrence {
-  stream: number
-  start: number
-}
-
-interface TokenStream {
-  path: string
-  types: number[]
-  lines: number[]
-  endLines: number[]
-}
-
-interface Candidate {
-  aStream: number
-  aStart: number
-  bStream: number
-  bStart: number
-}
-
-const HASH_BASE = 0x01000193
-
-function windowHash(types: readonly number[], start: number, threshold: number): number {
-  let hash = 0
-  for (let offset = 0; offset < threshold; offset++) {
-    hash = (Math.imul(hash, HASH_BASE) + types[start + offset]!) >>> 0
-  }
-  return hash
-}
-
-function rollHash(hash: number, outgoing: number, incoming: number, power: number): number {
-  const withoutOutgoing = (hash - Math.imul(outgoing, power)) >>> 0
-  return (Math.imul(withoutOutgoing, HASH_BASE) + incoming) >>> 0
 }
 
 /**
@@ -363,91 +219,14 @@ export async function detectDuplication(options: DuplicationOptions): Promise<Du
   assertThreshold(threshold)
   const patterns = options.exclude ?? DEFAULT_EXCLUDE_PATTERNS
   const discovered = options.files ?? listSourceFiles(options.root)
-  const typeIds = new Map<string, number>()
-  const intern = (type: string): number => {
-    const existing = typeIds.get(type)
-    if (existing !== undefined) return existing
-    const id = typeIds.size
-    typeIds.set(type, id)
-    return id
-  }
-
-  const streams: TokenStream[] = []
-  let excludedFiles = 0
-  let tokens = 0
-
-  for (const file of discovered) {
-    if (!SOURCE_EXTENSIONS.some((extension) => file.endsWith(extension))) continue
-    if (isExcludedPath(file, patterns)) {
-      excludedFiles++
-      continue
-    }
-    const raw = await parseTokensForFile(join(options.root, file))
-    if (raw.length === 0) continue
-    const normalized = normalizeAstTokens(raw)
-    if (normalized.length < threshold) continue
-    streams.push({
-      path: file.replace(/\\/g, "/"),
-      types: normalized.map((token) => intern(token.type)),
-      lines: normalized.map((token) => token.line),
-      endLines: normalized.map((token) => token.endLine),
-    })
-    tokens += normalized.length
-  }
-
-  const buckets = new Map<number, Occurrence[]>()
-  for (let streamIndex = 0; streamIndex < streams.length; streamIndex++) {
-    const types = streams[streamIndex]!.types
-    if (types.length < threshold) continue
-    let hash = windowHash(types, 0, threshold)
-    let power = 1
-    for (let index = 1; index < threshold; index++) power = Math.imul(power, HASH_BASE) >>> 0
-    for (let start = 0; start + threshold <= types.length; start++) {
-      if (start > 0) {
-        hash = rollHash(hash, types[start - 1]!, types[start + threshold - 1]!, power)
-      }
-      const bucket = buckets.get(hash)
-      if (bucket) bucket.push({ stream: streamIndex, start })
-      else buckets.set(hash, [{ stream: streamIndex, start }])
-    }
-  }
-
-  const candidates: Candidate[] = []
-  for (const bucket of buckets.values()) {
-    if (bucket.length < 2) continue
-    for (let index = 0; index < bucket.length; index++) {
-      const a = bucket[index]!
-      // Consecutive windows of the same block overlap; only the first window of
-      // a run is a cluster anchor. This keeps bucket work proportional to the
-      // number of copies instead of the square of the window count.
-      const previous = index > 0 ? bucket[index - 1]! : undefined
-      if (previous && previous.stream === a.stream && a.start - previous.start < threshold) continue
-      let next = index + 1
-      while (next < bucket.length) {
-        const b = bucket[next]!
-        if (b.stream !== a.stream || b.start - a.start >= threshold) {
-          candidates.push({ aStream: a.stream, aStart: a.start, bStream: b.stream, bStart: b.start })
-          break
-        }
-        next++
-      }
-    }
-  }
-
-  candidates.sort(
-    (left, right) =>
-      left.aStream - right.aStream ||
-      left.aStart - right.aStart ||
-      left.bStream - right.bStream ||
-      left.bStart - right.bStart,
-  )
-
-  const pairs = clusterMatches(candidates, streams, threshold)
+  const scan = await collectTokenStreams(options.root, discovered, patterns, threshold)
+  const candidates = collectCandidates(scan.streams, threshold)
+  const pairs = clusterMatches(candidates, scan.streams, threshold)
   return {
     pairs,
     findings: pairs.map((pair) => toFinding(pair, threshold)),
-    scannedFiles: streams.length,
-    excludedFiles,
-    tokens,
+    scannedFiles: scan.streams.length,
+    excludedFiles: scan.excludedFiles,
+    tokens: scan.tokens,
   }
 }

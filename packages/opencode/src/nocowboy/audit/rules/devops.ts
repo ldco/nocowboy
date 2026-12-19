@@ -283,7 +283,7 @@ export function renderDevopsSection(result: DevopsAuditResult | undefined): stri
     for (const group of groupFindings(result)) {
       lines.push(`  [${group.tool}]`)
       for (const finding of group.findings) {
-        for (const line of renderFindingDetail(finding)) lines.push(`    ${line}`)
+        lines.push(...renderFindingDetail(finding).map((line) => `    ${line}`))
       }
     }
   }
