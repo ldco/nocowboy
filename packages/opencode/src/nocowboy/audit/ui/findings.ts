@@ -39,30 +39,29 @@ export function uiLanguage(path: string): string {
   return LANGUAGE_BY_EXTENSION[extensionOf(path)] ?? "unknown"
 }
 
+const ERROR_RULES: ReadonlySet<string> = new Set([
+  "a11y/img-alt-missing",
+  "a11y/form-control-label-missing",
+  "a11y/interactive-no-role",
+  "a11y/click-no-keyboard",
+  "a11y/contrast-insufficient",
+  "a11y/viewport-zoom-disabled",
+  "a11y/aria-hidden-focusable",
+])
+
+const INFO_RULES: ReadonlySet<string> = new Set([
+  "ui/destructive-no-undo",
+  "ui/destructive-styling-missing",
+  "ui/offline-not-handled",
+  "ui/permission-denied-not-handled",
+  "ui/partial-state-missing",
+  "ui/form-no-feedback",
+])
+
 /** Severity defaults by rule family: a proven barrier is an error. */
 function defaultSeverity(ruleId: string): FindingSeverity {
-  if (
-    ruleId === "a11y/img-alt-missing" ||
-    ruleId === "a11y/form-control-label-missing" ||
-    ruleId === "a11y/interactive-no-role" ||
-    ruleId === "a11y/click-no-keyboard" ||
-    ruleId === "a11y/contrast-insufficient" ||
-    ruleId === "a11y/viewport-zoom-disabled" ||
-    ruleId === "a11y/aria-hidden-focusable"
-  ) {
-    return "error"
-  }
-  if (ruleId.startsWith("i18n/")) return "info"
-  if (
-    ruleId === "ui/destructive-no-undo" ||
-    ruleId === "ui/destructive-styling-missing" ||
-    ruleId === "ui/offline-not-handled" ||
-    ruleId === "ui/permission-denied-not-handled" ||
-    ruleId === "ui/partial-state-missing" ||
-    ruleId === "ui/form-no-feedback"
-  ) {
-    return "info"
-  }
+  if (ERROR_RULES.has(ruleId)) return "error"
+  if (ruleId.startsWith("i18n/") || INFO_RULES.has(ruleId)) return "info"
   return "warning"
 }
 

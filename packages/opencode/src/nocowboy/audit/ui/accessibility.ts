@@ -86,7 +86,7 @@ function isWrappedInLabel(file: UiFile, tag: UiTag): boolean {
   return open > close
 }
 
-const SKIPPED_INPUT_TYPES = new Set(["hidden", "submit", "button", "reset", "image"])
+const SKIPPED_INPUT_TYPES: ReadonlySet<string | undefined> = new Set<string | undefined>(["hidden", "submit", "button", "reset", "image"])
 
 export function scanImageAlt(files: readonly UiFile[]): AuditFinding[] {
   const findings: AuditFinding[] = []
@@ -144,7 +144,7 @@ export function scanFormControlLabels(files: readonly UiFile[]): AuditFinding[] 
       const { attrs, spread } = parseAttributes(tag.text)
       if (spread) continue
       const type = attrs.get("type")?.trim().toLowerCase()
-      if (tag.lower === "input" && (isDynamic(attrs.get("type")) || (type && SKIPPED_INPUT_TYPES.has(type)))) continue
+      if (tag.lower === "input" && (isDynamic(attrs.get("type")) || SKIPPED_INPUT_TYPES.has(type))) continue
       if (hasNonEmpty(attrs, "aria-label") || hasNonEmpty(attrs, "aria-labelledby") || hasNonEmpty(attrs, "title")) continue
       const id = attrs.get("id")
       if (id && ids.has(id) && targets.has(id)) continue

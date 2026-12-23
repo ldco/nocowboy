@@ -108,10 +108,26 @@ export async function analyzeUiSemantics(
       classes,
     }
   }
+  const { findings, rejected } = collectSemanticFindings(list, files)
+  return {
+    status: findings.length > 0 ? "findings" : "clean",
+    checked: true,
+    reason: "",
+    findings,
+    rejected,
+    classes,
+  }
+}
+
+function collectSemanticFindings(
+  list: readonly unknown[],
+  files: readonly UiFile[],
+): { findings: AuditFinding[]; rejected: SemanticRejection[] } {
+  const paths = files.map((file) => file.path)
   const findings: AuditFinding[] = []
   const rejected: SemanticRejection[] = []
   for (const item of list) {
-    const validation = validateSemanticClaim(item, { files: files.map((file) => file.path) })
+    const validation = validateSemanticClaim(item, { files: paths })
     const classId = readClass(item)
     const semanticClass = classId ? semanticClassOf(classId) : undefined
     if (classId !== undefined && !semanticClass) {
@@ -141,14 +157,7 @@ export async function analyzeUiSemantics(
       }),
     )
   }
-  return {
-    status: findings.length > 0 ? "findings" : "clean",
-    checked: true,
-    reason: "",
-    findings,
-    rejected,
-    classes,
-  }
+  return { findings, rejected }
 }
 
 /** The prompt section; the caller places it in the semantic prompt. */

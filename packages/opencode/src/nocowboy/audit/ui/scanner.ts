@@ -54,18 +54,14 @@ import {
   type UiScreenshotArtifact,
   type UiScreenshotStatus,
 } from "./screenshots"
+import type { UiAttestation, UiCheckCoverage, UiControlStatus, UiUncheckedZone } from "./scanner-types"
+import { collectMediaUnchecked, collectRuleUnchecked, collectSourceUnchecked } from "./scanner-unchecked"
 import { analyzeUiSemantics, type UiSemanticAgent, type UiSemanticResult } from "./semantic"
 import { scanAsyncState, scanEmptyState, scanErrorRetry, scanLoadingBlank, scanOffline, scanPartialState, scanPermissionDenied } from "./states"
-import {
-  isDocumentPath,
-  isManifestPath,
-  isMarkupPath,
-  isStylePath,
-  lineOf,
-  normalizePath,
-  unterminatedComment,
-  type UiFile,
-} from "./text"
+import { isDocumentPath, isManifestPath, isMarkupPath, isStylePath, normalizePath, type UiFile } from "./text"
+
+export type { UiAttestation, UiCheckCoverage, UiControlStatus, UiUncheckedZone } from "./scanner-types"
+
 
 /** Extra extensions the UI walker reads beside source and manifests. */
 const UI_EXTENSIONS: readonly string[] = [
@@ -137,35 +133,9 @@ const CHECKS: readonly UiCheck[] = [
   { ruleId: UI_RULE_IDS.textOverflowRisk, run: scanTextOverflow },
 ]
 
-export interface UiAttestation {
-  controlId: string
-  witness: string
-  date: string
-  reference: string
-}
-
 export interface UiRejectedAttestation {
   controlId: string
   reason: string
-}
-
-export interface UiCheckCoverage {
-  ruleId: string
-  category: UiCategoryId
-  wcag: string
-  status: "checked" | "empty" | "unchecked"
-  files: number
-  findings: number
-  reason?: string
-}
-
-export interface UiControlStatus {
-  id: string
-  title: string
-  wcag: string
-  status: "checked" | "unchecked"
-  reason?: string
-  attestation?: UiAttestation
 }
 
 export interface UiCategoryReport {
@@ -177,11 +147,6 @@ export interface UiCategoryReport {
   findings: number
   status: "checked" | "unchecked"
   reason?: string
-}
-
-export interface UiUncheckedZone {
-  id: string
-  reason: string
 }
 
 export interface UiResult {
@@ -425,38 +390,11 @@ export function analyzeUiFiles(files: readonly UiFile[], options: UiScanOptions 
   const { controls, rejected } = buildControls(options.attestations ?? [])
   const categories = buildCategories(checks)
   const screenshots = analyzeScreenshots(options.screenshots ?? [], options.screenshotExists)
-  const unchecked: UiUncheckedZone[] = []
-  for (const check of checks) {
-    if (check.status === "checked") continue
-    const rule = UI_RULES.find((entry) => entry.id === check.ruleId)
-    unchecked.push({
-      id: check.ruleId,
-      reason:
-        check.reason ??
-        (check.status === "empty"
-          ? `no ${rule?.kind ?? "matching"} file was found, so the rule had nothing to examine`
-          : "not checked"),
-    })
-  }
-  for (const file of normalized) {
-    if (!isMarkupPath(file.path) && !isStylePath(file.path)) continue
-    const span = unterminatedComment(file.source)
-    if (!span) continue
-    // Masking blanks everything after an unterminated comment; the file is
-    // named as an unchecked zone instead of being read as clean.
-    unchecked.push({
-      id: `comment:${file.path}`,
-      reason: `unterminated comment from line ${lineOf(file.source, span.start)}: the source after it is not scanned`,
-    })
-  }
-  for (const shot of screenshots) {
-    if (shot.status === "unchecked") unchecked.push({ id: `screenshot:${shot.state}`, reason: shot.reason ?? "no artifact" })
-  }
-  for (const control of controls) {
-    if (control.status === "unchecked") {
-      unchecked.push({ id: `manual:${control.id}`, reason: control.reason ?? "requires attestation" })
-    }
-  }
+  const unchecked: UiUncheckedZone[] = [
+    ...collectRuleUnchecked(checks),
+    ...collectSourceUnchecked(normalized),
+    ...collectMediaUnchecked(screenshots, controls),
+  ]
   return {
     findings: unique,
     checks,

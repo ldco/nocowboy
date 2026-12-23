@@ -239,11 +239,6 @@ export function findTags(source: string, names?: ReadonlySet<string>): UiTag[] {
       cursor = current.end
       continue
     }
-    const next = source[index + 1]
-    if (next === "/" || next === "!" || next === "?" || next === undefined) {
-      cursor = index + 1
-      continue
-    }
     TAG_NAME.lastIndex = index + 1
     const match = TAG_NAME.exec(source)
     if (!match) {
