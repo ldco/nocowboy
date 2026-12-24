@@ -222,26 +222,26 @@ function isAncestor(ancestor: string, descendant: string, cwd: string): boolean 
  * not parse, a commit this checkout does not contain — is `unknown`, never a
  * guessed direction.
  */
+function orderEmbedded(a: ParsedBuild, b: ParsedBuild): BuildOrder {
+  if (a.sha === b.sha) return "same"
+  const time = (a.timestamp ?? "").localeCompare(b.timestamp ?? "")
+  return time === 0 ? "unknown" : time < 0 ? "older" : "newer"
+}
+function orderSource(a: ParsedBuild, b: ParsedBuild, cwd: string): BuildOrder {
+  if (a.sha === b.sha) return "same"
+  if (isAncestor(a.sha, b.sha, cwd) === true) return "older"
+  return isAncestor(b.sha, a.sha, cwd) === true ? "newer" : "unknown"
+}
+
 export function order(peer: string | undefined, current = id(), cwd = process.cwd()): BuildOrder {
   if (!peer) return "unknown"
   if (peer === current) return "same"
-  const a = parseBuildId(peer)
-  const b = parseBuildId(current)
+  const a = parseBuildId(peer), b = parseBuildId(current)
   if (!a || !b) return "unknown"
   const version = compareVersion(a.version, b.version)
   if (version !== 0) return version < 0 ? "older" : "newer"
-  if (a.kind === "embedded" && b.kind === "embedded") {
-    if (a.sha === b.sha) return "same"
-    const time = (a.timestamp ?? "").localeCompare(b.timestamp ?? "")
-    if (time === 0) return "unknown"
-    return time < 0 ? "older" : "newer"
-  }
-  if (a.kind === "source" && b.kind === "source") {
-    if (a.sha === b.sha) return "same"
-    if (isAncestor(a.sha, b.sha, cwd) === true) return "older"
-    if (isAncestor(b.sha, a.sha, cwd) === true) return "newer"
-    return "unknown"
-  }
+  if (a.kind === "embedded" && b.kind === "embedded") return orderEmbedded(a, b)
+  if (a.kind === "source" && b.kind === "source") return orderSource(a, b, cwd)
   return "unknown"
 }
 

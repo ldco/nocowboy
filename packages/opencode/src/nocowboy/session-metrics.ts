@@ -11,6 +11,7 @@ import fs from "fs"
 import { DevModeOutcome } from "@nocowboy/telemetry"
 import { Global } from "@nocowboy/core/global"
 import { modelFamily } from "./model-family"
+import { readStatsFile } from "./session-metrics-stats"
 export { modelFamily } from "./model-family"
 export type { ModelFamily } from "./model-family"
 
@@ -258,33 +259,6 @@ function devPaths(root: string) {
     root,
     events: join(root, DEV_MODE_EVENTS_FILE),
     stats: join(root, DEV_MODE_STATS_FILE),
-  }
-}
-
-function readStatsFile(file: string, io: DevModeIo): DevModeStats | undefined {
-  try {
-    if (!io.existsSync(file)) return undefined
-    const parsed = JSON.parse(io.readFileSync(file, "utf8")) as Partial<DevModeStats>
-    if (
-      parsed?.version !== 1 ||
-      !parsed.totals ||
-      typeof parsed.totals.turns !== "number" ||
-      typeof parsed.totals.toolCalls !== "number" ||
-      typeof parsed.totals.successfulToolCalls !== "number" ||
-      typeof parsed.totals.successRate !== "number" ||
-      !parsed.totals.outcomes ||
-      typeof parsed.totals.outcomes !== "object" ||
-      typeof parsed.jsonlBytes !== "number" ||
-      !parsed.families ||
-      typeof parsed.families !== "object" ||
-      Array.isArray(parsed.families) ||
-      !Array.isArray(parsed.recentParseErrors)
-    ) {
-      return undefined
-    }
-    return parsed as DevModeStats
-  } catch {
-    return undefined
   }
 }
 

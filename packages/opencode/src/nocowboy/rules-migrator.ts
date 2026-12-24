@@ -50,67 +50,48 @@ export namespace RulesMigrator {
     }
   }
 
+  async function collectMarkdownRules(
+    dir: string,
+    seen: Set<string>,
+    source: RuleFile["source"],
+    rules: RuleFile[],
+    mode?: string,
+  ): Promise<void> {
+    if (!(await isDirectory(dir))) return
+    for (const file of await findMarkdownFiles(dir)) {
+      const name = path.basename(file)
+      if (seen.has(name)) continue
+      seen.add(name)
+      rules.push(mode ? { path: file, source, mode } : { path: file, source })
+    }
+  }
+
   export async function discoverRules(projectDir: string): Promise<RuleFile[]> {
     const rules: RuleFile[] = []
 
     // 1. Global rules directories (~/.nocowboy/rules/*.md and ~/.nocowboy/rules/*.md)
     const globalSeen = new Set<string>()
-    for (const dir of globalRulesDirs()) {
-      if (!(await isDirectory(dir))) continue
-      const files = await findMarkdownFiles(dir)
-      for (const file of files) {
-        const name = path.basename(file)
-        if (globalSeen.has(name)) continue
-        globalSeen.add(name)
-        rules.push({ path: file, source: "global" })
-      }
-    }
+    for (const dir of globalRulesDirs()) await collectMarkdownRules(dir, globalSeen, "global", rules)
 
     // 2. Project .nocowboy/rules/ and .nocowboy/rules/ directories
     const seen = new Set<string>()
     for (const rulesRel of KILO_RULES_DIRS) {
-      const projectRulesDir = path.join(projectDir, rulesRel)
-      if (await isDirectory(projectRulesDir)) {
-        const files = await findMarkdownFiles(projectRulesDir)
-        for (const file of files) {
-          const name = path.basename(file)
-          if (!seen.has(name)) {
-            seen.add(name)
-            rules.push({ path: file, source: "project" })
-          }
-        }
-      }
+      await collectMarkdownRules(path.join(projectDir, rulesRel), seen, "project", rules)
     }
 
     // 3. Legacy .kilocoderules file (only kilocode, not roo/cline)
     const legacyFile = path.join(projectDir, LEGACY_RULE_FILE)
-    if (await exists(legacyFile)) {
-      rules.push({ path: legacyFile, source: "legacy" })
-    }
+    if (await exists(legacyFile)) rules.push({ path: legacyFile, source: "legacy" })
 
     // 4. Mode-specific rules
     for (const mode of KNOWN_MODES) {
       // Mode-specific directories (.nocowboy/rules-{mode}/*.md and .nocowboy/rules-{mode}/*.md)
       const modeSeen = new Set<string>()
-      for (const prefix of [".nocowboy"]) {
-        const modeDir = path.join(projectDir, `${prefix}/rules-${mode}`)
-        if (await isDirectory(modeDir)) {
-          const files = await findMarkdownFiles(modeDir)
-          for (const file of files) {
-            const name = path.basename(file)
-            if (!modeSeen.has(name)) {
-              modeSeen.add(name)
-              rules.push({ path: file, source: "project", mode })
-            }
-          }
-        }
-      }
+      await collectMarkdownRules(path.join(projectDir, `.nocowboy/rules-${mode}`), modeSeen, "project", rules, mode)
 
       // Legacy mode-specific file (.kilocoderules-{mode})
       const legacyModeFile = path.join(projectDir, `.kilocoderules-${mode}`)
-      if (await exists(legacyModeFile)) {
-        rules.push({ path: legacyModeFile, source: "legacy", mode })
-      }
+      if (await exists(legacyModeFile)) rules.push({ path: legacyModeFile, source: "legacy", mode })
     }
 
     return rules

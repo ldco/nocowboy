@@ -63,11 +63,17 @@ export namespace ConfigValidation {
     return `\n\n<config_validation>\nConfig file validated successfully.\n</config_validation>`
   }
 
+  function markdownSchema(dir: string): "command" | "agent" | undefined {
+    if (COMMAND_DIRS.has(dir)) return "command"
+    if (AGENT_DIRS.has(dir) || MODE_DIRS.has(dir)) return "agent"
+    return undefined
+  }
+
   async function markdown(filepath: string): Promise<string> {
     const dir = path.basename(path.dirname(filepath))
 
     // Determine schema from parent directory
-    const schema = COMMAND_DIRS.has(dir) ? "command" : AGENT_DIRS.has(dir) || MODE_DIRS.has(dir) ? "agent" : undefined
+    const schema = markdownSchema(dir)
     if (!schema) return ""
 
     let md: Awaited<ReturnType<typeof ConfigMarkdown.parse>>

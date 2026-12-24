@@ -282,6 +282,17 @@ export namespace PlanFollowup {
     return msg
   }
 
+  async function continueWith(
+    sessionID: SessionID,
+    agent: string,
+    model: MessageV2.User["model"],
+    text: string,
+  ): Promise<"continue"> {
+    const msg = await inject({ sessionID, agent, model, text })
+    NoCowboySessionPromptQueue.retarget(sessionID, msg.id)
+    return "continue"
+  }
+
   type QuestionRuntime = {
     ask: (input: Parameters<Question.Interface["ask"]>[0]) => Promise<ReadonlyArray<Question.Answer>>
     list: () => Promise<ReadonlyArray<Question.Request>>
@@ -534,36 +545,15 @@ export namespace PlanFollowup {
       const code = await resolveCodeModel({
         model: user.model,
       })
-      const msg = await inject({
-        sessionID: input.sessionID,
-        agent: "worker",
-        model: code.model,
-        text: "Implement the plan above.",
-      })
-      NoCowboySessionPromptQueue.retarget(input.sessionID, msg.id)
-      return "continue"
+      return continueWith(input.sessionID, "worker", code.model, "Implement the plan above.")
     }
 
     if (answer === ANSWER_REFINE) {
       Telemetry.trackPlanFollowup()
-      const msg = await inject({
-        sessionID: input.sessionID,
-        agent: "planner",
-        model: user.model,
-        text: "Continue refining the plan.",
-      })
-      NoCowboySessionPromptQueue.retarget(input.sessionID, msg.id)
-      return "continue"
+      return continueWith(input.sessionID, "planner", user.model, "Continue refining the plan.")
     }
 
     Telemetry.trackPlanFollowup()
-    const msg = await inject({
-      sessionID: input.sessionID,
-      agent: "planner",
-      model: user.model,
-      text: answer,
-    })
-    NoCowboySessionPromptQueue.retarget(input.sessionID, msg.id)
-    return "continue"
+    return continueWith(input.sessionID, "planner", user.model, answer)
   }
 }

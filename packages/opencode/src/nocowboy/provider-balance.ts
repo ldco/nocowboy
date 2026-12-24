@@ -3,6 +3,12 @@
 
 import { appendFileSync } from "node:fs"
 import { joinURL, requestInit, resolveProviderPort } from "./provider/port"
+import {
+  directBalanceProvider,
+  modelBalanceProvider,
+  sameProvider,
+  type BalanceProviderMatch,
+} from "./provider-balance-match"
 
 const BLOG = "/tmp/nocowboy-balance.log"
 
@@ -497,11 +503,6 @@ export function findBalanceDescriptor(providerID: string, modelID: string): Bala
   return registry.find((bp) => bp.match(providerID, modelID)) ?? null
 }
 
-/** Provider ids are compared case-insensitively everywhere (matches the lowercased `match()` predicates). */
-function sameProvider(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase()
-}
-
 /**
  * Find the actual Provider (from the configured providers list) that corresponds
  * to a balance-aware provider, given the current providerID and modelID.
@@ -514,39 +515,12 @@ export function findBalanceProvider(
   providers: ReadonlyArray<{ id: string; key?: string; name?: string; options?: { baseURL?: string; baseUrl?: string } }>,
   currentPID: string,
   currentModelID: string,
-): { providerID: string; apiKey: string; name: string; baseURL?: string } | null {
+): BalanceProviderMatch | null {
   const descriptor = findBalanceDescriptor(currentPID, currentModelID)
   if (!descriptor) return null
-
-  // Direct match: current provider IS a known balance provider
-  if (descriptor.match(currentPID, currentModelID) && sameProvider(descriptor.id, currentPID)) {
-    for (const p of providers) {
-      if (sameProvider(p.id, currentPID) && p.key) {
-        return {
-          providerID: p.id,
-          apiKey: p.key,
-          name: p.name ?? p.id,
-          baseURL: p.options?.baseURL ?? p.options?.baseUrl,
-        }
-      }
-    }
-  }
-
-  // Model-based match: find the provider that owns this model
-  const descriptorID = descriptor.id.toLowerCase()
-  for (const p of providers) {
-    const lower = (p.id + (p.name ?? "")).toLowerCase()
-    if (lower.includes(descriptorID) && p.key) {
-      return {
-        providerID: p.id,
-        apiKey: p.key,
-        name: p.name ?? p.id,
-        baseURL: p.options?.baseURL ?? p.options?.baseUrl,
-      }
-    }
-  }
-
-  return null
+  return (
+    directBalanceProvider(providers, descriptor, currentPID, currentModelID) ?? modelBalanceProvider(providers, descriptor)
+  )
 }
 
 /**

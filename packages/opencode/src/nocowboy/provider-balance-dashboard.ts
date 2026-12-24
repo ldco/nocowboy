@@ -14,9 +14,11 @@ import {
   getBalanceProviders,
   type BalanceColor,
   type BalanceDetails,
-  type BalanceStats,
   type BalanceThresholds,
 } from "./provider-balance"
+import { summarize } from "./provider-balance-summary"
+
+export { summarize }
 
 export type DashboardProviderSource = {
   id: string
@@ -154,51 +156,6 @@ export function dashboardColor(
 ): BalanceColor | undefined {
   if (dashboardStatus(entry) !== "ok" || entry.balance?.status !== "ok") return undefined
   return getBalanceColor(entry.balance.amount, thresholds)
-}
-
-function addTo(map: Map<string, number>, currency: string, amount: number): void {
-  map.set(currency, (map.get(currency) ?? 0) + amount)
-}
-
-/**
- * Aggregate the rows into the footer summary.
- *
- * `dailyBurn` overrides the provider-reported daily spend (used when the
- * seven-day history has a better estimate). Non-USD currencies stay separate:
- * summing CNY and USD would invent an exchange rate we do not have.
- */
-export function summarize(entries: readonly DashboardEntry[], dailyBurn?: number): DashboardTotals {
-  const byCurrency = new Map<string, number>()
-  let dailySpend: number | undefined
-  let weeklySpend: number | undefined
-  let monthlySpend: number | undefined
-  let mostUsed: DashboardTotals["mostUsed"]
-
-  for (const entry of entries) {
-    if (entry.balance?.status !== "ok") continue
-    addTo(byCurrency, entry.balance.currency || "USD", entry.balance.amount)
-    const stats: BalanceStats | undefined = entry.balance.stats
-    if (!stats) continue
-    if (typeof stats.dailySpend === "number") dailySpend = (dailySpend ?? 0) + stats.dailySpend
-    if (typeof stats.weeklySpend === "number") weeklySpend = (weeklySpend ?? 0) + stats.weeklySpend
-    if (typeof stats.monthlySpend === "number") monthlySpend = (monthlySpend ?? 0) + stats.monthlySpend
-    if (typeof stats.totalSpent === "number" && (!mostUsed || stats.totalSpent > mostUsed.spent)) {
-      mostUsed = { id: entry.id, name: entry.name, spent: stats.totalSpent }
-    }
-  }
-
-  const available = byCurrency.get("USD") ?? 0
-  const otherCurrencies = [...byCurrency.entries()]
-    .filter(([currency]) => currency !== "USD")
-    .map(([currency, amount]) => ({ currency, amount }))
-
-  const burn = typeof dailyBurn === "number" && dailyBurn > 0 ? dailyBurn : dailySpend
-  const projectedDays =
-    typeof burn === "number" && burn > 0 && available > 0
-      ? Math.round((available / burn) * 10) / 10
-      : undefined
-
-  return { available, otherCurrencies, dailySpend, weeklySpend, monthlySpend, mostUsed, projectedDays }
 }
 
 /** Shape of one locally recorded daily snapshot. */

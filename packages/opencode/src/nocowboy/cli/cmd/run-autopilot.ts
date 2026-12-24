@@ -68,6 +68,16 @@ export function resolveRunCommand(input: {
   // itself pins the agent to `auto`, so the pseudo-agent is dropped here.
   const agent = agentGoalAlias ? undefined : input.agent
 
+  const args = buildArguments(input, command, autopilot)
+
+  return { ok: true, value: { command, agent, arguments: args } }
+}
+
+function buildArguments(
+  input: { message: string; maxTurns?: number; scope?: RunScope },
+  command: string | undefined,
+  autopilot: boolean,
+): string {
   const baseArgs =
     autopilot && input.maxTurns !== undefined
       ? `${input.message}${input.message.trim() ? " " : ""}--max-turns ${input.maxTurns}`.trim()
@@ -75,7 +85,5 @@ export function resolveRunCommand(input: {
   // Minimal context is carried to `/autopilot` as a command flag. The whole
   // roadmap (`/roadmap`) and non-autopilot commands are full-feature work
   // (T2+) and never get the flag; the CLI resolves the effective scope.
-  const args = appendScopeFlag(baseArgs, scopeCommandFlag(command, input.scope))
-
-  return { ok: true, value: { command, agent, arguments: args } }
+  return appendScopeFlag(baseArgs, scopeCommandFlag(command, input.scope))
 }
