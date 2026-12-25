@@ -2,7 +2,7 @@ import * as Log from "@nocowboy/core/util/log"
 import { ConfigParse } from "@/config/parse"
 import { isRecord } from "@/util/record"
 
-export type McpHeaderWarning = {
+type McpHeaderWarning = {
   path: string
   message: string
 }

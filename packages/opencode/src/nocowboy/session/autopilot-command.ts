@@ -20,7 +20,7 @@ import { DEFAULT_MAX_TURNS, GoalService, formatMaxTurns } from "@/nocowboy/sessi
 import { parseMaxTurns } from "@/nocowboy/session/command-args"
 import { extractScopeFlag } from "@/nocowboy/session/minimal-scope"
 
-export type AutopilotCommandResult =
+type AutopilotCommandResult =
   | { kind: "handled"; output: string }
   | { kind: "run"; arguments?: string; minimal?: boolean }
 

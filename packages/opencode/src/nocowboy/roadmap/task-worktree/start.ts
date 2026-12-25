@@ -96,6 +96,11 @@ type ExistingWorktree =
   | { kind: "none" }
   | { kind: "reused"; result: Omit<Extract<StartResult, { ok: true }>, "logPath"> }
 
+function mergeWarnings(warnings: string[], linked: { task?: LinkedTaskSummary; warnings?: string[] }) {
+  const all = [...warnings, ...(linked.warnings ?? [])]
+  return { ...(linked.task ? { task: linked.task } : {}), ...(all.length ? { warnings: all } : {}) }
+}
+
 /** An already-registered worktree: re-attach instead of failing the stage. */
 async function reuseExisting(
   ctx: Ctx,
@@ -118,8 +123,7 @@ async function reuseExisting(
       info: { ...existing, base: await baseFor(ctx, root, branch) },
       created: false,
       sandbox,
-      ...(warnings.length ? { warnings } : {}),
-      ...linked,
+      ...mergeWarnings(warnings, linked),
     },
   }
 }
@@ -177,8 +181,7 @@ export async function startInternal(input: StartInput & WorktreeRunOptions): Pro
     created: true,
     logPath: ctx.log.path,
     sandbox: sandbox.record,
-    ...(warnings.length ? { warnings } : {}),
-    ...linked,
+    ...mergeWarnings(warnings, linked),
   }
 }
 

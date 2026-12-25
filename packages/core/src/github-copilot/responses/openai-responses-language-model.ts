@@ -1670,9 +1670,8 @@ type ResponsesModelConfig = {
   supportsPriorityProcessing: boolean
 }
 
-function startsWithAny(modelId: string, prefixes: readonly string[]): boolean {
-  return prefixes.some((prefix) => modelId.startsWith(prefix))
-}
+const startsWithAny = (modelId: string, prefixes: readonly string[]): boolean =>
+  prefixes.some((prefix) => modelId.startsWith(prefix))
 
 function getResponsesModelConfig(modelId: string): ResponsesModelConfig {
   const supportsFlexProcessing =

@@ -1,13 +1,7 @@
 import * as path from "node:path"
-import { scanDirectory } from "./repomap-scan"
+import { scanDirectory, type FileEntry } from "./repomap-scan"
 
-export interface FileEntry {
-  file: string
-  lines: number
-  size: number
-  imports: string[]
-  exports: string[]
-}
+export type { FileEntry } from "./repomap-scan"
 
 export interface ModuleDescriptor {
   directory: string

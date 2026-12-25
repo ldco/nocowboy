@@ -71,7 +71,7 @@ export function TopBar() {
 
   return (
     <box flexDirection="row" height={1} backgroundColor={theme.background} shouldFill>
-      <text attributes={TextAttributes.BOLD} fg={brandOrange}> noCowboy</text>
+      <text attributes={TextAttributes.BOLD} fg={brandOrange}> NoCowboy</text>
       <text fg={theme.text}>
         {` ${pathDisplay()}`}
       </text>

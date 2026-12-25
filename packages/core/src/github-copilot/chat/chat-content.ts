@@ -1,7 +1,7 @@
 import type { LanguageModelV3Content } from "@ai-sdk/provider"
 import { generateId } from "@ai-sdk/provider-utils"
 
-export type ChatChoiceMessage = {
+type ChatChoiceMessage = {
   content?: string | null
   reasoning_text?: string | null
   reasoning_opaque?: string | null

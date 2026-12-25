@@ -14,7 +14,7 @@ import { baseShaFor } from "../roadmap/task-worktree-branch"
 import { failure, git, type Ctx } from "../roadmap/task-worktree-git"
 import { parseWorktreeList, taskWorktrees, type TaskWorktreeInfo } from "../roadmap/task-worktree-paths"
 
-export interface TaskBranch {
+interface TaskBranch {
   id: string
   branch: string
 }

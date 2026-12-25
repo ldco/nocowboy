@@ -1,6 +1,13 @@
 import * as fs from "node:fs"
 import * as path from "node:path"
-import type { FileEntry } from "./repomap"
+
+export interface FileEntry {
+  file: string
+  lines: number
+  size: number
+  imports: string[]
+  exports: string[]
+}
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".turbo", "__pycache__", ".next", "target", "build", ".output", ".cache"])
 const SKIP_FILES = new Set([".DS_Store", "package-lock.json", "bun.lockb", "yarn.lock", "pnpm-lock.yaml"])

@@ -16,9 +16,15 @@ import {
   type BalanceDetails,
   type BalanceThresholds,
 } from "./provider-balance"
-import { summarize } from "./provider-balance-summary"
+import {
+  summarize,
+  type DashboardEntry,
+  type DashboardProvider,
+  type DashboardTotals,
+} from "./provider-balance-summary"
 
 export { summarize }
+export type { DashboardEntry, DashboardProvider, DashboardTotals } from "./provider-balance-summary"
 
 export type DashboardProviderSource = {
   id: string
@@ -41,41 +47,6 @@ export type DashboardPlanInput = {
   catalog: readonly DashboardCatalogEntry[]
   /** Provider ids the user hid in Settings. Case-insensitive. */
   hidden?: readonly string[]
-}
-
-export type DashboardProvider = {
-  id: string
-  name: string
-  connected: boolean
-  /** A registered balance adapter exists for this provider. */
-  supported: boolean
-  /** Registry id of the adapter that serves this provider (e.g. "kimi"). */
-  adapterID?: string
-  /** Currency hint for APIs that do not report one (Kimi region). */
-  currency?: string
-  apiKey?: string
-  baseURL?: string
-}
-
-export type DashboardEntry = DashboardProvider & {
-  balance?: BalanceDetails
-  /** Epoch milliseconds of the last successful fetch. */
-  updatedAt?: number
-  loading?: boolean
-}
-
-export type DashboardTotals = {
-  /** Sum of readable USD balances. Other currencies are never converted. */
-  available: number
-  /** Balances the provider reported in a non-USD currency. */
-  otherCurrencies: Array<{ currency: string; amount: number }>
-  dailySpend?: number
-  weeklySpend?: number
-  monthlySpend?: number
-  /** Provider with the highest cumulative spend, when reported. */
-  mostUsed?: { id: string; name: string; spent: number }
-  /** Balance divided by the current daily burn rate. */
-  projectedDays?: number
 }
 
 export type DashboardStatus = "ok" | "error" | "unsupported" | "disconnected" | "loading"

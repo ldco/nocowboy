@@ -41,7 +41,7 @@ export type BalanceErrorCode =
  * Optional usage statistics exposed by a provider's balance/usage endpoints.
  * Every field is optional because no two providers expose the same surface.
  */
-export type BalanceStats = {
+type BalanceStats = {
   /** Cumulative spend reported by the provider. */
   totalSpent?: number
   /** Unexpired promotional/granted credit remaining. */

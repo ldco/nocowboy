@@ -1,4 +1,39 @@
-import type { DashboardEntry, DashboardTotals } from "./provider-balance-dashboard"
+import type { BalanceDetails } from "./provider-balance"
+
+export type DashboardProvider = {
+  id: string
+  name: string
+  connected: boolean
+  /** A registered balance adapter exists for this provider. */
+  supported: boolean
+  /** Registry id of the adapter that serves this provider (e.g. "kimi"). */
+  adapterID?: string
+  /** Currency hint for APIs that do not report one (Kimi region). */
+  currency?: string
+  apiKey?: string
+  baseURL?: string
+}
+
+export type DashboardEntry = DashboardProvider & {
+  balance?: BalanceDetails
+  /** Epoch milliseconds of the last successful fetch. */
+  updatedAt?: number
+  loading?: boolean
+}
+
+export type DashboardTotals = {
+  /** Sum of readable USD balances. Other currencies are never converted. */
+  available: number
+  /** Balances the provider reported in a non-USD currency. */
+  otherCurrencies: Array<{ currency: string; amount: number }>
+  dailySpend?: number
+  weeklySpend?: number
+  monthlySpend?: number
+  /** Provider with the highest cumulative spend, when reported. */
+  mostUsed?: { id: string; name: string; spent: number }
+  /** Balance divided by the current daily burn rate. */
+  projectedDays?: number
+}
 
 function addTo(map: Map<string, number>, currency: string, amount: number): void {
   map.set(currency, (map.get(currency) ?? 0) + amount)

@@ -7,10 +7,10 @@ import type { OpenAICompatibleChatPrompt } from "./openai-compatible-api-types"
 import { convertToBase64 } from "@ai-sdk/provider-utils"
 
 type PromptMessage = LanguageModelV3Prompt[number]
-export type SystemPromptMessage = Extract<PromptMessage, { role: "system" }>
-export type UserPromptMessage = Extract<PromptMessage, { role: "user" }>
-export type AssistantPromptMessage = Extract<PromptMessage, { role: "assistant" }>
-export type ToolPromptMessage = Extract<PromptMessage, { role: "tool" }>
+type SystemPromptMessage = Extract<PromptMessage, { role: "system" }>
+type UserPromptMessage = Extract<PromptMessage, { role: "user" }>
+type AssistantPromptMessage = Extract<PromptMessage, { role: "assistant" }>
+type ToolPromptMessage = Extract<PromptMessage, { role: "tool" }>
 
 function getOpenAIMetadata(message: { providerOptions?: SharedV3ProviderOptions }) {
   return message?.providerOptions?.copilot ?? {}
