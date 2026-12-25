@@ -66,8 +66,23 @@ const stderr = (msg: any) => {
 }
 let write = stderr
 let stream: ReturnType<typeof createStream> | undefined // kilocode_change
+let pendingWrites = 0 // kilocode_change
+let flushWaiters: Array<() => void> = [] // kilocode_change
 
-export async function init(options: Options) {
+// kilocode_change start - serialize concurrent inits
+// Preload and test files (or startup paths) call init without awaiting it.
+// Interleaved awaits used to leave logpath and write pointing at different
+// sinks (and leak the overwritten stream), so later lines disappeared from
+// the file reported by file().
+let initQueue: Promise<void> = Promise.resolve()
+export function init(options: Options): Promise<void> {
+  const next = initQueue.then(() => initNow(options))
+  initQueue = next.catch(() => {})
+  return next
+}
+
+async function initNow(options: Options) {
+  // kilocode_change end
   if (options.level) level = options.level
   void cleanup(Global.Path.log)
   // kilocode_change start - initialize one rotating stream and truncate dev.log once per Kilo run
@@ -118,7 +133,13 @@ export async function init(options: Options) {
     process.stderr.write("log stream warning: " + err.message + "\n")
   })
   write = (msg: any) => {
-    active.write(msg)
+    pendingWrites++
+    active.write(msg, () => {
+      pendingWrites--
+      if (pendingWrites === 0) {
+        for (const resolve of flushWaiters.splice(0)) resolve()
+      }
+    })
     return msg.length
   }
   // kilocode_change end
@@ -161,6 +182,28 @@ export async function drainStream(target: Drainable | undefined, timeoutMs: numb
       timer.unref?.()
     }),
   ])
+}
+
+/**
+ * Wait until every log line accepted by the file sink has been written,
+ * bounded by `timeoutMs`. Never rejects: diagnosis must not hang the caller.
+ */
+export async function flush(timeoutMs = 1000): Promise<void> { // kilocode_change
+  if (pendingWrites === 0) return
+  await new Promise<void>((resolve) => {
+    let settled = false
+    const timer = setTimeout(done, timeoutMs)
+    timer.unref?.()
+    function done() {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      const index = flushWaiters.indexOf(done)
+      if (index >= 0) flushWaiters.splice(index, 1)
+      resolve()
+    }
+    flushWaiters.push(done)
+  })
 }
 
 /**

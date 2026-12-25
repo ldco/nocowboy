@@ -242,12 +242,15 @@ export const voiceRoute = HttpRouter.use((router) =>
           ),
         ),
         Effect.catchDefect((defect) =>
-          Effect.sync(() => {
+          Effect.promise(async () => {
             // Keep the client contract (never 500) but leave a trace. Never
             // include audio bytes or the transcript: only the defect itself.
             log.error("voice.transcribe.defect", {
               error: defect instanceof Error ? { name: defect.name, message: defect.message } : defect,
             })
+            // Make the trace durable before answering so a client-side retry
+            // or process exit cannot strand the defect in the write queue.
+            await Log.flush()
             return jsonError(400, "invalid_request", "The recording could not be transcribed.")
           }),
         ),
